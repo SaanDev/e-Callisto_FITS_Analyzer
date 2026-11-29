@@ -1,0 +1,110 @@
+name: Windows ARM64
+
+# Windows on ARM (ARM64) installers, run by hand: Actions → Windows ARM64 →
+# Run workflow. Nothing is published; the installers are attached to the run
+# as artifacts.
+#
+# The full app runs on GitHub's native ARM64 runner (windows-11-arm, free for
+# public repositories), because PyInstaller cannot cross-build. Lite is plain
+# Rust and could cross-build on x64, but it runs on the same runner so both
+# installers are built and checked on real ARM64 hardware.
+#
+# Both jobs run the same scripts as a local ARM64 PC:
+#   packaging\windows\build_windows_arm64.ps1        (full app)
+#   lite\packaging\windows\build_windows_arm64.ps1   (Lite)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Which installers to build
+        type: choice
+        options: [both, full, lite]
+        default: both
+
+concurrency:
+  group: windows-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: Full app (Windows ARM64)
+    if: inputs.build != 'lite'
+    runs-on: windows-11-arm
+    # The first run compiles pandas, scikit-learn, reproject, streamtracer,
+    # pyerfa, astropy-healpix and numcodecs from source (no ARM64 wheels on
+    # PyPI). Later runs reuse those wheels from the pip cache below.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ARM64 Python
+        id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: arm64
+
+      # streamtracer (PFSS field lines) is built with maturin.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - name: Inno Setup
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\install_inno_setup.ps1
+
+      # pip keeps the wheels it compiled here, so the next run skips the
+      # 20 to 40 minute compile step.
+      - name: pip cache (compiled ARM64 wheels)
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pip\Cache
+          key: pip-win-arm64-py313-${{ hashFiles('requirements/requirements-runtime.txt', 'requirements/requirements-build.txt', 'packaging/windows/build_windows_arm64.ps1') }}
+          restore-keys: |
+            pip-win-arm64-py313-
+
+      - name: Build the installer
+        shell: powershell
+        run: >
+          powershell -NoProfile -ExecutionPolicy Bypass
+          -File packaging\windows\build_windows_arm64.ps1
+          -Python "${{ steps.py.outputs.python-path }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-full-installer
+          path: dist/*_arm64_Setup.exe
+          if-no-files-found: error
+
+  lite:
+    name: Lite (Windows ARM64)
+    if: inputs.build != 'full'
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lite
+
+      - name: Inno Setup
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\install_inno_setup.ps1
+
+      - name: Build the installer
+        shell: powershell
+        run: >
+          powershell -NoProfile -ExecutionPolicy Bypass
+          -File lite\packaging\windows\build_windows_arm64.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-lite-installer
+          path: lite/dist/*_arm64_Setup.exe
+          if-no-files-found: error
