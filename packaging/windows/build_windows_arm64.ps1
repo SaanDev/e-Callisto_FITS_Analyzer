@@ -266,6 +266,23 @@ Set-Content -Path $ArmRequirements -Value $lines -Encoding ASCII
 Write-Step "Installing dependencies (the first run compiles several packages: 20 to 40 minutes)"
 $env:CRC32C_PURE_PYTHON = "1"                     # google-crc32c: pure Python, no crc32c C library to build
 $env:CARGO_BUILD_TARGET = "aarch64-pc-windows-msvc"  # streamtracer (maturin) builds for ARM64 even with an x64 rustc
+# pip compiles each package under %TEMP%\pip-install-<random>\<package>_<hash>\,
+# and MSVC (cl.exe) cannot open a path of 260 characters or more. Under a
+# long user folder (GitHub's C:\Users\runneradmin\AppData\Local\Temp) one
+# scikit-learn object file reaches exactly 260 and fails with "C1083: Cannot
+# open compiler generated file: '': Invalid argument". A short temp folder
+# keeps every path well under the limit.
+$SavedTemp = $env:TEMP
+$SavedTmp = $env:TMP
+$ShortTemp = Join-Path $env:SystemDrive "cbtmp"
+try {
+    New-Item -ItemType Directory -Force $ShortTemp | Out-Null
+    $env:TEMP = $ShortTemp
+    $env:TMP = $ShortTemp
+    Write-Host "Temp folder for compiling: $ShortTemp"
+} catch {
+    Write-Warning "Could not create $ShortTemp ($($_.Exception.Message)); compiling under $SavedTemp. A long temp path can make MSVC fail with C1083."
+}
 try {
     Invoke-Native $VenvPython @("-m", "pip", "install", "--upgrade", "pip") "pip upgrade"
     Invoke-Native $VenvPython @("-m", "pip", "install", "--requirement", $BuildRequirements) "Build dependency install"
@@ -273,6 +290,8 @@ try {
 } finally {
     Remove-Item Env:\CARGO_BUILD_TARGET -ErrorAction SilentlyContinue
     Remove-Item Env:\CRC32C_PURE_PYTHON -ErrorAction SilentlyContinue
+    $env:TEMP = $SavedTemp
+    $env:TMP = $SavedTmp
 }
 
 # 4) The compiled packages import, before the long PyInstaller run. From a
