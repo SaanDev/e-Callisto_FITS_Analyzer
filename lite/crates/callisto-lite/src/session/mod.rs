@@ -1785,8 +1785,20 @@ fn py_fixed2(v: f64) -> String {
 mod tests {
     use super::*;
 
-    fn fixture(name: &str) -> String {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parity/fixtures").join(name).to_string_lossy().into_owned()
+    /// A sample observation from `lite/parity/fixtures`. That folder is
+    /// git-ignored data, so a fresh checkout such as CI has none: the test
+    /// is skipped then, unless `CALLISTO_PARITY_REQUIRED=1`.
+    fn fixture(name: &str) -> Option<String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parity/fixtures").join(name);
+        if path.exists() {
+            return Some(path.to_string_lossy().into_owned());
+        }
+        let msg = format!("no fixture {}; download it into lite/parity/fixtures", path.display());
+        if std::env::var("CALLISTO_PARITY_REQUIRED").is_ok_and(|v| v == "1") {
+            panic!("{msg}");
+        }
+        eprintln!("skipped: {msg}");
+        None
     }
 
     #[test]
@@ -1804,7 +1816,8 @@ mod tests {
     #[test]
     fn load_background_undo_reset() {
         let mut s = Session::new();
-        assert!(s.open_fits_paths(&[fixture("INDIA-GAURI_20261007_041500_02.fit.gz")]));
+        let Some(path) = fixture("INDIA-GAURI_20261007_041500_02.fit.gz") else { return };
+        assert!(s.open_fits_paths(&[path]));
         assert_eq!(s.current_plot_type, "Raw");
         assert_eq!(s.background_status(), "Not applied — showing the raw data.");
         // The raw data reach 254 digits, so the sliders span ±266.7.
@@ -1830,7 +1843,8 @@ mod tests {
         let mut s = Session::new();
         let cache = std::env::temp_dir().join("callisto-lite-test-cache");
         s.set_archive(Some(cache), false);
-        assert!(s.open_fits_paths(&[fixture("INDIA-GAURI_20261007_043000_02.fit.gz")]));
+        let Some(path) = fixture("INDIA-GAURI_20261007_043000_02.fit.gz") else { return };
+        assert!(s.open_fits_paths(&[path]));
         assert_eq!(s.timeline_rows(), vec!["04:30   02"]);
         // 04:15 is next to it in the fixtures folder, so no download is needed.
         s.extend_timeline(callisto_core::radio::timeline::Direction::Previous, 1);
@@ -1853,7 +1867,8 @@ mod tests {
     #[test]
     fn rfi_preview_apply_and_undo() {
         let mut s = Session::new();
-        assert!(s.open_fits_paths(&[fixture("INDIA-GAURI_20261007_041500_02.fit.gz")]));
+        let Some(path) = fixture("INDIA-GAURI_20261007_041500_02.fit.gz") else { return };
+        assert!(s.open_fits_paths(&[path]));
         assert_eq!(s.rfi_masked_text(), "Masked channels: 0");
         s.preview_rfi(callisto_core::radio::processing::RfiSettings::default());
         assert_eq!(s.current_plot_type, "Raw");
@@ -1873,7 +1888,8 @@ mod tests {
     #[test]
     fn cursor_readout_formats() {
         let mut s = Session::new();
-        assert!(s.open_fits_paths(&[fixture("INDIA-GAURI_20261007_041500_02.fit.gz")]));
+        let Some(path) = fixture("INDIA-GAURI_20261007_041500_02.fit.gz") else { return };
+        assert!(s.open_fits_paths(&[path]));
         s.update_cursor_label(0.0, 0.0, false);
         assert_eq!(s.cursor_text, "t = 0.00   |   f = 0.00 MHz   |   I = 0.00");
         s.update_cursor_label(100.0, 45.0, true);

@@ -154,10 +154,7 @@ fn is_prerelease(v: &str) -> bool {
     if s.starts_with(['-', '_', '.']) {
         s = &s[1..];
     }
-    if s.starts_with(['a', 'b']) && tail_ok(&s[1..]) {
-        return true;
-    }
-    false
+    s.starts_with(['a', 'b']) && tail_ok(&s[1..])
 }
 
 /// `is_newer_version`.

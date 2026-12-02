@@ -23,8 +23,18 @@ fn ut_start() -> f64 {
 
 #[test]
 fn ticks_match_pyqtgraph() {
+    // The captures are git-ignored data (see lite/.gitignore), so a fresh
+    // checkout such as CI has none.
+    let Ok(entries) = std::fs::read_dir(reference_dir()) else {
+        let msg = format!("no plot captures in {}; run lite/tools/capture_states.py", reference_dir().display());
+        if std::env::var("CALLISTO_PARITY_REQUIRED").is_ok_and(|v| v == "1") {
+            panic!("{msg}");
+        }
+        eprintln!("skipped: {msg}");
+        return;
+    };
     let mut checked = 0;
-    for entry in std::fs::read_dir(reference_dir()).unwrap() {
+    for entry in entries {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if !name.starts_with("state_") || !name.ends_with(".json") {
