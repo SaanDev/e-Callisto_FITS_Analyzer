@@ -74,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-arm64-full-installer
-          path: dist/*_arm64_Setup.exe
+          path: dist/*_Setup_arm64.exe
           if-no-files-found: error
 
   lite:
@@ -106,5 +106,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-arm64-lite-installer
-          path: lite/dist/*_arm64_Setup.exe
+          path: lite/dist/*_Setup_lite_arm64.exe
           if-no-files-found: error

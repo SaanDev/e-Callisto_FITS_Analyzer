@@ -87,6 +87,31 @@ def test_main_window_exposes_unified_combine_action():
     window.close()
 
 
+def test_time_combine_dialog_combines_and_previews(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    _app()
+    freqs = np.array([80.0, 60.0, 40.0])
+    time = np.arange(4, dtype=float) * 0.25
+
+    def fake_load(path, memmap=False):
+        level = 1.0 if path.endswith("a.fit") else 2.0
+        return SimpleNamespace(data=np.full((3, 4), level), freqs=freqs, time=time, header0=None)
+
+    monkeypatch.setattr(combine_dialogs, "load_callisto_fits", fake_load)
+    monkeypatch.setattr(combine_dialogs.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(combine_dialogs.QMessageBox, "critical", lambda *a, **k: pytest.fail(f"combine failed: {a[2:]}"))
+
+    dialog = combine_dialogs.CombineTimeDialog(_FakeMainWindow())
+    dialog.file_paths = ["STAT_20260201_120000_a.fit", "STAT_20260201_121500_b.fit"]
+    dialog.combine_files()
+
+    assert dialog.combined_data.shape == (3, 8)
+    assert dialog.combined_time[4] == pytest.approx(1.0)  # second file starts one step after the first ends
+    assert dialog.import_button.isEnabled() is True
+    assert (tmp_path / "preview_combined_time.png").exists()
+
+
 def test_normal_open_dispatches_time_frequency_selection_with_shared_options(monkeypatch):
     _app()
     paths = ["a.fit", "b.fit", "c.fit", "d.fit"]

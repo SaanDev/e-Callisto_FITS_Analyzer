@@ -506,3 +506,52 @@ def test_check_for_updates_of_running_system_uses_this_builds_cpu(monkeypatch):
     monkeypatch.setattr(update_checker, "current_arch", lambda: "arm64")
     result = update_checker.check_for_updates("3.2.0")
     assert result.download_url == "https://example.com/e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe"
+
+
+def test_installer_names_put_lite_and_the_cpu_after_the_version():
+    name = update_checker.installer_name
+    assert name("3.3.1", "windows") == "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup.exe"
+    assert name("3.3.1", "windows", "arm64") == "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe"
+    assert name("3.3.1", "windows", lite=True) == "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe"
+    assert name("3.3.1-lite", "windows", "arm64", lite=True) == "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe"
+    assert name("v3.3.1", "linux") == "e-callisto-fits-analyzer_3.3.1_amd64.deb"
+    assert name("3.3.1", "linux", "aarch64") == "e-callisto-fits-analyzer_3.3.1_arm64.deb"
+    assert name("3.3.1", "linux", lite=True) == "e-callisto-fits-analyzer_3.3.1_lite_amd64.deb"
+    assert name("3.3.1", "macos") == "e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg"
+    assert name("3.3.1", "macos", lite=True) == "e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg"
+    assert name("3.4.0-beta-lite", "windows", lite=True) == "e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_lite.exe"
+    assert name("3.3.1", "unknown") is None
+    for platform_family in ("windows", "linux", "macos"):
+        for arch in ("x64", "arm64"):
+            full = name("3.3.1", platform_family, arch)
+            lite = name("3.3.1", platform_family, arch, lite=True)
+            assert not update_checker.is_lite_asset(full) and update_checker.is_lite_asset(lite)
+            if platform_family != "macos":
+                assert update_checker.asset_arch(full) == update_checker.asset_arch(lite) == arch
+
+
+def test_unknown_cpu_takes_the_x64_installer_not_the_first_listed():
+    # GitHub lists assets by name: the 3.3.0 arm64 setup came before the x64 one.
+    assets = [{"name": n, "browser_download_url": f"https://example.com/{n}"}
+              for n in ("e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe", "e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe",
+                        "e-callisto-fits-analyzer_3.3.0_arm64.deb", "e-callisto-fits-analyzer_3.3.1_amd64.deb")]
+    pick = lambda system: update_checker.select_download_url(assets, system_name=system, machine="riscv64")
+    assert pick("Windows") == "https://example.com/e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe"
+    assert pick("Linux") == "https://example.com/e-callisto-fits-analyzer_3.3.1_amd64.deb"
+
+
+def test_renamed_installers_reach_every_build():
+    names = []
+    for platform_family, arches in (("windows", ("x64", "arm64")), ("linux", ("x64", "arm64")), ("macos", ("arm64",))):
+        for arch in arches:
+            for lite in (False, True):
+                names.append(update_checker.installer_name("3.3.1", platform_family, arch, lite=lite))
+    assets = sorted(({"name": n, "browser_download_url": f"https://example.com/{n}"} for n in names),
+                    key=lambda a: a["name"].lower())
+    pick = lambda system, machine: update_checker.select_download_url(assets, system_name=system, machine=machine)
+    base = "https://example.com/"
+    assert pick("Windows", "x64") == base + "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup.exe"
+    assert pick("Windows", "arm64") == base + "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe"
+    assert pick("Linux", "x64") == base + "e-callisto-fits-analyzer_3.3.1_amd64.deb"
+    assert pick("Linux", "arm64") == base + "e-callisto-fits-analyzer_3.3.1_arm64.deb"
+    assert pick("Darwin", "arm64") == base + "e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg"

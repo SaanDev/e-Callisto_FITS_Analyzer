@@ -69,12 +69,12 @@ Each version is published under a single tag (`v3.3.0`) that carries every insta
 
 | Platform | Full application | Lite |
 |---|---|---|
-| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe` |
-| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_arm64_Setup.exe` |
-| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.0-lite_macOS_arm64.dmg` |
-| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.0_amd64.deb` | `e-callisto-fits-analyzer_3.3.0-lite_amd64.deb` |
-| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.0_arm64.deb` | `e-callisto-fits-analyzer_3.3.0-lite_arm64.deb` |
+| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe` |
+| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite_arm64.exe` |
+| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.0_macOS_lite_arm64.dmg` |
+| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.0_amd64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_amd64.deb` |
+| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.0_arm64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_arm64.deb` |
 
-Installers with `-lite` in their names are for Lite; the others are the full application. Each installer upgrades an existing installation of the same edition in place. Downloads and help are on [ecallistoanalyzer.org](https://ecallistoanalyzer.org/).
+Installers with `lite` in their names are for Lite; the others are the full application. Each installer upgrades an existing installation of the same edition in place. Downloads and help are on [ecallistoanalyzer.org](https://ecallistoanalyzer.org/).
 
 Please report problems through **About → Report a Bug...**, with the steps to reproduce them and a diagnostics bundle when available.

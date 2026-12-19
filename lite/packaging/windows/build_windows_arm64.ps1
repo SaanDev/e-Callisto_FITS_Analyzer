@@ -3,7 +3,7 @@ Build the Windows on ARM (ARM64) installer of e-CALLISTO FITS Analyzer Lite.
 The full app has its own script: packaging\windows\build_windows_arm64.ps1.
 
 Output:
-  lite\dist\e-CALLISTO_FITS_Analyzer_v<version>_arm64_Setup.exe
+  lite\dist\e-CALLISTO_FITS_Analyzer_v<version>_Setup_lite_arm64.exe (<version> without -lite)
   (version as in lite\Cargo.toml, e.g. 3.3.0-lite)
 
 Usage, from anywhere, on an ARM64 PC or an ordinary x64 PC (Rust
@@ -91,7 +91,7 @@ if (-not $Version) {
 $Triple = "aarch64-pc-windows-msvc"
 # build_windows_installer.ps1 builds into lite\target (its -TargetDir default).
 $Exe = Join-Path $Lite "target\$Triple\release\callisto-lite.exe"
-$Installer = Join-Path $Lite ("dist\e-CALLISTO_FITS_Analyzer_v{0}_arm64_Setup.exe" -f $Version)
+$Installer = Join-Path $Lite ("dist\e-CALLISTO_FITS_Analyzer_v{0}_Setup_lite_arm64.exe" -f ($Version -replace '-lite$', ''))
 
 Write-Step "e-CALLISTO FITS Analyzer Lite $Version for Windows ARM64 (this PC: $(Get-NativeArch))"
 

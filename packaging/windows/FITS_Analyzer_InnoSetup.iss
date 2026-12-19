@@ -17,8 +17,12 @@
 #endif
 
 ; Target CPU: x64 (default) or arm64 (build_windows_arm64.ps1 passes
-; /DArch=arm64). The arm64 installer carries "_arm64" in its name and
-; refuses x64 machines; both share one AppId, so either replaces the other.
+; /DArch=arm64). The arm64 installer ends in "_Setup_arm64.exe" and refuses
+; x64 machines; both share one AppId, so either replaces the other.
+; The CPU goes after "_Setup" on purpose: GitHub lists a release's assets by
+; name, and update checks before 3.3.0 take the first .exe whatever its CPU.
+; "..._Setup.exe" sorts before "..._Setup_arm64.exe"; "..._arm64_Setup.exe"
+; sorted first and sent the ARM64 installer to x64 PCs.
 #ifndef Arch
   #define Arch "x64"
 #endif
@@ -41,7 +45,7 @@ AppUpdatesURL=https://ecallistoanalyzer.org/
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 OutputDir={#RepoRoot}\dist
-OutputBaseFilename=e-CALLISTO_FITS_Analyzer_v{#AppVersion}{#ArchSuffix}_Setup
+OutputBaseFilename=e-CALLISTO_FITS_Analyzer_v{#AppVersion}_Setup{#ArchSuffix}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

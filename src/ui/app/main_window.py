@@ -210,7 +210,14 @@ from src.backend.session.recovery_manager import (
 )
 from src.backend.radio.noise_reduction import rowwise_baseline
 from src.backend.radio.rfi_filters import clean_rfi, config_dict as rfi_config_dict
-from src.backend.services.update_checker import ARCH_ARM64, GITHUB_REPO, current_arch
+from src.backend.services.update_checker import (
+    GITHUB_REPO,
+    PLATFORM_LINUX,
+    PLATFORM_MACOS,
+    PLATFORM_WINDOWS,
+    current_arch,
+    installer_name,
+)
 from src.backend.session.view_config import (
     build_display_range_preset,
     build_view_config,
@@ -9618,15 +9625,17 @@ class MainWindow(QMainWindow):
             pass
 
         version = (str(latest_version or APP_VERSION).strip() or APP_VERSION).lstrip("vV")
-        # The release installers' names, for this build's CPU on Windows and Linux.
-        arm = current_arch() == ARCH_ARM64
+        # The release installer's name, for this build's CPU on Windows and Linux.
         if sys.platform.startswith("win"):
-            return f"e-CALLISTO_FITS_Analyzer_v{version}{'_arm64' if arm else ''}_Setup.exe"
-        if sys.platform == "darwin":
-            return f"e-callisto-fits-analyzer_{version}_macOS_arm64.dmg"
-        if sys.platform.startswith("linux"):
-            return f"e-callisto-fits-analyzer_{version}_{'arm64' if arm else 'amd64'}.deb"
-        return f"e-CALLISTO_FITS_Analyzer_v{version}.bin"
+            family = PLATFORM_WINDOWS
+        elif sys.platform == "darwin":
+            family = PLATFORM_MACOS
+        elif sys.platform.startswith("linux"):
+            family = PLATFORM_LINUX
+        else:
+            family = ""
+        name = installer_name(version, family, current_arch()) if family else None
+        return name or f"e-CALLISTO_FITS_Analyzer_v{version}.bin"
 
     def _default_download_dir(self) -> str:
         candidates = [
@@ -15399,7 +15408,31 @@ class MainWindow(QMainWindow):
         )
         self._fits_header_viewer.show()
 
+    def _confirm_close_during_update_download(self) -> bool:
+        """Ask before closing stops an update download; True when closing may go on."""
+        thread = getattr(self, "_update_download_thread", None)
+        try:
+            running = thread is not None and thread.isRunning()
+        except RuntimeError:  # the thread object is already deleted
+            running = False
+        if not running:
+            return True
+        reply = QMessageBox.question(
+            self,
+            "Update Download",
+            "An update is still downloading.\n\n"
+            "Closing the app stops the download and deletes the partial file.\n\n"
+            "Stop the download and close?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        return reply == QMessageBox.Yes
+
     def closeEvent(self, event):
+        # Before the save prompt, so keeping the download leaves nothing half done.
+        if not self._confirm_close_during_update_download():
+            event.ignore()
+            return
         if not self._maybe_prompt_save_dirty():
             event.ignore()
             return

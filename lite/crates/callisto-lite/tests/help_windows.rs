@@ -111,7 +111,7 @@ fn update_check() -> UpdateCheck {
         latest_version: "3.3.0-lite".into(),
         release_name: "e-CALLISTO FITS Analyzer v3.3.0".into(),
         release_url: "https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases/tag/v3.3.0".into(),
-        download_url: "https://example.invalid/e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe".into(),
+        download_url: "https://example.invalid/e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe".into(),
         published_at: "2026-11-02T10:00:00Z".into(),
         notes: "## What's New\n- Faster loading of combined files\n- Fixes for the Type II window".into(),
     }
@@ -139,7 +139,7 @@ fn boxes() -> Vec<(&'static str, MessageBox)> {
         (
             "box_update_downloaded",
             updates::downloaded_box(Path::new(
-                "C:\\Users\\me\\Downloads\\e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe",
+                "C:\\Users\\me\\Downloads\\e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe",
             )),
         ),
     ]

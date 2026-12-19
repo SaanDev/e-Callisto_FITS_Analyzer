@@ -43,13 +43,13 @@ observations exist and skips the update check at startup;
 
 Each builds into `lite/dist`, beside the full app (its own install folder,
 application id and shortcuts), named for the release tag:
-`e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe`,
-`e-callisto-fits-analyzer_3.3.0-lite_amd64.deb` (package
+`e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe`,
+`e-callisto-fits-analyzer_3.3.0_lite_amd64.deb` (package
 `e-callisto-fits-analyzer-lite`) and
-`e-callisto-fits-analyzer_3.3.0-lite_macOS_arm64.dmg` (Apple Silicon).
+`e-callisto-fits-analyzer_3.3.0_macOS_lite_arm64.dmg` (Apple Silicon).
 From 3.3.0 there are ARM64 builds for Windows and Linux too,
-`e-CALLISTO_FITS_Analyzer_v3.3.0-lite_arm64_Setup.exe` and
-`e-callisto-fits-analyzer_3.3.0-lite_arm64.deb`, from
+`e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite_arm64.exe` and
+`e-callisto-fits-analyzer_3.3.0_lite_arm64.deb`, from
 `lite\packaging\windows\build_windows_arm64.ps1` (it cross-compiles, so an
 x64 PC works) and `lite/packaging/linux/build_deb_linux_arm64.sh` (on an
 arm64 machine; the package needs that machine's glibc).
@@ -75,21 +75,22 @@ marked pre-release on GitHub), with all six installers: the full app's
 `e-callisto-fits-analyzer_3.3.0_amd64.deb`,
 `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg`) and Lite's. Lite's version
 is the full app's with `-lite` (`version` in `lite/Cargo.toml`). Give the
-release a title that names no platform, or all three. Upload the full app's
-installers first, then Lite's: copies of the full app up to 3.1.x download
-the first installer GitHub lists for their platform. Upload the Windows and
-Linux ARM64 installers (`_arm64` in the name) last, after every x64 one:
-copies up to 3.2.x take the first installer whatever its CPU. Before
-announcing, run
+release a title that names no platform, or all three. Keep the names the
+build scripts give (`installer_name` in `src/backend/services/update_checker.py`):
+GitHub lists a release's assets **by name**, not in upload order, and copies
+already installed take the first one listed for their platform (the full app
+up to 3.1.x: any; 3.2.x: the first not Lite's, whatever its CPU; Lite 3.2.x:
+the first of Lite's). So `lite` and the CPU come after the version, and the
+full app's x64 installer sorts first. Upload order makes no difference;
+only the names do. Before uploading, and again before announcing, run
 
 ```powershell
-python packaging/check_release_assets.py v3.3.0
+python packaging/check_release_assets.py v3.3.1 --planned
+python packaging/check_release_assets.py v3.3.1
 ```
 
-It checks the six names, the order, and which installer each update check
-(3.1.x, today's full app, Lite) would download, and, when the release has
-ARM64 installers, that both editions' are there and that ARM64 builds pick
-them.
+It checks the names, and which installer every update check, old and new,
+full app and Lite, x64 and ARM64, would download.
 
 ## Tests
 

@@ -123,8 +123,9 @@ def _asset_extension_priority(platform_family: str) -> list[str]:
 
 
 # Lite's installers share the release tags from v3.2.0 on and are marked in
-# their names: e-CALLISTO_FITS_Analyzer_v3.2.0-lite_Setup.exe,
+# their names. Up to 3.3.0: e-CALLISTO_FITS_Analyzer_v3.2.0-lite_Setup.exe,
 # e-callisto-fits-analyzer_3.2.0-lite_amd64.deb, ..._3.2.0-lite_macOS_arm64.dmg.
+# Later releases put "lite" after the version (see ``installer_name``).
 _LITE_ASSET_RE = re.compile(r"[-_.]lite(?=[-_.])", re.IGNORECASE)
 
 
@@ -172,9 +173,9 @@ def _resolve_arch(system_name: str | None, machine: str | None) -> str:
     return ARCH_X64
 
 
-# Installers name their CPU from 3.3.0: e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe,
-# e-callisto-fits-analyzer_3.3.0_arm64.deb, ..._3.3.0_amd64.deb. A name without
-# one is x64, as every Windows installer is named.
+# Installers name their CPU from 3.3.0: e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe
+# (v3.3.0_arm64_Setup.exe as first published), e-callisto-fits-analyzer_3.3.0_arm64.deb,
+# ..._3.3.0_amd64.deb. A name without one is x64, as every Windows x64 installer is named.
 _ARM64_ASSET_RE = re.compile(r"(?<![a-z0-9])(?:arm64|aarch64)(?![a-z0-9])", re.IGNORECASE)
 
 
@@ -186,6 +187,43 @@ def asset_arch(name: str) -> str:
     return ARCH_X64
 
 
+def installer_name(version: str, platform_family: str, arch: str = ARCH_X64, *, lite: bool = False) -> str | None:
+    """The file name of a release installer, as the build scripts name it.
+
+    GitHub's API lists a release's assets sorted by name, not in upload
+    order, and update checks before 3.3.0 take the first installer listed
+    for their platform: 3.1.x the first of any kind, 3.2.x the first that is
+    not Lite's, whatever its CPU (Lite 3.2.x: the first of Lite's). So
+    ``_lite`` and the CPU go after the version, where they sort last:
+
+    ===========  =========================================  ==============================================
+    Platform     Full app                                   Lite
+    ===========  =========================================  ==============================================
+    Windows x64  e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe  e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe
+    Windows ARM  ..._v3.3.0_Setup_arm64.exe                 ..._v3.3.0_Setup_lite_arm64.exe
+    Linux x64    e-callisto-fits-analyzer_3.3.0_amd64.deb   e-callisto-fits-analyzer_3.3.0_lite_amd64.deb
+    Linux ARM    ..._3.3.0_arm64.deb                        ..._3.3.0_lite_arm64.deb
+    macOS        ..._3.3.0_macOS_arm64.dmg                  ..._3.3.0_macOS_lite_arm64.dmg
+    ===========  =========================================  ==============================================
+
+    The order holds whether GitHub compares ``_`` before or after letters.
+    ``version`` may carry Lite's ``-lite`` (3.3.0-lite), which is dropped.
+    None for an unknown platform.
+    """
+    v = str(version or "").strip().lstrip("vV")
+    if v.lower().endswith("-lite"):
+        v = v[: -len("-lite")]
+    tag = "_lite" if lite else ""
+    arm = _normalize_arch(arch) == ARCH_ARM64
+    if platform_family == PLATFORM_WINDOWS:
+        return f"e-CALLISTO_FITS_Analyzer_v{v}_Setup{tag}{'_arm64' if arm else ''}.exe"
+    if platform_family == PLATFORM_LINUX:
+        return f"e-callisto-fits-analyzer_{v}{tag}_{'arm64' if arm else 'amd64'}.deb"
+    if platform_family == PLATFORM_MACOS:
+        return f"e-callisto-fits-analyzer_{v}_macOS{tag}_arm64.dmg"
+    return None
+
+
 def select_download_url(
     assets: list[dict[str, Any]],
     system_name: str | None = None,
@@ -194,8 +232,9 @@ def select_download_url(
     """The full app's installer for a platform (and, on Windows and Linux, a CPU).
 
     ``machine`` is the CPU (``x64``/``arm64``); see ``_resolve_arch`` for the
-    default. On Windows and Linux only installers for that CPU are taken: an
-    arm64 build is never offered an x64 one, nor the reverse.
+    default, and a CPU it cannot name counts as x64. On Windows and Linux
+    only installers for that CPU are taken: an arm64 build is never offered
+    an x64 one, nor the reverse.
     """
     if not assets:
         return None
@@ -203,7 +242,11 @@ def select_download_url(
     platform_family = _platform_family(system_name)
     extension_priority = _asset_extension_priority(platform_family)
     arch = _resolve_arch(system_name, machine)
-    by_arch = platform_family in _ARCH_AWARE_PLATFORMS and arch != ARCH_UNKNOWN
+    if arch == ARCH_UNKNOWN:
+        # The x64 installer: every release has one, and Windows on ARM runs it
+        # by emulation. Taking any CPU would take whichever name sorts first.
+        arch = ARCH_X64
+    by_arch = platform_family in _ARCH_AWARE_PLATFORMS
 
     lowered_assets: list[tuple[str, str]] = []
     for asset in assets:
@@ -354,8 +397,8 @@ def _pick_latest_stable_release_for_platform(
     if not filtered:
         cpu = ""
         arch = _resolve_arch(system_name, machine)
-        if platform_family in _ARCH_AWARE_PLATFORMS and arch != ARCH_UNKNOWN:
-            cpu = f" ({arch})"
+        if platform_family in _ARCH_AWARE_PLATFORMS:
+            cpu = f" ({arch if arch != ARCH_UNKNOWN else ARCH_X64})"
         raise ValueError(f"No release found for platform '{platform_family}'{cpu}.")
 
     filtered.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)

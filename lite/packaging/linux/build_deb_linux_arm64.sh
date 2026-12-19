@@ -3,7 +3,7 @@
 # has its own script: packaging/linux/build_deb_linux_arm64.sh.
 #
 # Output:
-#   lite/dist/e-callisto-fits-analyzer_<version>-lite_arm64.deb
+#   lite/dist/e-callisto-fits-analyzer_<version>_lite_arm64.deb
 #
 # Usage, on Ubuntu arm64 (22.04 or 24.04), from anywhere:
 #   bash lite/packaging/linux/build_deb_linux_arm64.sh
@@ -26,7 +26,7 @@ INSTALL_DEPS="${INSTALL_DEPS:-1}"
 MAX_GLIBC="${MAX_GLIBC:-}"
 VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$LITE/Cargo.toml")}"
 export VERSION
-DEB="$LITE/dist/e-callisto-fits-analyzer_${VERSION}_arm64.deb"
+DEB="$LITE/dist/e-callisto-fits-analyzer_${VERSION%-lite}_lite_arm64.deb"
 BIN="$LITE/target/release/callisto-lite"
 
 step() { printf '\n==> %s\n' "$*"; }

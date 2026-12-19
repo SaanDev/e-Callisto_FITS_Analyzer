@@ -5,15 +5,15 @@ A desktop application for visualizing, processing, and analyzing e-CALLISTO sola
 
 ## Download
 
-Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`-lite` in the name). For v3.3.0:
+Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`lite` in the name). For v3.3.0:
 
 | Platform | Full application | Lite |
 |---|---|---|
-| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe` |
-| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_arm64_Setup.exe` |
-| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.0-lite_macOS_arm64.dmg` |
-| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.0_amd64.deb` | `e-callisto-fits-analyzer_3.3.0-lite_amd64.deb` |
-| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.0_arm64.deb` | `e-callisto-fits-analyzer_3.3.0-lite_arm64.deb` |
+| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe` |
+| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite_arm64.exe` |
+| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.0_macOS_lite_arm64.dmg` |
+| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.0_amd64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_amd64.deb` |
+| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.0_arm64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_arm64.deb` |
 
 The full release notes are in [docs/release_notes/RELEASE_NOTES_v3.3.0.md](docs/release_notes/RELEASE_NOTES_v3.3.0.md).
 
@@ -1067,7 +1067,7 @@ infinities and all-NaN rows.
 - Build:
   - `powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_arm64.ps1`
 - Expected output:
-  - `dist/e-CALLISTO_FITS_Analyzer_v3.3.0_arm64_Setup.exe`
+  - `dist/e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_arm64.exe`
 - Lite's ARM64 installer has its own script, which cross-compiles and also runs on an x64 PC:
   - `powershell -ExecutionPolicy Bypass -File .\lite\packaging\windows\build_windows_arm64.ps1`
 

@@ -272,7 +272,7 @@ downloaded = QMessageBox(win)
 downloaded.setWindowTitle("Update Downloaded")
 downloaded.setIcon(QMessageBox.Information)
 downloaded.setText("The update was downloaded successfully.")
-downloaded.setInformativeText("Saved to:\nC:\\Users\\me\\Downloads\\e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe\n\n"
+downloaded.setInformativeText("Saved to:\nC:\\Users\\me\\Downloads\\e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe\n\n"
                               "Close the app and run this installer/package to complete the update.")
 downloaded.addButton("Open File", QMessageBox.ActionRole)
 downloaded.addButton("Open Folder", QMessageBox.ActionRole)

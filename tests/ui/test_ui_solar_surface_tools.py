@@ -1403,6 +1403,27 @@ def test_orthographic_comparison_and_subpixel_refinement(win):
     assert refined.region.selected_weight == pytest.approx(expected_px, rel=0.02)
 
 
+def test_subpixel_refinement_of_polygon_and_lasso(win):
+    # Polygon and lasso shapes rasterize through polygon_mask on the fine grid.
+    _load(win, [DiskMap(_disk())])
+    win.area_tool_btn.setChecked(True)
+    win.surface_panel.boundary_combo.setCurrentIndex(win.surface_panel.boundary_combo.findData(4))
+    win.surface_panel.set_shape("polygon")
+    for x, y in [(-100.0, -100.0), (100.0, -100.0), (100.0, 100.0), (-100.0, 100.0)]:
+        win._measure.on_canvas_click(x, y, "left")
+    win.surface_panel.finish_btn.click()
+    refined = win._measure.surface.last_result
+    assert refined.area_settings.subsamples == 4
+    assert _last_line(win).startswith("[Area 1] Area (polygon)")
+    # A 200" x 200" square at 5"/px covers 40 x 40 pixels.
+    assert refined.region.selected_weight == pytest.approx((200.0 / SCALE) ** 2, rel=0.02)
+
+    triangle = [(-60.0, -40.0), (60.0, -40.0), (0.0, 60.0)]
+    weights = SurfaceShape("lasso", triangle).weights((N, N), _geometry(), 4)
+    assert weights.sum() == pytest.approx(0.5 * (120.0 / SCALE) * (100.0 / SCALE), rel=0.03)
+    assert 0.0 < weights[weights > 0].min() < 1.0  # boundary pixels count in part
+
+
 def test_sensitivity_range_brackets_the_area(win):
     _load(win, [DiskMap(_disk())])
     win.area_tool_btn.setChecked(True)

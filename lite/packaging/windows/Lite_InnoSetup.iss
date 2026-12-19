@@ -4,8 +4,13 @@
 ;
 ; Build with build_windows_installer.ps1, or:
 ;   iscc /DAppVersion=3.3.0-lite /DNumericVersion=3.3.0 /DStageDir=...\stage Lite_InnoSetup.iss
-; The installer is e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe, the name
+; The installer is e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe, the name
 ; the update check looks for in the release tag (v3.3.0).
+; GitHub lists a release's assets by name, and update checks before 3.3.0 take the
+; first installer they find, so "_lite" and the CPU go after the version: the full
+; app's x64 installer must sort first, Lite's x64 one first among Lite's.
+; ("..._v3.3.0-lite_Setup.exe" sorted before the full app's, so 3.1.x copies
+; downloaded Lite.)
 
 #define AppName "e-CALLISTO FITS Analyzer Lite"
 #ifndef AppVersion
@@ -14,6 +19,10 @@
 ; Windows' version fields take numbers only: 3.3.0-lite -> 3.3.0.
 #ifndef NumericVersion
   #define NumericVersion "3.3.0"
+#endif
+; The release's version in the file name, without "-lite": 3.4.0-beta-lite -> 3.4.0-beta.
+#ifndef FileVersion
+  #define FileVersion StringChange(AppVersion, "-lite", "")
 #endif
 #define AppPublisher "Sahan S. Liyanage"
 #define AppExeName "e-CALLISTO FITS Analyzer Lite.exe"
@@ -28,7 +37,7 @@
 
 ; Target CPU: x64 (default) or arm64 (build_windows_installer.ps1 -Arch arm64
 ; passes /DArch=arm64). The arm64 installer is
-; e-CALLISTO_FITS_Analyzer_v3.3.0-lite_arm64_Setup.exe and refuses x64
+; e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite_arm64.exe and refuses x64
 ; machines; both share one AppId, so either replaces the other.
 #ifndef Arch
   #define Arch "x64"
@@ -53,7 +62,7 @@ AppUpdatesURL=https://ecallistoanalyzer.org/
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 OutputDir={#RepoRoot}\lite\dist
-OutputBaseFilename=e-CALLISTO_FITS_Analyzer_v{#AppVersion}{#ArchSuffix}_Setup
+OutputBaseFilename=e-CALLISTO_FITS_Analyzer_v{#FileVersion}_Setup_lite{#ArchSuffix}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

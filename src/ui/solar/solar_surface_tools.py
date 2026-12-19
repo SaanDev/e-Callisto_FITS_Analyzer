@@ -84,6 +84,7 @@ from src.backend.solar.surface_measure import (
     geometry_for_frame,
     mask_surface_area,
     normalize_to_quiet_sun,
+    polygon_mask,
     polygon_mask_from_arcsec,
     polyline_surface_length,
     DEFAULT_MU_MIN,

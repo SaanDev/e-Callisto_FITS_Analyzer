@@ -10,7 +10,7 @@ Usage (from anywhere):
 Optional:
   -Version 3.3.0-lite the version shown by the installer (default: Lite's Cargo version)
   -TargetDir <dir>    cargo's target folder (default: lite\target)
-  -Arch arm64         build for Windows on ARM: e-CALLISTO_FITS_Analyzer_v<version>_arm64_Setup.exe.
+  -Arch arm64         build for Windows on ARM: e-CALLISTO_FITS_Analyzer_v<version>_Setup_lite_arm64.exe.
                       Works on an ARM64 PC or cross-compiles from an x64 one; either way it needs
                       `rustup target add aarch64-pc-windows-msvc` and the Visual Studio
                       "MSVC v143 - VS 2022 C++ ARM64 build tools" component.
@@ -99,7 +99,9 @@ if (-not $Iscc) {
 if (-not $Iscc) { throw "Inno Setup 6 (ISCC.exe) was not found. Install it from https://jrsoftware.org/isinfo.php" }
 
 $Numeric = ($Version -split '-')[0]
-& $Iscc "/DAppVersion=$Version" "/DNumericVersion=$Numeric" "/DStageDir=$Stage" "/DRepoRoot=$Repo" "/DArch=$Arch" (Join-Path $PSScriptRoot "Lite_InnoSetup.iss")
+# The file name carries the release's version and "_lite" after "_Setup" (3.4.0-beta-lite -> v3.4.0-beta_Setup_lite).
+$FileVersion = $Version -replace '-lite$', ''
+& $Iscc "/DAppVersion=$Version" "/DNumericVersion=$Numeric" "/DFileVersion=$FileVersion" "/DStageDir=$Stage" "/DRepoRoot=$Repo" "/DArch=$Arch" (Join-Path $PSScriptRoot "Lite_InnoSetup.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
 $Suffix = if ($Arch -eq "x64") { "" } else { "_$Arch" }
-Write-Host "Installer: $(Join-Path $Lite "dist\e-CALLISTO_FITS_Analyzer_v$($Version)$($Suffix)_Setup.exe")"
+Write-Host "Installer: $(Join-Path $Lite "dist\e-CALLISTO_FITS_Analyzer_v$($FileVersion)_Setup_lite$($Suffix).exe")"

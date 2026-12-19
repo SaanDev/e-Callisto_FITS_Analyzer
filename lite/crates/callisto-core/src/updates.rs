@@ -3,18 +3,22 @@
 //! downloaded.
 //!
 //! From 3.2.0 one tag per release (`v3.3.0`, pre-releases `v3.4.0-beta`) carries the
-//! full app's installers and Lite's, Lite's marked `-lite` in the file name
-//! (`e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe`,
-//! `e-callisto-fits-analyzer_3.3.0-lite_amd64.deb`,
-//! `e-callisto-fits-analyzer_3.3.0-lite_macOS_arm64.dmg`). Lite takes only
-//! its own installers, and only releases that have one for this platform;
-//! the full app skips them. Lite's version is the release's with `-lite`
-//! (3.3.0-lite).
+//! full app's installers and Lite's, Lite's marked `lite` in the file name.
+//! Up to 3.3.0 that was `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe`,
+//! `e-callisto-fits-analyzer_3.3.0-lite_amd64.deb` and
+//! `e-callisto-fits-analyzer_3.3.0-lite_macOS_arm64.dmg`; later releases put
+//! `lite` after the version (`…v3.3.1_Setup_lite.exe`, `…3.3.1_lite_amd64.deb`,
+//! `…3.3.1_macOS_lite_arm64.dmg`), so the full app's installers sort first:
+//! GitHub lists assets by name, and old update checks take the first one
+//! (`installer_name` in `update_checker.py`). Lite takes only its own
+//! installers, and only releases that have one for this platform; the full
+//! app skips them. Lite's version is the release's with `-lite` (3.3.0-lite).
 //!
 //! From 3.3.0 Windows and Linux also have arm64 installers, named for their
-//! CPU (`…3.3.0-lite_arm64_Setup.exe`, `…3.3.0-lite_arm64.deb`; a name
+//! CPU (`…3.3.1_Setup_lite_arm64.exe`, `…3.3.1_lite_arm64.deb`; a name
 //! without one is x64). There each build takes only installers for its own
 //! CPU ([`Arch::current`]), as `update_checker.py` does; macOS has one DMG.
+//! A CPU this cannot name takes the x64 installer.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -180,7 +184,8 @@ fn s(v: &Value, k: &str) -> String {
 /// The suffix Lite's version and installer names carry.
 pub const LITE_SUFFIX: &str = "-lite";
 
-/// An installer of Lite: `lite` set off in its name (`…3.2.0-lite_Setup.exe`).
+/// An installer of Lite: `lite` set off in its name (`…3.2.0-lite_Setup.exe`,
+/// `…3.3.1_Setup_lite.exe`).
 pub fn is_lite_asset(name: &str) -> bool {
     let n = name.to_lowercase();
     let b = n.as_bytes();
@@ -189,9 +194,11 @@ pub fn is_lite_asset(name: &str) -> bool {
 }
 
 /// `select_download_url`: the platform's preferred installer, of Lite's; on
-/// Windows and Linux only one for `arch`.
+/// Windows and Linux only one for `arch` (x64 for a CPU this cannot name,
+/// never whichever installer GitHub happens to list first).
 pub fn select_download_url(assets: &[Value], platform: Platform, arch: Arch) -> Option<String> {
-    let by_arch = platform.by_arch() && arch != Arch::Unknown;
+    let arch = if arch == Arch::Unknown { Arch::X64 } else { arch };
+    let by_arch = platform.by_arch();
     let named: Vec<(String, String)> = assets
         .iter()
         .map(|a| (s(a, "name").to_lowercase(), s(a, "browser_download_url")))
@@ -476,13 +483,22 @@ pub fn suggest_filename(url: &str, latest_version: &str, current_version: &str) 
     }
     let v = if latest_version.trim().is_empty() { current_version } else { latest_version.trim() };
     let v = v.trim_start_matches(['v', 'V']);
-    let v = if v.ends_with(LITE_SUFFIX) { v.to_owned() } else { format!("{v}{LITE_SUFFIX}") };
-    let arm = Arch::current() == Arch::Arm64;
-    match Platform::current() {
-        Platform::Windows => format!("e-CALLISTO_FITS_Analyzer_v{v}{}_Setup.exe", if arm { "_arm64" } else { "" }),
-        Platform::MacOs => format!("e-callisto-fits-analyzer_{v}_macOS_arm64.dmg"),
-        Platform::Linux => format!("e-callisto-fits-analyzer_{v}_{}.deb", if arm { "arm64" } else { "amd64" }),
-        Platform::Unknown => format!("e-CALLISTO_FITS_Analyzer_v{v}.bin"),
+    installer_name(v, Platform::current(), Arch::current())
+}
+
+/// The file name of Lite's installer, as its build scripts name it
+/// (`installer_name(..., lite=True)` in `update_checker.py`): `lite` and the
+/// CPU after the version, so the full app's x64 installer sorts first.
+/// `version` may carry `-lite`, which the name leaves out.
+pub fn installer_name(version: &str, platform: Platform, arch: Arch) -> String {
+    let v = version.trim().trim_start_matches(['v', 'V']);
+    let v = v.strip_suffix(LITE_SUFFIX).unwrap_or(v);
+    let arm = arch == Arch::Arm64;
+    match platform {
+        Platform::Windows => format!("e-CALLISTO_FITS_Analyzer_v{v}_Setup_lite{}.exe", if arm { "_arm64" } else { "" }),
+        Platform::MacOs => format!("e-callisto-fits-analyzer_{v}_macOS_lite_arm64.dmg"),
+        Platform::Linux => format!("e-callisto-fits-analyzer_{v}_lite_{}.deb", if arm { "arm64" } else { "amd64" }),
+        Platform::Unknown => format!("e-CALLISTO_FITS_Analyzer_v{v}{LITE_SUFFIX}.bin"),
     }
 }
 
@@ -884,6 +900,69 @@ mod tests {
         assert_eq!(format_bytes(1536), "1.5 KB");
         assert_eq!(suggest_filename("https://dl/a%20b.exe?x=1", "1.1.0", "1.0.0"), "a b.exe");
         let name = suggest_filename("", "3.3.0-lite", "3.2.0-lite");
-        assert!(name.contains("3.3.0-lite") && !name.contains("-lite-lite"), "{name}");
+        assert_eq!(name, installer_name("3.3.0", Platform::current(), Arch::current()));
+        assert!(name.contains("3.3.0_") && name.contains("lite") && !name.contains("-lite"), "{name}");
+    }
+
+    #[test]
+    fn installer_names_put_lite_and_the_cpu_last() {
+        for (platform, arch, name) in [
+            (Platform::Windows, Arch::X64, "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe"),
+            (Platform::Windows, Arch::Arm64, "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe"),
+            (Platform::Linux, Arch::X64, "e-callisto-fits-analyzer_3.3.1_lite_amd64.deb"),
+            (Platform::Linux, Arch::Arm64, "e-callisto-fits-analyzer_3.3.1_lite_arm64.deb"),
+            (Platform::MacOs, Arch::Arm64, "e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg"),
+        ] {
+            assert_eq!(installer_name("3.3.1-lite", platform, arch), name);
+            assert_eq!(installer_name("v3.3.1", platform, arch), name);
+            assert!(is_lite_asset(name), "{name}");
+            assert_eq!(Arch::of_asset(name), if name.ends_with(".dmg") { Arch::Arm64 } else { arch }, "{name}");
+        }
+        assert_eq!(
+            installer_name("3.4.0-beta-lite", Platform::Windows, Arch::X64),
+            "e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_lite.exe"
+        );
+    }
+
+    /// A release as GitHub's API lists it: assets sorted by name, case ignored.
+    fn release_sorted(tag: &str, version: &str) -> Value {
+        let full = [
+            format!("e-CALLISTO_FITS_Analyzer_v{version}_Setup.exe"),
+            format!("e-CALLISTO_FITS_Analyzer_v{version}_Setup_arm64.exe"),
+            format!("e-callisto-fits-analyzer_{version}_amd64.deb"),
+            format!("e-callisto-fits-analyzer_{version}_arm64.deb"),
+            format!("e-callisto-fits-analyzer_{version}_macOS_arm64.dmg"),
+        ];
+        let mut names: Vec<String> = full.to_vec();
+        for (platform, arch) in [
+            (Platform::Windows, Arch::X64),
+            (Platform::Windows, Arch::Arm64),
+            (Platform::Linux, Arch::X64),
+            (Platform::Linux, Arch::Arm64),
+            (Platform::MacOs, Arch::Arm64),
+        ] {
+            names.push(installer_name(version, platform, arch));
+        }
+        names.sort_by_key(|n| n.to_lowercase());
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        release(tag, &refs, "2026-12-20")
+    }
+
+    #[test]
+    fn renamed_installers_reach_the_right_cpu_and_an_unknown_cpu_takes_x64() {
+        let list = Value::Array(vec![release_sorted("v3.3.1", "3.3.1")]);
+        for (platform, arch, file) in [
+            (Platform::Windows, Arch::X64, "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe"),
+            (Platform::Windows, Arch::Arm64, "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe"),
+            (Platform::Windows, Arch::Unknown, "e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe"),
+            (Platform::Linux, Arch::X64, "e-callisto-fits-analyzer_3.3.1_lite_amd64.deb"),
+            (Platform::Linux, Arch::Arm64, "e-callisto-fits-analyzer_3.3.1_lite_arm64.deb"),
+            (Platform::Linux, Arch::Unknown, "e-callisto-fits-analyzer_3.3.1_lite_amd64.deb"),
+            (Platform::MacOs, Arch::Arm64, "e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg"),
+        ] {
+            let r = evaluate(&list, "3.3.0-lite", platform, arch).unwrap();
+            assert!(r.update_available, "{platform:?} {arch:?}");
+            assert_eq!(r.download_url, format!("https://dl/{file}"), "{platform:?} {arch:?}");
+        }
     }
 }

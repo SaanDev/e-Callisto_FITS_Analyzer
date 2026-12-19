@@ -2,8 +2,12 @@
 # Build "e-CALLISTO FITS Analyzer Lite.app" and its .dmg, beside the full
 # app's (packaging/macos/build_macos_dmg.sh): its own bundle identifier,
 # name and disk image. Apple Silicon (arm64) only, as the full app's; the
-# image is e-callisto-fits-analyzer_<version>_macOS_arm64.dmg, the name the
-# update check looks for in the release tag.
+# image is e-callisto-fits-analyzer_<release version>_macOS_lite_arm64.dmg
+# (3.3.0-lite -> e-callisto-fits-analyzer_3.3.0_macOS_lite_arm64.dmg), the
+# name the update check looks for in the release tag.
+# GitHub lists a release's assets by name, and update checks before 3.3.0 take the
+# first installer they find, so "_lite" and the CPU go after the version: the full
+# app's x64 installer must sort first, Lite's x64 one first among Lite's.
 #
 # Usage, from anywhere on a Mac with Xcode's command line tools and rustup:
 #   bash lite/packaging/macos/build_macos_dmg.sh
@@ -24,7 +28,7 @@ NUMERIC_VERSION="${VERSION%%-*}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$LITE/target}"
 DIST="$LITE/dist"
 APP="$DIST/$APP_NAME.app"
-DMG="$DIST/e-callisto-fits-analyzer_${VERSION}_macOS_arm64.dmg"
+DMG="$DIST/e-callisto-fits-analyzer_${VERSION%-lite}_macOS_lite_arm64.dmg"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 
 echo "==> Building $APP_NAME $VERSION"

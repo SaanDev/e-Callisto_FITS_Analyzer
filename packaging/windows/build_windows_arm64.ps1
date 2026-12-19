@@ -4,7 +4,7 @@ full app). Lite has its own script:
 lite\packaging\windows\build_windows_arm64.ps1.
 
 Output:
-  dist\e-CALLISTO_FITS_Analyzer_v<version>_arm64_Setup.exe
+  dist\e-CALLISTO_FITS_Analyzer_v<version>_Setup_arm64.exe
   (the app folder it installs: dist\win-arm64\e-Callisto FITS Analyzer\)
 
 Usage, on a Windows 11 ARM64 PC (or VM), from anywhere:
@@ -238,7 +238,7 @@ $WorkRoot = Join-Path $Root "build\win-arm64"
 $DistRoot = Join-Path $Root "dist\win-arm64"
 $AppDir = Join-Path $DistRoot "e-Callisto FITS Analyzer"
 $AppExe = Join-Path $AppDir "e-Callisto FITS Analyzer.exe"
-$Installer = Join-Path $Root ("dist\e-CALLISTO_FITS_Analyzer_v{0}_arm64_Setup.exe" -f $Version)
+$Installer = Join-Path $Root ("dist\e-CALLISTO_FITS_Analyzer_v{0}_Setup_arm64.exe" -f $Version)
 foreach ($p in @($SpecPath, $RuntimeRequirements, $BuildRequirements, $IssPath)) {
     if (-not (Test-Path $p)) { throw "Missing $p" }
 }

@@ -827,7 +827,7 @@ class CombineTimeDialog(QDialog):
             ax = fig.subplots()
             style_axes(ax)
             extent = [combined_time[0], combined_time[-1], reference_freqs[-1], reference_freqs[0]]
-            cmap = LinearSegmentedColormap.from_list('custom_cmap', [(0, 'darkblue'), (1, 'orange')])
+            cmap = mcolors.LinearSegmentedColormap.from_list('custom_cmap', [(0, 'darkblue'), (1, 'orange')])
             im = ax.imshow(combined_data, aspect='auto', extent=extent, cmap=cmap)
             ax.set_xlabel("Time [s]")
             ax.set_ylabel("Frequency [MHz]")

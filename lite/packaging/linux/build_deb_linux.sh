@@ -8,9 +8,13 @@
 # Optional:
 #   VERSION=3.3.0-lite the package version (default: Lite's Cargo version)
 #
-# The file is e-callisto-fits-analyzer_<version>_<arch>.deb, the name the
+# The file is e-callisto-fits-analyzer_<release version>_lite_<arch>.deb
+# (3.3.0-lite -> e-callisto-fits-analyzer_3.3.0_lite_amd64.deb), the name the
 # update check looks for in the release tag; the package inside is
 # e-callisto-fits-analyzer-lite, so it installs beside the full app.
+# GitHub lists a release's assets by name, and update checks before 3.3.0 take the
+# first installer they find, so "_lite" and the CPU go after the version: the full
+# app's x64 installer must sort first, Lite's x64 one first among Lite's.
 set -euo pipefail
 
 LITE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,7 +26,9 @@ ARCH="$(dpkg --print-architecture)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$LITE/target}"
 DIST="$LITE/dist"
 STAGE="$DIST/deb"
-OUT="$DIST/e-callisto-fits-analyzer_${VERSION}_${ARCH}.deb"
+# The release's version, without "-lite" (3.4.0-beta-lite -> 3.4.0-beta).
+FILE_VERSION="${VERSION%-lite}"
+OUT="$DIST/e-callisto-fits-analyzer_${FILE_VERSION}_lite_${ARCH}.deb"
 
 echo "==> Building $APP_NAME $VERSION ($ARCH)"
 cd "$LITE"

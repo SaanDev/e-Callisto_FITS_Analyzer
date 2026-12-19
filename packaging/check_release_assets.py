@@ -1,28 +1,37 @@
 """Check a published release before announcing it.
 
-From v3.2.0 one tag carries the full app's three installers and Lite's three
-(``-lite`` in their names). Copies of the full app up to 3.1.x cannot tell
-them apart: their update check downloads the first asset GitHub lists with
-the right extension. So upload the full app's installers first, then Lite's,
-and run this before announcing the release:
+One tag per release (``v3.3.0``) carries the full app's installers and Lite's,
+for Windows, Linux and macOS, and from 3.3.0 also Windows and Linux arm64
+ones. Every copy of either app that is already installed picks its download
+from that one list, by rules that cannot be changed after the fact:
 
-    python packaging/check_release_assets.py v3.3.0
+- full app up to 3.1.x: the first installer listed for its platform, of any
+  kind (it cannot tell Lite's apart);
+- full app 3.2.x: the first that is not Lite's, whatever its CPU;
+- Lite 3.2.x: the first of Lite's, whatever its CPU;
+- from 3.3.0, both apps: their own installer for their own CPU.
 
-It reads the release from GitHub's API (no token needed for a public
-repository) and checks that
+GitHub's API lists a release's assets **sorted by name** (case ignored), not
+in upload order, so re-uploading changes nothing: only the names decide
+what old copies download. ``update_checker.installer_name`` gives the names
+that sort right (``_lite`` and the CPU after the version); the build
+scripts use them. Run this before announcing a release:
 
-- the six expected installers are there, named as the update checks expect;
-- for each platform, the full app's installer is listed before Lite's, so
-  3.1.x copies download the full app;
-- today's update checks (``src/backend/services/update_checker.py`` for the
-  full app, ``lite/crates/callisto-core/src/updates.rs`` for Lite) each pick
-  their own installer;
+    python packaging/check_release_assets.py v3.3.1
+
+or, before uploading anything, against the names the build scripts make
+(sorted as GitHub will list them):
+
+    python packaging/check_release_assets.py v3.3.1 --planned
+
+It checks that
+
+- the six x64 installers are there, named as ``installer_name`` names them;
+- each update check above, old or new, picks its own installer;
+- Windows and Linux arm64 installers (optional) come in pairs, full app and
+  Lite, and today's checks on arm64 builds pick them;
 - the release title names either no platform or all three, so neither
-  checker scores it down for one platform;
-- if the release has Windows or Linux arm64 installers (``_arm64`` in the
-  name, from 3.3.0), both the full app's and Lite's are there, and the
-  update checks of arm64 builds pick them. Upload them after the x64 ones:
-  copies up to 3.2.x take the first installer whatever its CPU.
+  checker scores it down for one platform.
 
 It exits with status 1 if anything is wrong.
 """
@@ -33,117 +42,195 @@ import re
 import sys
 from pathlib import Path
 
-import requests
-
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from src.backend.services import update_checker  # noqa: E402
+from src.backend.services.update_checker import ARCH_ARM64, ARCH_X64  # noqa: E402
 
-EXTENSIONS = {"Windows": ".exe", "Linux": ".deb", "Darwin": ".dmg"}
-
-
-def expected_names(version: str) -> dict[str, tuple[str, str]]:
-    """Per platform: (the full app's installer, Lite's)."""
-    return {
-        "Windows": (f"e-CALLISTO_FITS_Analyzer_v{version}_Setup.exe", f"e-CALLISTO_FITS_Analyzer_v{version}-lite_Setup.exe"),
-        "Linux": (f"e-callisto-fits-analyzer_{version}_amd64.deb", f"e-callisto-fits-analyzer_{version}-lite_amd64.deb"),
-        "Darwin": (f"e-callisto-fits-analyzer_{version}_macOS_arm64.dmg", f"e-callisto-fits-analyzer_{version}-lite_macOS_arm64.dmg"),
-    }
+SYSTEMS = {
+    "Windows": update_checker.PLATFORM_WINDOWS,
+    "Linux": update_checker.PLATFORM_LINUX,
+    "Darwin": update_checker.PLATFORM_MACOS,
+}
+ARM64_SYSTEMS = ("Windows", "Linux")
 
 
-def expected_arm64_names(version: str) -> dict[str, tuple[str, str]]:
-    """Windows and Linux arm64 installers (optional): (the full app's, Lite's)."""
-    return {
-        "Windows": (f"e-CALLISTO_FITS_Analyzer_v{version}_arm64_Setup.exe",
-                    f"e-CALLISTO_FITS_Analyzer_v{version}-lite_arm64_Setup.exe"),
-        "Linux": (f"e-callisto-fits-analyzer_{version}_arm64.deb", f"e-callisto-fits-analyzer_{version}-lite_arm64.deb"),
-    }
+def expected_name(version: str, system: str, arch: str = ARCH_X64, *, lite: bool = False) -> str:
+    return update_checker.installer_name(version, SYSTEMS[system], arch, lite=lite) or ""
 
 
-def old_checker_pick(assets: list[dict], system: str) -> str | None:
-    """What the 3.1.x update check downloads: the first asset with the extension."""
-    for ext in update_checker._asset_extension_priority(update_checker._platform_family(system)):
+def planned_assets(version: str, *, arm64: bool = True) -> list[dict]:
+    """Every installer the build scripts make, listed as GitHub lists them."""
+    names = []
+    for system in SYSTEMS:
+        arches = [ARCH_X64, ARCH_ARM64] if arm64 and system in ARM64_SYSTEMS else [ARCH_X64]
+        if system == "Darwin":
+            arches = [ARCH_ARM64]  # the one Apple Silicon DMG
+        for arch in arches:
+            for lite in (False, True):
+                names.append(expected_name(version, system, arch, lite=lite))
+    return github_order([{"name": n, "browser_download_url": f"https://example.invalid/{n}"} for n in names])
+
+
+def github_order(assets: list[dict]) -> list[dict]:
+    """Assets in the order GitHub's API lists them: by name, case ignored."""
+    return sorted(assets, key=lambda a: str(a.get("name") or "").lower())
+
+
+def _extensions(system: str) -> list[str]:
+    return update_checker._asset_extension_priority(SYSTEMS[system])
+
+
+def _first(assets: list[dict], system: str, keep) -> str | None:
+    for ext in _extensions(system):
         for a in assets:
-            if str(a.get("name") or "").lower().endswith(ext):
-                return a.get("name")
+            name = str(a.get("name") or "")
+            if name.lower().endswith(ext) and keep(name):
+                return name
     return None
 
 
-def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 2
-    tag = sys.argv[1].strip()
-    version = tag.lstrip("vV")
-    url = f"{update_checker.GITHUB_API_BASE}/releases/tags/{tag}"
-    resp = requests.get(url, headers={"Accept": "application/vnd.github+json"}, timeout=15)
-    if resp.status_code != 200:
-        print(f"Could not read release {tag}: HTTP {resp.status_code}")
-        return 1
-    release = resp.json()
-    assets = release.get("assets") or []
-    names = [a.get("name") for a in assets]
+def pick_full_v31(assets: list[dict], system: str) -> str | None:
+    """Full app up to 3.1.x: the first installer with the platform's extension."""
+    return _first(assets, system, lambda _n: True)
+
+
+def pick_full_v32(assets: list[dict], system: str) -> str | None:
+    """Full app 3.2.x: the first that is not Lite's, whatever its CPU."""
+    return _first(assets, system, lambda n: not update_checker.is_lite_asset(n))
+
+
+def pick_lite_v32(assets: list[dict], system: str) -> str | None:
+    """Lite 3.2.x: the first of Lite's, whatever its CPU."""
+    return _first(assets, system, update_checker.is_lite_asset)
+
+
+def pick_full_now(assets: list[dict], system: str, arch: str) -> str | None:
+    """Today's full app (``update_checker.select_download_url``)."""
+    url = update_checker.select_download_url(assets, system_name=system, machine=arch)
+    return url.rsplit("/", 1)[-1] if url else None
+
+
+def pick_lite_now(assets: list[dict], system: str, arch: str) -> str | None:
+    """Today's Lite (``updates::select_download_url`` in callisto-core)."""
+    by_arch = SYSTEMS[system] in (update_checker.PLATFORM_WINDOWS, update_checker.PLATFORM_LINUX)
+    return _first(
+        assets,
+        system,
+        lambda n: update_checker.is_lite_asset(n) and (not by_arch or update_checker.asset_arch(n) == arch),
+    )
+
+
+def check_assets(assets: list[dict], version: str) -> list[str]:
+    """What is wrong with a release's assets, given in the order GitHub lists them."""
+    names = [str(a.get("name") or "") for a in assets]
     problems: list[str] = []
 
-    print(f"Release {tag}: {release.get('name')!r}, {len(assets)} assets, in the order GitHub lists them:")
-    for n in names:
-        print(f"  {n}")
+    def want(label: str, got: str | None, expected: str) -> None:
+        if got != expected:
+            problems.append(f"{label} would download {got!r}, not {expected!r}.")
 
+    for system in SYSTEMS:
+        arch = ARCH_ARM64 if system == "Darwin" else ARCH_X64
+        full = expected_name(version, system, arch)
+        lite = expected_name(version, system, arch, lite=True)
+        missing = [n for n in (full, lite) if n not in names]
+        for n in missing:
+            problems.append(f"Missing {n}.")
+        if missing:
+            continue
+        want(f"{system}: the full app up to 3.1.x", pick_full_v31(assets, system), full)
+        want(f"{system}: the full app 3.2.x", pick_full_v32(assets, system), full)
+        want(f"{system}: Lite 3.2.x", pick_lite_v32(assets, system), lite)
+        want(f"{system}: today's full app ({arch})", pick_full_now(assets, system, arch), full)
+        want(f"{system}: today's Lite ({arch})", pick_lite_now(assets, system, arch), lite)
+
+    for system in ARM64_SYSTEMS:
+        full = expected_name(version, system, ARCH_ARM64)
+        lite = expected_name(version, system, ARCH_ARM64, lite=True)
+        present = [n for n in (full, lite) if n in names]
+        stray = [
+            n
+            for n in names
+            if update_checker.asset_arch(n) == ARCH_ARM64
+            and any(n.lower().endswith(ext) for ext in _extensions(system)[:1])
+            and n not in (full, lite)
+        ]
+        for n in stray:
+            problems.append(f"{system} arm64: {n!r} is not named as installer_name names it "
+                            f"({full!r} / {lite!r}); old copies may pick it.")
+        if not present:
+            continue
+        for n in (full, lite):
+            if n not in names:
+                problems.append(f"{system} arm64: {n} is missing, beside {present[0]}.")
+        if full in names:
+            want(f"{system}: today's full app (arm64)", pick_full_now(assets, system, ARCH_ARM64), full)
+        if lite in names:
+            want(f"{system}: today's Lite (arm64)", pick_lite_now(assets, system, ARCH_ARM64), lite)
+    return problems
+
+
+def check_release(release: dict, tag: str) -> list[str]:
+    version = tag.lstrip("vV")
+    problems: list[str] = []
     if release.get("draft"):
         problems.append("The release is still a draft.")
     if bool(release.get("prerelease")) != bool(re.search(r"\d(?:[-_.]?(?:alpha|beta|preview|pre|rc|dev))", version, re.I)):
         problems.append("The pre-release flag does not match the tag (pre-releases are tagged like v3.3.0-beta).")
-
     markers = update_checker._explicit_platform_markers(update_checker._release_text(release))
     if markers and len(markers) < 3:
         problems.append(f"The title or tag names only {sorted(markers)}: name all three platforms or none.")
+    # GitHub already lists them by name; sorting again keeps the check honest
+    # if that ever changes, since old copies take the list as it comes.
+    assets = list(release.get("assets") or [])
+    if [a.get("name") for a in assets] != [a.get("name") for a in github_order(assets)]:
+        print("\nNote: GitHub no longer lists the assets by name; checking them in the order given.")
+    problems += check_assets(assets, version)
+    return problems
 
-    for system, (main_name, lite_name) in expected_names(version).items():
-        for n in (main_name, lite_name):
-            if n not in names:
-                problems.append(f"Missing {n}.")
-        old = old_checker_pick(assets, system)
-        if old != main_name:
-            problems.append(f"{system}: copies up to 3.1.x would download {old!r}, not {main_name!r}. "
-                            "Delete Lite's installer and upload it again after the full app's.")
-        new = update_checker.select_download_url(assets, system_name=system)
-        if new is None or not new.endswith("/" + main_name):
-            problems.append(f"{system}: the full app's update check picks {new!r}.")
-        lite = [a for a in assets if update_checker.is_lite_asset(str(a.get("name") or ""))
-                and str(a.get("name") or "").lower().endswith(EXTENSIONS[system])]
-        if not lite or lite[0].get("name") != lite_name:
-            problems.append(f"{system}: Lite's update check would pick {lite[0].get('name') if lite else None!r}.")
 
-    # Windows and Linux arm64 installers, from 3.3.0: optional, but when a
-    # release has them, today's checks on an arm64 build must pick them. The
-    # checks above already require the x64 installers to be listed first, as
-    # copies up to 3.2.x take the first installer whatever its CPU.
-    for system, (main_name, lite_name) in expected_arm64_names(version).items():
-        present = [n for n in (main_name, lite_name) if n in names]
-        if not present:
-            print(f"\n{system} arm64: no installers in this release.")
-            continue
-        for n in (main_name, lite_name):
-            if n not in names:
-                problems.append(f"{system} arm64: {n} is missing, beside {present[0]}.")
-        if main_name in names:
-            new = update_checker.select_download_url(assets, system_name=system, machine=update_checker.ARCH_ARM64)
-            if new is None or not new.endswith("/" + main_name):
-                problems.append(f"{system} arm64: the full app's update check picks {new!r}.")
-        if lite_name in names:
-            lite = [a for a in assets if update_checker.is_lite_asset(str(a.get("name") or ""))
-                    and str(a.get("name") or "").lower().endswith(EXTENSIONS[system])
-                    and update_checker.asset_arch(str(a.get("name") or "")) == update_checker.ARCH_ARM64]
-            if not lite or lite[0].get("name") != lite_name:
-                problems.append(f"{system} arm64: Lite's update check would pick {lite[0].get('name') if lite else None!r}.")
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    planned = "--planned" in args
+    args = [a for a in args if a != "--planned"]
+    if len(args) != 1:
+        print(__doc__)
+        return 2
+    tag = args[0].strip()
+    version = tag.lstrip("vV")
+
+    if planned:
+        assets = planned_assets(version)
+        print(f"Planned installers for {tag}, as GitHub will list them:")
+        for a in assets:
+            print(f"  {a['name']}")
+        problems = check_assets(assets, version)
+    else:
+        import requests
+
+        url = f"{update_checker.GITHUB_API_BASE}/releases/tags/{tag}"
+        resp = requests.get(url, headers={"Accept": "application/vnd.github+json"}, timeout=15)
+        if resp.status_code != 200:
+            print(f"Could not read release {tag}: HTTP {resp.status_code}")
+            return 1
+        release = resp.json()
+        assets = release.get("assets") or []
+        print(f"Release {tag}: {release.get('name')!r}, {len(assets)} assets, in the order GitHub lists them:")
+        for a in assets:
+            print(f"  {a.get('name')}")
+        problems = check_release(release, tag)
 
     if problems:
         print("\nProblems:")
         for p in problems:
             print(f"  - {p}")
+        print("\nGitHub lists assets by name, so re-uploading does not help: rename them as "
+              "update_checker.installer_name names them (gh api -X PATCH "
+              "repos/OWNER/REPO/releases/assets/ID -f name=NEW).")
         return 1
-    print("\nAll good: every update check picks its own installer.")
+    print("\nAll good: every update check, old and new, picks its own installer.")
     return 0
 
 
