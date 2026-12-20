@@ -1444,6 +1444,11 @@ Please choose another folder such as Documents or Desktop."
                 self.focus_help = Some("report_bug");
             }
             Command::About => self.about = Some(crate::help::about_box()),
+            Command::Donate => {
+                if let Some(failed) = crate::help::open_donate_page() {
+                    self.about = Some(failed);
+                }
+            }
             Command::OfficialWebsite => {
                 if let Some(failed) = crate::help::open_website() {
                     self.about = Some(failed);

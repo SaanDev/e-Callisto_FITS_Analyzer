@@ -283,7 +283,7 @@ from src.ui.app.gui_workers import (
 from src.ui.common.mpl_style import style_axes
 from src.ui.common.url_opener import open_url_robust
 from src.ui.cme.cme_helper_client import CMEHelperClient
-from src.version import APP_NAME, APP_ORG, APP_VERSION, APP_WEBSITE
+from src.version import APP_NAME, APP_ORG, APP_SPONSOR_URL, APP_VERSION, APP_WEBSITE
 from src.ui.widgets.collapsible_sections import make_groups_collapsible
 
 SIDEBAR_SECTIONS_SETTINGS_KEY = "ui/sidebar_sections_main"
@@ -1506,12 +1506,16 @@ class MainWindow(QMainWindow):
         self.report_bug_action = QAction("Report a Bug...", self)
         self.report_bug_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(self.report_bug_action)
+        self.donate_action = QAction("Donate...", self)
+        self.donate_action.setMenuRole(QAction.NoRole)
+        about_menu.addAction(self.donate_action)
         about_menu.addSeparator()
         about_action = QAction("About", self)
         about_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(about_action)
         self.check_updates_action.triggered.connect(self.check_for_app_updates)
         self.report_bug_action.triggered.connect(self.open_bug_report_dialog)
+        self.donate_action.triggered.connect(self.open_donate_page)
         about_action.triggered.connect(self.show_about_dialog)
 
         help_menu = menubar.addMenu("Help")
@@ -2916,6 +2920,13 @@ class MainWindow(QMainWindow):
         tb.addWidget(toolbar_spacer)
         self.toolbar_spacer = toolbar_spacer
 
+        self.donate_button = QPushButton("Donate", tb)
+        self.donate_button.setObjectName("ToolbarDonateButton")
+        self.donate_button.setIcon(self._icon("heart.svg"))
+        self.donate_button.setToolTip("Support this software on GitHub Sponsors")
+        self.donate_button.clicked.connect(self.open_donate_page)
+        tb.addWidget(self.donate_button)
+
         self.cite_software_button = QPushButton("Cite this Software", tb)
         self.cite_software_button.setObjectName("ToolbarCiteButton")
         self.cite_software_button.setToolTip("Open the citation window for this software")
@@ -3288,6 +3299,9 @@ class MainWindow(QMainWindow):
             act = getattr(self, attr, None)
             if act is not None:
                 act.setIcon(self._icon(fname))
+        donate = getattr(self, "donate_button", None)
+        if donate is not None:
+            donate.setIcon(self._icon("heart.svg"))
 
     def _on_theme_changed(self, dark: bool):
         self._sync_view_mode_actions()
@@ -9913,6 +9927,17 @@ class MainWindow(QMainWindow):
             self,
             "Open URL Failed",
             f"Could not open the website automatically.\n\nURL:\n{APP_WEBSITE}\n\n{result.error}",
+        )
+
+    def open_donate_page(self, *_):
+        """Toolbar Donate / About → Donate...: GitHub Sponsors in the browser."""
+        result = open_url_robust(APP_SPONSOR_URL)
+        if result.opened:
+            return
+        QMessageBox.warning(
+            self,
+            "Open URL Failed",
+            f"Could not open the donation page automatically.\n\nURL:\n{APP_SPONSOR_URL}\n\n{result.error}",
         )
 
     def _bug_report_default_dir(self) -> str:

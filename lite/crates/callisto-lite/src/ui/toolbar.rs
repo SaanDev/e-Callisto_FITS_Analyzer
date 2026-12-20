@@ -1,8 +1,8 @@
 //! The main toolbar (`MainWindow._build_toolbar`): 36 px icons in 49 px
-//! buttons, 6 px apart, three separators, and *Cite this Software* on the
-//! right.
+//! buttons, 6 px apart, three separators, and *Donate* and *Cite this
+//! Software* on the right.
 
-use egui::{CornerRadius, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, CornerRadius, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use super::widgets;
 use crate::fonts::Weight;
@@ -94,6 +94,45 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
         commands.push(Command::CiteSoftware);
     }
     resp.on_hover_text("Open the citation window for this software");
+
+    donate_button(ui, cite.left() - SPACING, cite.top(), commands, p);
+}
+
+/// QPushButton#ToolbarDonateButton: a 16 px heart and semibold "Donate" in
+/// the soft pink of `_modern_qss`, right-aligned at `right`.
+fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: &Palette) {
+    const LABEL: &str = "Donate";
+    const HEART: f32 = 16.0;
+    const GAP: f32 = 4.0;
+    // (background, border, text, hover, pressed), as in `_modern_qss`.
+    let (bg, border, text, hover, pressed) = if p.dark {
+        (0x33202b, 0x7a3552, 0xffb3cc, 0x45283a, 0x563047)
+    } else {
+        (0xfff2f6, 0xf2b8cb, 0xb4234f, 0xffe4ee, 0xffd3e2)
+    };
+    let rgb = |c: u32| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
+
+    let text_w = widgets::text_width(ui, LABEL, 12.0, Weight::Semibold);
+    // Qt: 13 px padding and a 1 px border each side around icon + gap + text.
+    let width = (HEART + GAP + text_w + 28.0).ceil();
+    let rect = Rect::from_min_size(pos2(right - width, top), vec2(width, 46.0));
+    let resp = ui.interact(rect, Id::new("donate"), Sense::click());
+    let fill = if resp.is_pointer_button_down_on() {
+        rgb(pressed)
+    } else if resp.hovered() {
+        rgb(hover)
+    } else {
+        rgb(bg)
+    };
+    widgets::qt_box(ui, rect, 10.0, fill, rgb(border));
+    let left = rect.center().x - (HEART + GAP + text_w) / 2.0;
+    let heart = Rect::from_min_size(pos2(left, rect.center().y - HEART / 2.0), vec2(HEART, HEART));
+    widgets::icon(ui, heart, Icon::Heart, p.dark, 1.0);
+    widgets::text_left(ui, heart.right() + GAP, rect.center().y, LABEL, 12.0, Weight::Semibold, rgb(text));
+    if resp.clicked() {
+        commands.push(Command::Donate);
+    }
+    resp.on_hover_text("Support this software on GitHub Sponsors");
 }
 
 fn tool_button(ui: &Ui, r: Rect, button: &ToolButton, commands: &mut Vec<Command>, p: &Palette) {

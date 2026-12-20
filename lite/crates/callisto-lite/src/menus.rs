@@ -73,6 +73,7 @@ pub enum Command {
     OpenBatchProcessor,
     CheckForUpdates,
     ReportBug,
+    Donate,
     About,
     UserGuide,
     OfficialWebsite,
@@ -378,6 +379,7 @@ pub fn menu_bar(s: &MenuState) -> Vec<Menu> {
             items: vec![
                 a("Check for Updates...", C::CheckForUpdates).enabled(!s.checking_updates),
                 a("Report a Bug...", C::ReportBug),
+                a("Donate...", C::Donate),
                 Item::Separator,
                 a("About", C::About),
             ],

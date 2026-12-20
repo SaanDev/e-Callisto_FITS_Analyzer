@@ -247,6 +247,11 @@ class AppTheme(QObject):
             accent = "#4ea3ff"
             accent_soft = "#1f3650"
             disabled = "#6f8098"
+            donate_bg = "#33202b"
+            donate_border = "#7a3552"
+            donate_text = "#ffb3cc"
+            donate_hover = "#45283a"
+            donate_pressed = "#563047"
         else:
             page_bg = "#f4f7fc"
             surface_bg = "#ffffff"
@@ -260,6 +265,11 @@ class AppTheme(QObject):
             accent = "#146fda"
             accent_soft = "#e8f2ff"
             disabled = "#98a9bf"
+            donate_bg = "#fff2f6"
+            donate_border = "#f2b8cb"
+            donate_text = "#b4234f"
+            donate_hover = "#ffe4ee"
+            donate_pressed = "#ffd3e2"
 
         down_icon = self._icon_qss_url("chevron_down_small.svg", dark)
         up_icon = self._icon_qss_url("chevron_up_small.svg", dark)
@@ -589,6 +599,18 @@ class AppTheme(QObject):
         }}
         QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
             width: 0px;
+        }}
+        QPushButton#ToolbarDonateButton {{
+            border-color: {donate_border};
+            background: {donate_bg};
+            color: {donate_text};
+            font-weight: 600;
+        }}
+        QPushButton#ToolbarDonateButton:hover {{
+            background: {donate_hover};
+        }}
+        QPushButton#ToolbarDonateButton:pressed {{
+            background: {donate_pressed};
         }}
         QPushButton#SidebarToggleButton {{
             min-width: 12px;

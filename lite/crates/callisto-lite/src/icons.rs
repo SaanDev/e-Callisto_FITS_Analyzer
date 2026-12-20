@@ -48,6 +48,7 @@ icon_set! {
     Export => "export.svg",
     ExportFits => "export_fits.svg",
     ExportProject => "export_proj.svg",
+    Heart => "heart.svg",
     Isolate => "isolate.svg",
     Lock => "lock.svg",
     Max => "max.svg",

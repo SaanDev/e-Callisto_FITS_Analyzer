@@ -43,6 +43,19 @@ pub fn open_website() -> Option<MessageBox> {
     })
 }
 
+/// Toolbar Donate / About → Donate...: GitHub Sponsors in the browser,
+/// else a box with the link.
+pub fn open_donate_page() -> Option<MessageBox> {
+    let url = crate::APP_SPONSOR_URL;
+    open::that_detached(url).err().map(|e| {
+        MessageBox::ok(
+            Icon::Warning,
+            "Open URL Failed",
+            &format!("Could not open the donation page automatically.\n\nURL:\n{url}\n\n{e}"),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::menus::{Command, Item, MenuState, menu_bar};
@@ -62,5 +75,29 @@ mod tests {
             })
             .collect();
         assert_eq!(items, [("User Guide", Command::UserGuide), ("Official Website", Command::OfficialWebsite)]);
+    }
+
+    #[test]
+    fn donate_in_about_menu() {
+        assert_eq!(crate::APP_SPONSOR_URL, "https://github.com/sponsors/SaanDev/");
+        let menus = menu_bar(&MenuState::default());
+        let about = menus.iter().find(|m| m.title == "About").unwrap();
+        let items: Vec<_> = about
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Action { label, command, .. } => Some((label.as_ref(), *command)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            items,
+            [
+                ("Check for Updates...", Command::CheckForUpdates),
+                ("Report a Bug...", Command::ReportBug),
+                ("Donate...", Command::Donate),
+                ("About", Command::About),
+            ]
+        );
     }
 }
