@@ -6,10 +6,10 @@
 # Usage, from anywhere on Debian/Ubuntu with rustup and dpkg-deb:
 #   bash lite/packaging/linux/build_deb_linux.sh
 # Optional:
-#   VERSION=3.3.0-lite the package version (default: Lite's Cargo version)
+#   VERSION=3.3.1-lite the package version (default: Lite's Cargo version)
 #
 # The file is e-callisto-fits-analyzer_<release version>_lite_<arch>.deb
-# (3.3.0-lite -> e-callisto-fits-analyzer_3.3.0_lite_amd64.deb), the name the
+# (3.3.1-lite -> e-callisto-fits-analyzer_3.3.1_lite_amd64.deb), the name the
 # update check looks for in the release tag; the package inside is
 # e-callisto-fits-analyzer-lite, so it installs beside the full app.
 # GitHub lists a release's assets by name, and update checks before 3.3.0 take the

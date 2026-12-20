@@ -2,7 +2,7 @@
 //! the newest stable GitHub release for this platform, and its installer
 //! downloaded.
 //!
-//! From 3.2.0 one tag per release (`v3.3.0`, pre-releases `v3.4.0-beta`) carries the
+//! From 3.2.0 one tag per release (`v3.3.1`, pre-releases `v3.4.0-beta`) carries the
 //! full app's installers and Lite's, Lite's marked `lite` in the file name.
 //! Up to 3.3.0 that was `e-CALLISTO_FITS_Analyzer_v3.3.0-lite_Setup.exe`,
 //! `e-callisto-fits-analyzer_3.3.0-lite_amd64.deb` and
@@ -12,7 +12,7 @@
 //! GitHub lists assets by name, and old update checks take the first one
 //! (`installer_name` in `update_checker.py`). Lite takes only its own
 //! installers, and only releases that have one for this platform; the full
-//! app skips them. Lite's version is the release's with `-lite` (3.3.0-lite).
+//! app skips them. Lite's version is the release's with `-lite` (3.3.1-lite).
 //!
 //! From 3.3.0 Windows and Linux also have arm64 installers, named for their
 //! CPU (`…3.3.1_Setup_lite_arm64.exe`, `…3.3.1_lite_arm64.deb`; a name

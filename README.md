@@ -1,21 +1,33 @@
-# e-CALLISTO FITS Analyzer (v3.3.0)
+# e-CALLISTO FITS Analyzer (v3.3.1)
 A desktop application for visualizing, processing, and analyzing e-CALLISTO solar radio FITS data and other solar physics related data.
 
 **Website: [ecallistoanalyzer.org](https://ecallistoanalyzer.org)**: downloads for Windows, macOS and Linux, the illustrated [user guide](https://ecallistoanalyzer.org/guide/), [tutorials](https://ecallistoanalyzer.org/tutorials/) and [how to cite the software](https://ecallistoanalyzer.org/citation/).
 
 ## Download
 
-Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`lite` in the name). For v3.3.0:
+Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`lite` in the name). For v3.3.1:
 
 | Platform | Full application | Lite |
 |---|---|---|
-| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe` |
-| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite_arm64.exe` |
-| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.0_macOS_lite_arm64.dmg` |
-| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.0_amd64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_amd64.deb` |
-| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.0_arm64.deb` | `e-callisto-fits-analyzer_3.3.0_lite_arm64.deb` |
+| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe` |
+| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe` |
+| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg` |
+| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.1_amd64.deb` | `e-callisto-fits-analyzer_3.3.1_lite_amd64.deb` |
+| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.1_arm64.deb` | `e-callisto-fits-analyzer_3.3.1_lite_arm64.deb` |
 
-The full release notes are in [docs/release_notes/RELEASE_NOTES_v3.3.0.md](docs/release_notes/RELEASE_NOTES_v3.3.0.md).
+The full release notes are in [docs/release_notes/RELEASE_NOTES_v3.3.1.md](docs/release_notes/RELEASE_NOTES_v3.3.1.md).
+
+## What's New in v3.3.1
+
+v3.3.1 is a small update to v3.3.0, released with **e-CALLISTO FITS Analyzer Lite v3.3.1-lite** under the same tag. It opens every v3.3.0 and v3.2.0 project.
+
+### Support the project
+- A **♥ Donate** button sits beside **Cite this Software** on the main toolbar, and **About → Donate...** does the same. Both open the developer's [GitHub Sponsors page](https://github.com/sponsors/SaanDev/) in your web browser. If the browser cannot be opened, the app shows the link so you can copy it. Lite has the same button and menu item.
+
+### Fixes
+- **Polygon** and **Freehand lasso** areas measured with **Subpixel 4×4** boundaries in Solar Image Analysis failed with an error. They now work, and a boundary pixel counts by how much of it the shape covers, as it already did for ellipses and rectangles.
+- Closing the app while an update is downloading now asks first. Stopping deletes the partial file; answering **No** keeps the download going.
+- Installer names put `lite` and the processor after the version (for example `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe`). GitHub lists a release's files by name, so the full app's x64 installer now comes first and the update check in older copies downloads the right one. The update check's suggested file name follows the same names.
 
 ## What's New in v3.3.0
 
@@ -208,6 +220,7 @@ v3.1.0 also includes these archive, instrument, visualization and solar-image an
 - Export processed FITS files, provenance reports (Markdown + JSON), and analysis logs (CSV + TXT).
 - Generate diagnostics ZIP bundles for bug reports and open a prefilled GitHub issue draft from inside the app.
 - Use the built-in citation dialog to copy the recommended citation or BibTeX entry, and check for newer GitHub releases from the app.
+- Support development through the **♥ Donate** button (GitHub Sponsors).
 - Install on Windows (x64 or ARM64), macOS 13 or later on Apple silicon, and Debian or Ubuntu Linux (x64 or arm64); the update check offers the installer for your processor.
 
 ---
@@ -974,6 +987,12 @@ If you use e-CALLISTO FITS Analyzer in your research, please cite:
 The same details are available in the app: use the **Cite this Software** button in the main window to open
 the citation dialog, which copies either the formatted citation or the BibTeX entry to the clipboard.
 
+### Donate
+
+e-CALLISTO FITS Analyzer is free and open source. If it helps your work, you can support its development on
+[GitHub Sponsors](https://github.com/sponsors/SaanDev/). The **♥ Donate** button beside **Cite this Software**
+in the main window, and **About → Donate...**, open that page in your web browser. Lite has the same button.
+
 ### Check for Updates
 
 Use **About → Check for Updates...** to query the latest release from GitHub.
@@ -1067,7 +1086,7 @@ infinities and all-NaN rows.
 - Build:
   - `powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_arm64.ps1`
 - Expected output:
-  - `dist/e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_arm64.exe`
+  - `dist/e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe`
 - Lite's ARM64 installer has its own script, which cross-compiles and also runs on an x64 PC:
   - `powershell -ExecutionPolicy Bypass -File .\lite\packaging\windows\build_windows_arm64.ps1`
 
@@ -1095,10 +1114,10 @@ infinities and all-NaN rows.
     - `gem install --no-document fpm`
     - `PYTHON_BIN=/usr/bin/python3 PIP_INDEX_URL=https://pypi.org/simple bash packaging/linux/build_deb_linux.sh`
 - Expected output on `amd64`:
-  - `dist/e-callisto-fits-analyzer_3.3.0_amd64.deb`
+  - `dist/e-callisto-fits-analyzer_3.3.1_amd64.deb`
 - Install the generated local package using a path, not a bare filename:
-  - `sudo apt install -y ./dist/e-callisto-fits-analyzer_3.3.0_amd64.deb`
-  - If you are already inside `dist`, use `sudo apt install -y ./e-callisto-fits-analyzer_3.3.0_amd64.deb`
+  - `sudo apt install -y ./dist/e-callisto-fits-analyzer_3.3.1_amd64.deb`
+  - If you are already inside `dist`, use `sudo apt install -y ./e-callisto-fits-analyzer_3.3.1_amd64.deb`
 - Manual PyInstaller build only creates the Linux app folder, not the `.deb`:
   - `pyinstaller packaging/pyinstaller/FITS_Analyzer_linux.spec`
 
@@ -1107,7 +1126,7 @@ infinities and all-NaN rows.
 - Build:
   - `bash packaging/linux/build_deb_linux_arm64.sh`
 - Expected output:
-  - `dist/e-callisto-fits-analyzer_3.3.0_arm64.deb`
+  - `dist/e-callisto-fits-analyzer_3.3.1_arm64.deb`
 - Lite's arm64 package has its own script:
   - `bash lite/packaging/linux/build_deb_linux_arm64.sh`
 
@@ -1117,7 +1136,7 @@ infinities and all-NaN rows.
 - Build the `.app` and the disk image in one step:
   - `bash packaging/macos/build_macos_dmg.sh`
 - Expected output on Apple silicon:
-  - `dist/e-callisto-fits-analyzer_3.3.0_macOS_arm64.dmg`
+  - `dist/e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg`
 - Re-wrap an existing `dist/*.app` without rebuilding it:
   - `SKIP_APP=1 bash packaging/macos/build_macos_dmg.sh`
 - Build the app bundle only:

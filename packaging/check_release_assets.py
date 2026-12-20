@@ -1,6 +1,6 @@
 """Check a published release before announcing it.
 
-One tag per release (``v3.3.0``) carries the full app's installers and Lite's,
+One tag per release (``v3.3.1``) carries the full app's installers and Lite's,
 for Windows, Linux and macOS, and from 3.3.0 also Windows and Linux arm64
 ones. Every copy of either app that is already installed picks its download
 from that one list, by rules that cannot be changed after the fact:

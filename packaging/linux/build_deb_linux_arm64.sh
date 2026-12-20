@@ -17,7 +17,7 @@
 #   PYTHON_BIN=/path     a specific python3.12+ (must have its libpython .so)
 #   PYSIDE_VERSION=...   default "pinned" (requirements-runtime.txt); see below
 #   MAX_GLIBC=2.39       the oldest glibc the package must run on (default: Ubuntu 24.04's)
-#   VERSION=3.3.0        the full app's version (default: src/version.py)
+#   VERSION=3.3.1        the full app's version (default: src/version.py)
 #
 # Notes (checked against PyPI 2026-11-26):
 #   - PySide6 6.8.1 and later, the pinned 6.11.2 included, publish Linux

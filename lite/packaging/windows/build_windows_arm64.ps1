@@ -4,13 +4,13 @@ The full app has its own script: packaging\windows\build_windows_arm64.ps1.
 
 Output:
   lite\dist\e-CALLISTO_FITS_Analyzer_v<version>_Setup_lite_arm64.exe (<version> without -lite)
-  (version as in lite\Cargo.toml, e.g. 3.3.0-lite)
+  (version as in lite\Cargo.toml, e.g. 3.3.1-lite)
 
 Usage, from anywhere, on an ARM64 PC or an ordinary x64 PC (Rust
 cross-compiles, so either works):
   powershell -ExecutionPolicy Bypass -File .\lite\packaging\windows\build_windows_arm64.ps1
 Optional:
-  -Version 3.3.0-lite  the version the installer shows (default: Lite's Cargo version)
+  -Version 3.3.1-lite  the version the installer shows (default: Lite's Cargo version)
   -SkipInstaller       build and stage only, without Inno Setup
 
 What the PC needs (all free):
