@@ -2,6 +2,10 @@
 
 ## Release build: macOS 13 or later (maintainers)
 
+`packaging/macos/build_macos13_release.sh` runs every step below in order;
+the release workflow ([github-release.md](github-release.md)) uses it on
+GitHub's macOS machines. The steps are kept here to explain what it does.
+
 The v3.2.0 release disk image targets **Apple silicon with macOS 13.0 or
 later**. The signing step checks every bundled Mach-O binary and rejects any
 whose minimum macOS version exceeds the deployment target, so a successful

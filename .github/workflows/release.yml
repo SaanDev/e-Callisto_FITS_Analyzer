@@ -1,0 +1,355 @@
+name: Release installers
+
+# All ten installers of a release, built from the branch you pick and, if
+# asked, uploaded to a DRAFT GitHub release. Run by hand:
+# Actions → Release installers → Run workflow.
+#
+#                 Full app                        Lite
+#   Windows x64   windows-latest                  windows-latest
+#   Windows ARM64 windows-11-arm                  windows-11-arm
+#   macOS (arm64) macos-15, built for macOS 13+   macos-15
+#   Linux x64     ubuntu-22.04                    ubuntu-22.04
+#   Linux arm64   ubuntu-24.04-arm (glibc 2.39)   ubuntu-22.04-arm
+#
+# The version is src/version.py's APP_VERSION and the tag v<version>. Lite's
+# lite/Cargo.toml must say <version>-lite, and the release notes must be in
+# docs/release_notes/RELEASE_NOTES_v<version>.md. Nothing is published: the
+# draft release stays invisible until you press Publish on GitHub, which also
+# creates the tag on the commit this ran on.
+#
+# Every job runs the same build script as a maintainer's machine. Linux x64
+# packages are built on Ubuntu 22.04 so they install on glibc 2.35 and newer.
+# Installers are unsigned (Windows) and ad hoc signed (macOS), as before.
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Upload the installers to a draft GitHub release (unticked = keep them on this run only)
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Versions and names
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install requests
+      - name: Version, Lite version, release notes and tag agree
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(awk -F'"' '/^APP_VERSION[[:space:]]*=/{print $2; exit}' src/version.py)"
+          lite="$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' lite/Cargo.toml)"
+          tag="v$version"
+          echo "Full app $version, Lite $lite, tag $tag, commit $GITHUB_SHA"
+          [ "$lite" = "$version-lite" ] || { echo "::error::lite/Cargo.toml says $lite, not $version-lite."; exit 1; }
+          notes="docs/release_notes/RELEASE_NOTES_$tag.md"
+          [ -f "$notes" ] || { echo "::error::$notes is missing."; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+            tagged="$(git rev-list -n 1 "$tag")"
+            [ "$tagged" = "$GITHUB_SHA" ] || { echo "::error::Tag $tag is on $tagged, not on this commit ($GITHUB_SHA). Run the workflow from the tag, or move the tag."; exit 1; }
+          fi
+          if draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)"; then
+            [ "$draft" = true ] || { echo "::error::Release $tag is already published; bump the version for a new one."; exit 1; }
+            echo "A draft release $tag exists; its installers will be replaced."
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Planned installer names sort right for every update check
+        run: python packaging/check_release_assets.py "${{ steps.v.outputs.tag }}" --planned
+
+  full-windows:
+    name: Full app, Windows ${{ matrix.arch }}
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    # ARM64: the first run compiles pandas, scikit-learn, reproject, streamtracer
+    # and others from source (no ARM64 wheels on PyPI); the pip cache keeps them.
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            installer: dist/e-CALLISTO_FITS_Analyzer_v*_Setup.exe
+          - arch: arm64
+            runner: windows-11-arm
+            installer: dist/e-CALLISTO_FITS_Analyzer_v*_Setup_arm64.exe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python 3.13 (${{ matrix.arch }})
+        id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.arch }}
+      # streamtracer (PFSS field lines) is built with maturin on ARM64.
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.arch == 'arm64'
+        with:
+          targets: aarch64-pc-windows-msvc
+      - name: Inno Setup
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\install_inno_setup.ps1
+      - name: pip cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pip\Cache
+          key: pip-win-${{ matrix.arch }}-py313-${{ hashFiles('requirements/*.txt', 'packaging/windows/*.ps1') }}
+          restore-keys: |
+            pip-win-${{ matrix.arch }}-py313-
+      - name: Build the installer (x64)
+        if: matrix.arch == 'x64'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\build_windows_installer.ps1
+      - name: Build the installer (ARM64)
+        if: matrix.arch == 'arm64'
+        shell: powershell
+        run: >
+          powershell -NoProfile -ExecutionPolicy Bypass
+          -File packaging\windows\build_windows_arm64.ps1
+          -Python "${{ steps.py.outputs.python-path }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-full-windows-${{ matrix.arch }}
+          path: ${{ matrix.installer }}
+          if-no-files-found: error
+          retention-days: 30
+
+  full-linux:
+    name: Full app, Linux ${{ matrix.arch }}
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          # PySide6's Linux ARM64 wheels need glibc 2.39, so Ubuntu 24.04.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: pip cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-linux-${{ matrix.arch }}-${{ hashFiles('requirements/*.txt') }}
+          restore-keys: |
+            pip-linux-${{ matrix.arch }}-
+      # x64: Ubuntu 22.04's own Python is 3.10, so use setup-python's 3.13
+      # (built with the shared libpython PyInstaller needs). The Qt libraries
+      # let PyInstaller load PySide6 while it analyses the app.
+      - name: Python 3.13 (x64)
+        if: matrix.arch == 'amd64'
+        id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Qt runtime libraries (x64)
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libegl1 libfontconfig1 libdbus-1-3 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-randr0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libnss3 libxcomposite1 libxdamage1 libxrandr2 \
+            libxtst6 libxkbfile1 libasound2 libglib2.0-0
+      - name: Build the package (x64)
+        if: matrix.arch == 'amd64'
+        env:
+          PYTHON_BIN: ${{ steps.py.outputs.python-path }}
+        run: bash packaging/linux/build_deb_linux.sh
+      # arm64: the script installs its own prerequisites with apt, builds with
+      # Ubuntu 24.04's python3.12, checks glibc and starts the packaged app.
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.arch == 'arm64'
+      - name: Build the package (arm64)
+        if: matrix.arch == 'arm64'
+        run: bash packaging/linux/build_deb_linux_arm64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-full-linux-${{ matrix.arch }}
+          path: dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  full-macos:
+    name: Full app, macOS (Apple silicon, macOS 13+)
+    needs: preflight
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      PYTHON_ORG_VERSION: "3.13.17"
+      PYTHON_ORG_SHA256: 3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3
+    steps:
+      - uses: actions/checkout@v4
+      # Homebrew's (and setup-python's) Python would raise the app's floor
+      # above macOS 13; docs/build/macos.md explains why.
+      - name: python.org Python ${{ env.PYTHON_ORG_VERSION }}
+        run: |
+          pkg="$RUNNER_TEMP/python.pkg"
+          curl -fsSL -o "$pkg" "https://www.python.org/ftp/python/$PYTHON_ORG_VERSION/python-$PYTHON_ORG_VERSION-macos11.pkg"
+          echo "$PYTHON_ORG_SHA256  $pkg" | shasum -a 256 -c -
+          sudo installer -pkg "$pkg" -target /
+          /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13 -V
+      - name: CMake and Ninja
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          command -v ninja >/dev/null || brew install ninja
+      # OpenSSL, liblzma, SQLite, HDF5 and netCDF-C built for macOS 13 take
+      # about 15 minutes; they only change when their recipe does.
+      - name: Native libraries cache
+        id: native
+        uses: actions/cache@v4
+        with:
+          path: .venv-macos13-native
+          key: macos13-native-${{ hashFiles('packaging/macos/build_compat_libs.sh', 'packaging/macos/build_macos13_release.sh') }}
+      - name: pip cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-macos13-${{ hashFiles('requirements/*.txt') }}
+          restore-keys: |
+            pip-macos13-
+      - name: Build the disk image
+        env:
+          KEEP_NATIVE: ${{ steps.native.outputs.cache-hit == 'true' && '1' || '0' }}
+        run: bash packaging/macos/build_macos13_release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-full-macos
+          path: dist/e-callisto-fits-analyzer_*_macOS_arm64.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  lite:
+    name: Lite, ${{ matrix.name }}
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            id: windows-x64
+            runner: windows-latest
+            installer: lite/dist/*_Setup_lite.exe
+          - name: Windows ARM64
+            id: windows-arm64
+            runner: windows-11-arm
+            installer: lite/dist/*_Setup_lite_arm64.exe
+          - name: macOS
+            id: macos
+            runner: macos-15
+            installer: lite/dist/*_macOS_lite_arm64.dmg
+          - name: Linux x64
+            id: linux-amd64
+            runner: ubuntu-22.04
+            installer: lite/dist/*_lite_amd64.deb
+          - name: Linux arm64
+            id: linux-arm64
+            runner: ubuntu-22.04-arm
+            installer: lite/dist/*_lite_arm64.deb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.id == 'windows-arm64' && 'aarch64-pc-windows-msvc' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lite
+          key: release-${{ matrix.id }}
+      - name: Inno Setup
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\install_inno_setup.ps1
+      - name: Build (Windows x64)
+        if: matrix.id == 'windows-x64'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File lite\packaging\windows\build_windows_installer.ps1
+      - name: Build (Windows ARM64)
+        if: matrix.id == 'windows-arm64'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File lite\packaging\windows\build_windows_arm64.ps1
+      - name: Build (macOS)
+        if: matrix.id == 'macos'
+        run: bash lite/packaging/macos/build_macos_dmg.sh
+      - name: Build (Linux x64)
+        if: matrix.id == 'linux-amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev imagemagick
+          bash lite/packaging/linux/build_deb_linux.sh
+      - name: Build (Linux arm64)
+        if: matrix.id == 'linux-arm64'
+        run: bash lite/packaging/linux/build_deb_linux_arm64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-lite-${{ matrix.id }}
+          path: ${{ matrix.installer }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Check names and upload to a draft release
+    needs: [preflight, full-windows, full-linux, full-macos, lite]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.preflight.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: release
+          merge-multiple: true
+      - name: Exactly the ten planned installers, and every update check picks its own
+        run: |
+          ls -l release
+          python packaging/check_release_assets.py "$TAG" --dir release
+      - name: SHA-256 checksums
+        run: (cd release && sha256sum -- * > "../SHA256SUMS-$TAG.txt") && cat "SHA256SUMS-$TAG.txt"
+      - name: Upload to the draft release
+        if: inputs.draft_release
+        run: |
+          if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)"; then
+            [ "$draft" = true ] || { echo "::error::Release $TAG was published meanwhile; nothing uploaded."; exit 1; }
+            gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$GITHUB_SHA" \
+              --title "e-CALLISTO FITS Analyzer $TAG" \
+              --notes-file "docs/release_notes/RELEASE_NOTES_$TAG.md"
+          fi
+          echo "Draft release: $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS-${{ needs.preflight.outputs.tag }}.txt

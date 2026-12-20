@@ -1042,6 +1042,10 @@ infinities and all-NaN rows.
 
 ## 🛠️ Build and Packaging
 
+### All installers at once (GitHub Actions)
+- **Actions → Release installers → Run workflow** builds all ten installers (full app and Lite; Windows x64 and ARM64, macOS, Linux x64 and arm64) on GitHub's machines, checks their names, and uploads them to a draft release for you to check and publish.
+- Step-by-step guide: [docs/build/github-release.md](docs/build/github-release.md).
+
 ### Prerequisites
 - Python 3.12 is recommended for Windows local development and packaging.
 - Python 3.12+ is recommended for macOS local development and packaging.

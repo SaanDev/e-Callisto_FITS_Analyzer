@@ -74,3 +74,35 @@ def test_x64_only_release_passes_and_a_lone_arm64_installer_fails():
 def test_main_planned_exits_zero(capsys):
     assert check.main(["v3.3.1", "--planned"]) == 0
     assert "All good" in capsys.readouterr().out
+
+
+def _touch_all(folder, names):
+    for name in names:
+        (folder / name).write_bytes(b"")
+
+
+def test_folder_of_planned_installers_passes(tmp_path, capsys):
+    _touch_all(tmp_path, [a["name"] for a in check.planned_assets("3.3.1")])
+    assert check.check_folder(tmp_path, "3.3.1") == []
+    assert check.main(["v3.3.1", "--dir", str(tmp_path)]) == 0
+    assert "All good" in capsys.readouterr().out
+
+
+def test_folder_missing_or_extra_installers_fails(tmp_path):
+    names = [a["name"] for a in check.planned_assets("3.3.1")]
+    _touch_all(tmp_path, names[1:] + ["e-CALLISTO_FITS_Analyzer_v3.3.1_arm64_Setup.exe"])
+    problems = check.check_folder(tmp_path, "3.3.1")
+    assert f"{names[0]} is missing." in problems
+    assert "e-CALLISTO_FITS_Analyzer_v3.3.1_arm64_Setup.exe is not a planned installer for 3.3.1." in problems
+    assert check.main(["v3.3.1", "--dir", str(tmp_path)]) == 1
+
+
+def test_folder_of_another_version_fails(tmp_path):
+    _touch_all(tmp_path, [a["name"] for a in check.planned_assets("3.3.0")])
+    problems = check.check_folder(tmp_path, "3.3.1")
+    assert len([p for p in problems if p.endswith("is missing.")]) == 10
+
+
+def test_dir_needs_a_folder(tmp_path):
+    assert check.main(["v3.3.1", "--dir"]) == 2
+    assert check.main(["v3.3.1", "--dir", str(tmp_path / "nope")]) == 1

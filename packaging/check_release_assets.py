@@ -24,6 +24,11 @@ or, before uploading anything, against the names the build scripts make
 
     python packaging/check_release_assets.py v3.3.1 --planned
 
+or against the installers a build made, before uploading them (the release
+workflow does this; every planned installer must be there, and nothing else):
+
+    python packaging/check_release_assets.py v3.3.1 --dir dist
+
 It checks that
 
 - the six x64 installers are there, named as ``installer_name`` names them;
@@ -71,6 +76,22 @@ def planned_assets(version: str, *, arm64: bool = True) -> list[dict]:
             for lite in (False, True):
                 names.append(expected_name(version, system, arch, lite=lite))
     return github_order([{"name": n, "browser_download_url": f"https://example.invalid/{n}"} for n in names])
+
+
+def folder_assets(folder: str | Path) -> list[dict]:
+    """The installers in a folder, listed as GitHub will list them once uploaded."""
+    files = [p for p in Path(folder).iterdir() if p.is_file() and not p.name.startswith(".")]
+    return github_order([{"name": p.name, "browser_download_url": p.resolve().as_uri()} for p in files])
+
+
+def check_folder(folder: str | Path, version: str) -> list[str]:
+    """``check_assets`` on a folder of built installers, which must be exactly the planned ones."""
+    assets = folder_assets(folder)
+    names = {a["name"] for a in assets}
+    planned = {a["name"] for a in planned_assets(version)}
+    problems = [f"{n} is missing." for n in sorted(planned - names, key=str.lower)]
+    problems += [f"{n} is not a planned installer for {version}." for n in sorted(names - planned, key=str.lower)]
+    return problems + check_assets(assets, version)
 
 
 def github_order(assets: list[dict]) -> list[dict]:
@@ -195,13 +216,30 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     planned = "--planned" in args
     args = [a for a in args if a != "--planned"]
-    if len(args) != 1:
+    folder = None
+    if "--dir" in args:
+        i = args.index("--dir")
+        if i + 1 >= len(args):
+            print(__doc__)
+            return 2
+        folder = args[i + 1]
+        del args[i : i + 2]
+    if len(args) != 1 or (planned and folder):
         print(__doc__)
         return 2
     tag = args[0].strip()
     version = tag.lstrip("vV")
 
-    if planned:
+    if folder is not None:
+        if not Path(folder).is_dir():
+            print(f"No such folder: {folder}")
+            return 1
+        assets = folder_assets(folder)
+        print(f"Installers in {folder} for {tag}, as GitHub will list them:")
+        for a in assets:
+            print(f"  {a['name']}")
+        problems = check_folder(folder, version)
+    elif planned:
         assets = planned_assets(version)
         print(f"Planned installers for {tag}, as GitHub will list them:")
         for a in assets:
