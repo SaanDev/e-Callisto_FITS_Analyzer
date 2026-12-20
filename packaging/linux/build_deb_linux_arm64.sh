@@ -96,8 +96,13 @@ if [ "$INSTALL_DEPS" = 1 ]; then
     libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-randr0
     libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libnss3 libxcomposite1 libxdamage1 libxrandr2
     libxtst6 libxkbfile1)
+  # PySide6's Linux ARM64 QtWebEngine links the system's Opus and minizip
+  # (the x64 wheels carry their own). Installed here, PyInstaller bundles them;
+  # without them the packaged app cannot load QtWebEngine and the CME helper
+  # exits at once (GitHub's ubuntu-24.04-arm runner has neither).
+  PKGS+=(libopus0)
   # Renamed with the 64-bit time_t transition in 24.04 (libasound2t64, ...).
-  for lib in libasound2 libglib2.0-0; do
+  for lib in libasound2 libglib2.0-0 libminizip1; do
     if apt-cache show "${lib}t64" >/dev/null 2>&1; then PKGS+=("${lib}t64"); else PKGS+=("$lib"); fi
   done
   sudo apt-get install -y "${PKGS[@]}"
@@ -144,6 +149,20 @@ VERSION="$VERSION" \
 
 APP_EXE="$ROOT/dist/$APP_ID/$APP_ID"
 file -b "$APP_EXE" | grep -q "ARM aarch64" || die "$APP_EXE is not an ARM64 executable: $(file -b "$APP_EXE")"
+
+# --- QtWebEngine has every library it needs -----------------------------------
+# PyInstaller only warns when it cannot find a library to bundle; the packaged
+# app then fails when it loads the module. Check the CME helper's modules and
+# process against the bundle plus this system.
+step "Checking the bundled QtWebEngine resolves every library"
+INTERNAL="$ROOT/dist/$APP_ID/_internal"
+missing=""
+while IFS= read -r -d '' f; do
+  unresolved="$(LD_LIBRARY_PATH="$INTERNAL:$INTERNAL/PySide6:$INTERNAL/PySide6/Qt/lib:$INTERNAL/shiboken6" ldd "$f" 2>/dev/null | awk '/not found/{print $1}')"
+  [ -z "$unresolved" ] || missing+="${f#"$INTERNAL/"}: $(echo "$unresolved" | tr '\n' ' ')"$'\n'
+done < <(find "$INTERNAL" \( -name 'QtWebEngine*.so*' -o -name 'libQt6WebEngine*.so*' -o -name QtWebEngineProcess \) -type f -print0)
+[ -z "$missing" ] || die "QtWebEngine libraries are missing from the bundle (install their packages and rebuild):"$'\n'"$missing"
+echo "QtWebEngine: all libraries found"
 
 # --- The package runs on MAX_GLIBC ----------------------------------------------
 step "Checking the package needs no glibc newer than $MAX_GLIBC"

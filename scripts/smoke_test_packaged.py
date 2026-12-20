@@ -12,6 +12,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -26,14 +27,35 @@ def _default_executable(repo_root: Path) -> Path:
     return repo_root / "dist" / "e-callisto-fits-analyzer" / "e-callisto-fits-analyzer"
 
 
+def _output_tail(log, max_lines: int = 40) -> str:
+    """The last lines the app printed, to show why a check failed."""
+    try:
+        log.flush()
+        log.seek(0)
+        lines = log.read().decode("utf-8", errors="replace").splitlines()
+    except Exception:
+        return ""
+    tail = [line for line in lines if line.strip()][-max_lines:]
+    if not tail:
+        return "\n  (the app printed nothing)"
+    return "\n  Last output from the app:\n" + "\n".join(f"    {line}" for line in tail)
+
+
 def _start_and_check(command: list[str], timeout_s: float, startup_grace_s: float = 2.0) -> tuple[bool, str]:
+    with tempfile.TemporaryFile() as log:
+        return _start_and_check_logged(command, timeout_s, startup_grace_s, log)
+
+
+def _start_and_check_logged(command: list[str], timeout_s: float, startup_grace_s: float, log) -> tuple[bool, str]:
     env = os.environ.copy()
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
     env.setdefault("QT_OPENGL", "software")
 
+    # The app's output goes to a temporary file: a pipe could fill and block
+    # it, and the output is only needed when a check fails.
     kwargs = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
+        "stdout": log,
+        "stderr": subprocess.STDOUT,
         "env": env,
     }
     if platform.system() == "Windows":
@@ -60,7 +82,7 @@ def _start_and_check(command: list[str], timeout_s: float, startup_grace_s: floa
             time.sleep(0.1)
             continue
 
-        return False, f"Process exited early with code {exit_code}"
+        return False, f"Process exited early with code {exit_code}" + _output_tail(log)
 
     if not started and proc.poll() is None:
         started = True

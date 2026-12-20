@@ -348,3 +348,42 @@ def test_runtime_requirements_include_sunpy_network_stack():
     assert "mpl-animators==" in text
     assert "imageio==" in text
     assert "imageio-ffmpeg==" in text
+
+
+def _load_smoke_script():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("smoke_test_packaged", ROOT / "scripts" / "smoke_test_packaged.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_smoke_check_failure_shows_what_the_app_printed():
+    import sys
+
+    smoke = _load_smoke_script()
+    ok, error = smoke._start_and_check(
+        [sys.executable, "-c", "import sys; sys.exit('ImportError: libopus.so.0: cannot open shared object file')"],
+        timeout_s=5,
+    )
+    assert ok is False
+    assert "exited early with code 1" in error
+    assert "libopus.so.0: cannot open shared object file" in error
+
+
+def test_smoke_check_passes_an_app_that_stays_up():
+    import sys
+
+    smoke = _load_smoke_script()
+    ok, error = smoke._start_and_check([sys.executable, "-c", "import time; time.sleep(30)"], timeout_s=2.5)
+    assert (ok, error) == (True, "")
+
+
+def test_linux_arm64_build_bundles_qtwebengine_system_libraries():
+    text = (ROOT / "packaging" / "linux" / "build_deb_linux_arm64.sh").read_text(encoding="utf-8")
+    # PySide6's ARM64 QtWebEngine links the system's Opus and minizip.
+    assert "PKGS+=(libopus0)" in text
+    assert "libminizip1; do" in text
+    # Unresolved QtWebEngine libraries stop the build before the package is checked.
+    assert text.index("QtWebEngine resolves every library") < text.index("Checking the package needs no glibc")
