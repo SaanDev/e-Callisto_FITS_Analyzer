@@ -46,6 +46,7 @@ from src.backend.radio.density_models import (
     shock_parameters,
 )
 from src.backend.radio.radio_figures import draw_fit_graph, fit_graph_figure, origin_graph_style, power_law_label
+from src.backend.radio.station_names import station_from_filename
 from src.backend.session.analysis_session import DEFAULT_T0_MODE, normalize_t0_mode
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.common.mpl_style import style_axes
@@ -966,32 +967,7 @@ class AnalyzeDialog(QDialog):
 
     def save_data(self):
 
-        # All known e-Callisto station names
-        station_list = [
-            'ALASKA-ANCHORAGE', 'ALASKA-COHOE', 'ALASKA-HAARP', 'ALGERIA-CRAAG', 'ALMATY',
-            'Arecibo-observatory', 'AUSTRIA-Krumbach', 'AUSTRIA-MICHELBACH', 'AUSTRIA-OE3FLB',
-            'AUSTRIA-UNIGRAZ', 'Australia-ASSA', 'BRAZIL', 'BIR', 'Croatia-Visnjan', 'DENMARK',
-            'EGYPT-Alexandria', 'EGYPT-SpaceAgency', 'ETHIOPIA', 'FINLAND-Siuntio', 'FINLAND-Kempele',
-            'GERMANY-ESSEN', 'GERMANY-DLR', 'GLASGOW', 'GREENLAND', 'HUMAIN', 'HURBANOVO',
-            'INDIA-GAURI', 'INDIA-Nashik', 'INDIA-OOTY', 'INDIA-UDAIPUR', 'INDONESIA',
-            'ITALY-Strassolt', 'JAPAN-IBARAKI', 'KASI', 'KRIM', 'MEXART',
-            'MEXICO-ENSENADA-UNAM', 'MEXICO-FCFM-UANL', 'MEXICO-FCFM-UNACH', 'MEXICO-LANCE-A',
-            'MEXICO-LANCE-B', 'MEXICO-UANL-INFIERNILLO', 'MONGOLIA-UB', 'MRO', 'MRT1', 'MRT3',
-            'Malaysia_Banting', 'NASA-GSFC', 'NORWAY-EGERSUND', 'NORWAY-NY-AALESUND', 'NORWAY-RANDABERG',
-            'PARAGUAY', 'POLAND-BALDY', 'POLAND-Grotniki', 'ROMANIA', 'ROSWELL-NM', 'RWANDA',
-            'SOUTHAFRICA-SANSA', 'SPAIN-ALCALA', 'SPAIN-PERALEJOS', 'SPAIN-SIGUENZA', 'SRI-Lanka',
-            'SSRT', 'SWISS-CalU', 'SWISS-FM', 'SWISS-HB9SCT', 'SWISS-HEITERSWIL', 'SWISS-IRSOL',
-            'SWISS-Landschlacht', 'SWISS-MUHEN', 'TAIWAN-NCU', 'THAILAND-Pathumthani', 'TRIEST',
-            'TURKEY', 'UNAM', 'URUGUAY', 'USA-ARIZONA-ERAU', 'USA-BOSTON', 'UZBEKISTAN'
-        ]
-
-        # ✅ Extract Station
-        station = "UNKNOWN"
-        filename_lower = self.filename.lower()
-        for s in station_list:
-            if filename_lower.startswith(s.lower()):
-                station = s
-                break
+        station = station_from_filename(self.filename)
 
         # ✅ Extract Date
         date_match = re.search(r'_(\d{4})(\d{2})(\d{2})_', self.filename)

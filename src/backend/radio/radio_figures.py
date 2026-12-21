@@ -868,8 +868,14 @@ def type_ii_spectrum_figure(
     y_label: str = "Frequency (MHz)",
     text: GraphText | None = None,
     figsize: tuple[float, float] = SPECTRUM_FIGSIZE,
+    ut_start_sec: float | None = None,
+    view: Mapping[str, Any] | None = None,
 ) -> Any:
-    """The upper and lower Type II lanes and their fits over the spectrum."""
+    """The upper and lower Type II lanes and their fits over the spectrum.
+
+    ``ut_start_sec`` labels the time axis in UT; ``view`` (``xlim``/``ylim``)
+    reproduces the on-screen zoom.
+    """
     from matplotlib.figure import Figure
 
     with origin_graph_style(text) as style:
@@ -903,6 +909,9 @@ def type_ii_spectrum_figure(
             ax.set_ylim(y_bottom, y_top)
             colorbar = fig.colorbar(im, ax=ax, pad=0.02, fraction=0.05)
             _style_colorbar(colorbar, image.colorbar_label, style)
+        _apply_view(ax, view)
+        if ut_start_sec is not None and math.isfinite(float(ut_start_sec)):
+            ut_time_axis(ax, float(ut_start_sec))
         ax.set_xlabel(x_label, **style.label_kw())
         ax.set_ylabel(y_label, **style.label_kw())
         if title:

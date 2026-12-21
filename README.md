@@ -503,9 +503,11 @@ Use **Analysis → Type II Band-splitting → Open Type II Band-splitting** to a
 
 Workflow:
 
+- Zoom in on the split lanes: scroll the wheel, or use **Zoom Box** and drag a rectangle; **Pan** drags the view and **Reset View** shows the whole spectrum. The zoom stays put while you pick points, so both bands can be picked at the same zoom
 - Add arbitrary points along the upper band
 - Switch to the lower band and add points there
 - Fit both bands with power-law curves
+- Run the Analyzer (Maximum Intensities → Analyzer) on each band. Every run is remembered: a run goes to the band selected in the band-splitting window, or to the next band without a run when that window is closed. **Analyzer Runs** shows the run used for each band and lets you choose which one (upper by default) supplies the shock speed and starting frequency for **Calculate**; the results name that run
 - Plot magnetic field versus shock height after successful calculation
 - Calculate:
   - Shock speed
@@ -515,7 +517,10 @@ Workflow:
   - Alfven Mach number
   - Alfven speed
   - Magnetic field
-- **Save Plot** writes the lanes over the spectrum, or the B-versus-R fit, as an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the lane colours and fonts from the graph settings
+- The time axis reads in UT (switch **Time Axis** to Seconds if you prefer), and the averaging interval and t<sub>start</sub> show both
+- **Settings → Labels** sets your own title and axis labels for the spectrum and the B-versus-R plot; empty fields keep the defaults
+- **Save Plot** writes the lanes over the spectrum, or the B-versus-R fit, as an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the zoom on screen, the UT axis, your labels, and the lane colours and fonts from the graph settings
+- **Export Results** writes an Excel workbook: a **Summary** row (UT interval, X, M<sub>A</sub>, V<sub>A</sub>, B, bandwidth, drift, the shock speed and Analyzer run used, both fits), the picked **Points**, and the **BvR** profile. It can also append to a workbook it made earlier
 
 Density model note:
 

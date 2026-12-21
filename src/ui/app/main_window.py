@@ -81,7 +81,9 @@ from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, figure_png_b
 from src.backend.session.analysis_log import append_csv_log, append_txt_summary, build_log_row
 from src.backend.session.analysis_session import (
     from_legacy_max_intensity,
+    merge_type_ii_run_registries,
     normalize_session as normalize_analysis_session,
+    register_analyzer_run,
     to_project_payload as analysis_session_to_project_payload,
     validate_session_for_source,
 )
@@ -4134,6 +4136,7 @@ class MainWindow(QMainWindow):
                 cmap=cmap,
                 frequency_step_mhz=self._frequency_step_mhz,
                 display_levels=display_levels,
+                ut_start_sec=self.ut_start_sec,
             )
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.sessionChanged.connect(lambda payload: self._on_analysis_session_changed(payload, source="type_ii"))
@@ -4151,6 +4154,7 @@ class MainWindow(QMainWindow):
                     cmap=cmap,
                     frequency_step_mhz=self._frequency_step_mhz,
                     display_levels=display_levels,
+                    ut_start_sec=self.ut_start_sec,
                 )
                 self._type_ii_dialog.restore_session(candidate, emit_change=False)
             except Exception:
@@ -4160,6 +4164,38 @@ class MainWindow(QMainWindow):
         self._type_ii_dialog.raise_()
         self._type_ii_dialog.activateWindow()
         return self._type_ii_dialog
+
+    def _with_type_ii_analyzer_runs(self, session: dict, *, source: str = "") -> dict:
+        """Keep every Analyzer run for the band-splitting window, whichever window sent the session.
+
+        The Analyzer and Maximum Intensities windows carry an older copy of the
+        Type II block, so the runs remembered so far are merged back in before
+        the session's own Analyzer run is added.
+        """
+        try:
+            type_ii = dict(session.get("type_ii") or {})
+            previous = dict((getattr(self, "_analysis_session", None) or {}).get("type_ii") or {})
+            if source == "type_ii":
+                registry = merge_type_ii_run_registries(type_ii, previous)
+            else:
+                registry = merge_type_ii_run_registries(previous, type_ii)
+            dialog = getattr(self, "_type_ii_dialog", None)
+            preferred = None
+            if self._dialog_alive(dialog):
+                try:
+                    preferred = dialog._active_band_key()
+                except Exception:
+                    preferred = None
+            registry, run, band = register_analyzer_run(registry, session, preferred_band=preferred)
+            type_ii.update(registry)
+            session = dict(session)
+            session["type_ii"] = type_ii
+            normalized = normalize_analysis_session(session)
+            if run is not None and band:
+                self._log_operation(f"Analyzer run {int(run.get('number', 0))} kept for the {band} band (Type II band-splitting).")
+            return normalized if normalized is not None else session
+        except Exception:
+            return session
 
     def _on_analysis_session_changed(
         self,
@@ -4175,6 +4211,7 @@ class MainWindow(QMainWindow):
         session = self._analysis_session_with_context(payload)
         if session is None:
             return
+        session = self._with_type_ii_analyzer_runs(session, source=source)
 
         self._analysis_sync_guard = True
         try:
@@ -14025,6 +14062,7 @@ class MainWindow(QMainWindow):
                     cmap=self.get_current_cmap(),
                     frequency_step_mhz=self._frequency_step_mhz,
                     display_levels=self._threshold_display_levels(),
+                    ut_start_sec=self.ut_start_sec,
                 )
                 created_dialog = True
             except Exception:

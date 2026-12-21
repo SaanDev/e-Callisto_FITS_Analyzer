@@ -22,12 +22,15 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 from src.ui.common.font_utils import normalize_font_family, preferred_ui_font_family
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 class _ColorButton(QPushButton):
@@ -70,15 +73,33 @@ class _ColorButton(QPushButton):
         )
 
 
+#: The custom-label fields, with the row each one gets in the Labels group.
+_LABEL_ROWS = (
+    ("spectrum_title", "Spectrum title"),
+    ("spectrum_x_label", "Spectrum x label"),
+    ("spectrum_y_label", "Spectrum y label"),
+    ("bvr_title", "B vs R title"),
+    ("bvr_x_label", "B vs R x label"),
+    ("bvr_y_label", "B vs R y label"),
+)
+
+
 class TypeIIGraphSettingsDialog(QDialog):
     previewStyleChanged = Signal(dict)
     styleApplied = Signal(dict)
 
-    def __init__(self, *, initial_style: dict[str, Any], defaults: dict[str, Any], parent=None):
+    def __init__(
+        self,
+        *,
+        initial_style: dict[str, Any],
+        defaults: dict[str, Any],
+        label_defaults: dict[str, str] | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.setWindowTitle("Type II Graph Settings")
         self.setModal(False)
-        self.resize(460, 640)
+        fit_window_to_screen(self, 480, 820)
 
         self._defaults = dict(defaults or {})
         self._applied_style = dict(initial_style or self._defaults)
@@ -91,8 +112,20 @@ class TypeIIGraphSettingsDialog(QDialog):
         root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(10)
 
-        root.addWidget(self._build_text_group())
-        root.addWidget(
+        # The groups scroll, so the dialog still fits a small screen; the buttons stay put.
+        groups = QWidget()
+        groups_layout = QVBoxLayout(groups)
+        groups_layout.setContentsMargins(0, 0, 0, 0)
+        groups_layout.setSpacing(10)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(groups)
+        root.addWidget(scroll, 1)
+
+        groups_layout.addWidget(self._build_labels_group())
+        groups_layout.addWidget(self._build_text_group())
+        groups_layout.addWidget(
             self._build_series_group(
                 "Upper Band",
                 prefix="upper",
@@ -100,7 +133,7 @@ class TypeIIGraphSettingsDialog(QDialog):
                 marker_label="Picked Points",
             )
         )
-        root.addWidget(
+        groups_layout.addWidget(
             self._build_series_group(
                 "Lower Band",
                 prefix="lower",
@@ -108,7 +141,7 @@ class TypeIIGraphSettingsDialog(QDialog):
                 marker_label="Picked Points",
             )
         )
-        root.addWidget(
+        groups_layout.addWidget(
             self._build_series_group(
                 "B vs R",
                 prefix="bvr",
@@ -116,7 +149,7 @@ class TypeIIGraphSettingsDialog(QDialog):
                 marker_label="Markers",
             )
         )
-        root.addStretch(1)
+        groups_layout.addStretch(1)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -134,6 +167,31 @@ class TypeIIGraphSettingsDialog(QDialog):
 
         self._connect_signals()
         self._set_controls_from_style(self._applied_style)
+        self.set_label_defaults(label_defaults or {})
+
+    def _build_labels_group(self) -> QGroupBox:
+        box = QGroupBox("Labels")
+        layout = QFormLayout(box)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+        hint = QLabel("Leave a field empty to keep the default shown in grey.")
+        hint.setWordWrap(True)
+        layout.addRow(hint)
+        self.label_edits: dict[str, QLineEdit] = {}
+        for key, row_label in _LABEL_ROWS:
+            edit = QLineEdit()
+            edit.setClearButtonEnabled(True)
+            edit.setMaxLength(200)
+            layout.addRow(row_label, edit)
+            self.label_edits[key] = edit
+        return box
+
+    def set_label_defaults(self, label_defaults: dict[str, str]) -> None:
+        """Show the default title and axis labels as the fields' placeholders."""
+        for key, edit in self.label_edits.items():
+            text = str((label_defaults or {}).get(key) or "")
+            edit.setPlaceholderText(text)
+            edit.setToolTip(f"Default: {text}" if text else "")
 
     def _build_text_group(self) -> QGroupBox:
         box = QGroupBox("Text Formatting")
@@ -234,6 +292,8 @@ class TypeIIGraphSettingsDialog(QDialog):
             elif hasattr(control, "toggled"):
                 control.toggled.connect(self._on_control_changed)
         self.font_combo.currentFontChanged.connect(self._on_control_changed)
+        for edit in self.label_edits.values():
+            edit.textChanged.connect(self._on_control_changed)
         for control in (
             self.upper_line_color_btn,
             self.upper_marker_color_btn,
@@ -271,6 +331,7 @@ class TypeIIGraphSettingsDialog(QDialog):
             "bvr_marker_color": self.bvr_marker_color_btn.color(),
             "bvr_line_width": int(self.bvr_line_width_spin.value()),
             "bvr_marker_size": int(self.bvr_marker_size_spin.value()),
+            **{key: edit.text().strip() for key, edit in self.label_edits.items()},
         }
 
     def current_style(self) -> dict[str, Any]:
@@ -311,6 +372,8 @@ class TypeIIGraphSettingsDialog(QDialog):
             self.bvr_marker_color_btn.set_color(str(src.get("bvr_marker_color", "#34d399")))
             self.bvr_line_width_spin.setValue(int(src.get("bvr_line_width", 2) or 2))
             self.bvr_marker_size_spin.setValue(int(src.get("bvr_marker_size", 8) or 8))
+            for key, edit in self.label_edits.items():
+                edit.setText(str(src.get(key) or ""))
         finally:
             self._syncing = False
 

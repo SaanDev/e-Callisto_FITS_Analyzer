@@ -271,8 +271,14 @@ legend). <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in 
 the plot on show as an OriginPro-style graph, while the windows keep their own look.</li>
 <li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>: pick points along the upper and lower
 bands, fit both, and derive shock speed, height, bandwidth, compression ratio, Alfven Mach number, Alfven speed,
-and magnetic field. <b>Save Plot</b> writes the lanes (or the B-versus-R fit) as an OriginPro-style graph with
-your lane colours. Validate results against known events.</li>
+and magnetic field. Zoom in with the wheel or <b>Zoom Box</b> (drag a rectangle), move with <b>Pan</b>, and
+go back with <b>Reset View</b>; the zoom stays put while you add points. The time axis reads in UT
+(<b>Time Axis</b> switches to seconds). Each Analyzer run is remembered for the band it was made on;
+<b>Analyzer Runs</b> chooses which band's run supplies the shock speed for <b>Calculate</b>.
+<b>Settings &#8594; Labels</b> sets your own title and axis labels. <b>Save Plot</b> writes the lanes (or the
+B-versus-R fit) as an OriginPro-style graph with the zoom, labels and lane colours on screen, and
+<b>Export Results</b> writes X, M<sub>A</sub>, V<sub>A</sub>, B, the fits and the picked points to Excel.
+Validate results against known events.</li>
 <li><b>Plot Light Curves</b>: overlay intensity-versus-time curves. Enter a frequency, or switch on
 <b>Click on a frequency</b> and click the spectrum. Use <b>Settings</b> for color, width, opacity, scale, line
 style, and labels; <b>Clear light curve(s)</b> removes them without resetting the data.</li>

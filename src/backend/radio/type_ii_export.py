@@ -1,0 +1,267 @@
+"""
+e-CALLISTO FITS Analyzer
+Version 3.3.1
+Sahan S Liyanage (sahanslst@gmail.com)
+Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+
+from src.backend.radio.density_models import density_model_label, normalize_density_model
+from src.backend.radio.station_names import station_from_filename
+
+SUMMARY_SHEET = "Summary"
+POINTS_SHEET = "Points"
+BVR_SHEET = "BvR"
+
+SUMMARY_HEADERS: tuple[str, ...] = (
+    "Date",
+    "Station",
+    "interval_start_UT",
+    "interval_end_UT",
+    "interval_start_s",
+    "interval_end_s",
+    "upper_start_freq",
+    "lower_start_freq",
+    "avg_upper_freq",
+    "avg_lower_freq",
+    "bandwidth",
+    "upper_avg_drift",
+    "compression_ratio_X",
+    "alfven_mach_number_MA",
+    "alfven_speed_VA",
+    "magnetic_field_B",
+    "shock_speed_used",
+    "shock_speed_mode",
+    "analyzer_start_freq",
+    "fold",
+    "density_model",
+    "analyzer_run",
+    "upper_fit_a",
+    "upper_fit_b",
+    "upper_R_sq",
+    "upper_RMSE",
+    "upper_points",
+    "lower_fit_a",
+    "lower_fit_b",
+    "lower_R_sq",
+    "lower_RMSE",
+    "lower_points",
+    "lower_extrapolated",
+    "warning",
+)
+POINTS_HEADERS: tuple[str, ...] = ("Date", "interval_UT", "band", "time_s", "time_UT", "freq_MHz")
+BVR_HEADERS: tuple[str, ...] = (
+    "Date",
+    "interval_UT",
+    "height_Rs",
+    "magnetic_field_G",
+    "alfven_mach_number",
+    "alfven_speed_km_s",
+    "compression_ratio",
+)
+
+
+def _finite_or_none(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def format_ut_clock(ut_start_sec: float | None, seconds: Any, *, decimals: int = 0) -> str:
+    """``HH:MM:SS`` (UT) of ``seconds`` after ``ut_start_sec``; empty when either is unknown."""
+    start = _finite_or_none(ut_start_sec)
+    offset = _finite_or_none(seconds)
+    if start is None or offset is None:
+        return ""
+    total = (start + offset) % 86400.0
+    scale = 10 ** max(0, int(decimals))
+    total = round(total * scale) / scale
+    if total >= 86400.0:
+        total -= 86400.0
+    hours = int(total // 3600)
+    minutes = int((total % 3600) // 60)
+    secs = total - hours * 3600 - minutes * 60
+    if decimals > 0:
+        width = 3 + int(decimals)
+        return f"{hours:02d}:{minutes:02d}:{secs:0{width}.{int(decimals)}f}"
+    return f"{hours:02d}:{minutes:02d}:{int(round(secs)):02d}"
+
+
+def date_from_filename(filename: str | None) -> str:
+    """``YYYY-MM-DD`` from an e-CALLISTO name such as ``GAURI_20141105_...``."""
+    match = re.search(r"_(\d{4})(\d{2})(\d{2})(?:_|$)", os.path.basename(str(filename or "")))
+    if not match:
+        return "UNKNOWN"
+    return f"{match.group(1)}-{match.group(2)}-{match.group(3)}"
+
+
+def _fit_values(fit: Mapping[str, Any] | None) -> tuple[Any, Any, Any, Any, Any]:
+    src = dict(fit or {})
+    count = src.get("point_count")
+    return (
+        _finite_or_none(src.get("a")),
+        _finite_or_none(src.get("b")),
+        _finite_or_none(src.get("r2")),
+        _finite_or_none(src.get("rmse")),
+        int(count) if count else None,
+    )
+
+
+def summary_row(payload: Mapping[str, Any]) -> list[Any]:
+    """The Summary sheet row, in ``SUMMARY_HEADERS`` order; numbers stay numbers."""
+    filename = str(payload.get("filename") or "")
+    results = dict(payload.get("results") or {})
+    inputs = dict(payload.get("analysis_inputs") or {})
+    ut_start = payload.get("ut_start_sec")
+    t_start = _finite_or_none(results.get("start_time_s"))
+    t_end = _finite_or_none(results.get("end_time_s"))
+    speed_mode = str(inputs.get("speed_mode") or "initial")
+    speed_key = "avg_shock_speed_km_s" if speed_mode == "average" else "initial_shock_speed_km_s"
+    density = payload.get("density_model")
+    upper = _fit_values(payload.get("upper_fit"))
+    lower = _fit_values(payload.get("lower_fit"))
+    return [
+        str(payload.get("date") or date_from_filename(filename)),
+        str(payload.get("station") or station_from_filename(filename)),
+        format_ut_clock(ut_start, t_start),
+        format_ut_clock(ut_start, t_end),
+        t_start,
+        t_end,
+        _finite_or_none(results.get("upper_start_freq_mhz")),
+        _finite_or_none(results.get("lower_start_freq_mhz")),
+        _finite_or_none(results.get("avg_upper_freq_mhz")),
+        _finite_or_none(results.get("avg_lower_freq_mhz")),
+        _finite_or_none(results.get("bandwidth_mhz")),
+        _finite_or_none(results.get("upper_avg_drift_mhz_s")),
+        _finite_or_none(results.get("compression_ratio")),
+        _finite_or_none(results.get("alfven_mach_number")),
+        _finite_or_none(results.get("alfven_speed_km_s")),
+        _finite_or_none(results.get("magnetic_field_g")),
+        _finite_or_none(inputs.get(speed_key)),
+        speed_mode,
+        _finite_or_none(inputs.get("start_freq_mhz")),
+        int(inputs.get("fold") or 1),
+        density_model_label(normalize_density_model(density)) if density else "",
+        str(payload.get("analyzer_run_label") or ""),
+        *upper,
+        *lower,
+        bool(results.get("lower_extrapolated", False)),
+        str(results.get("warning") or ""),
+    ]
+
+
+def point_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
+    """One Points row per picked point: upper band first, then lower, in time order."""
+    date, interval = _event_tags(payload)
+    ut_start = payload.get("ut_start_sec")
+    rows: list[list[Any]] = []
+    for band in ("upper", "lower"):
+        points = [
+            (t, f)
+            for t, f in ((_finite_or_none(p[0]), _finite_or_none(p[1])) for p in list(payload.get(f"{band}_points") or []))
+            if t is not None and f is not None
+        ]
+        for t, f in sorted(points):
+            rows.append([date, interval, band, t, format_ut_clock(ut_start, t, decimals=2), f])
+    return rows
+
+
+def bvr_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
+    """The magnetic field against shock height, when a profile was supplied."""
+    profile = dict(payload.get("bvr_profile") or {})
+    keys = ("heights_rs", "magnetic_field_g", "alfven_mach_number", "alfven_speed_km_s", "compression_ratio")
+    columns = [np.asarray(profile.get(key, []), dtype=float).reshape(-1) for key in keys]
+    size = min((column.size for column in columns), default=0)
+    if size == 0:
+        return []
+    date, interval = _event_tags(payload)
+    rows = []
+    for index in range(size):
+        values = [_finite_or_none(column[index]) for column in columns]
+        if values[0] is None or values[1] is None:
+            continue
+        rows.append([date, interval, *values])
+    return rows
+
+
+def _event_tags(payload: Mapping[str, Any]) -> tuple[str, str]:
+    """Date and UT interval, to tell events apart once rows are appended to one workbook."""
+    results = dict(payload.get("results") or {})
+    ut_start = payload.get("ut_start_sec")
+    date = str(payload.get("date") or date_from_filename(payload.get("filename")))
+    start = format_ut_clock(ut_start, results.get("start_time_s"))
+    end = format_ut_clock(ut_start, results.get("end_time_s"))
+    if start and end:
+        interval = f"{start}-{end}"
+    else:
+        t0 = _finite_or_none(results.get("start_time_s"))
+        t1 = _finite_or_none(results.get("end_time_s"))
+        interval = f"{t0:.1f}-{t1:.1f} s" if t0 is not None and t1 is not None else ""
+    return date, interval
+
+
+def _header_of(ws) -> tuple[str, ...]:
+    row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
+    return tuple(str(value) if value is not None else "" for value in row)
+
+
+def _sheet_for(wb, name: str, headers: Sequence[str]):
+    """The sheet to write into, created with its header row when missing."""
+    if name in wb.sheetnames:
+        ws = wb[name]
+        current = tuple(h for h in _header_of(ws) if h)
+        if current and current != tuple(headers):
+            raise ValueError(
+                f"The '{name}' sheet of this workbook has different columns. "
+                "Choose a workbook made by the Type II band-splitting export."
+            )
+        if not current:
+            ws.append(list(headers))
+        return ws
+    ws = wb.create_sheet(name)
+    ws.append(list(headers))
+    return ws
+
+
+def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: bool = False) -> None:
+    """Write (or append to) a band-splitting workbook: Summary, Points and BvR sheets.
+
+    ``payload`` holds ``filename``, ``ut_start_sec``, ``results``,
+    ``analysis_inputs``, ``upper_fit``/``lower_fit``, ``upper_points``/
+    ``lower_points``, and optionally ``date``, ``station``, ``density_model``,
+    ``analyzer_run_label`` and ``bvr_profile``. With ``append`` the rows are
+    added to an existing workbook whose sheets have the same columns; the
+    workbook is left untouched when they do not.
+    """
+    from openpyxl import Workbook, load_workbook
+
+    if append:
+        wb = load_workbook(path)
+        if SUMMARY_SHEET not in wb.sheetnames:
+            raise ValueError("This workbook has no 'Summary' sheet from the Type II band-splitting export.")
+    else:
+        wb = Workbook()
+        wb.remove(wb.active)
+
+    summary = _sheet_for(wb, SUMMARY_SHEET, SUMMARY_HEADERS)
+    points = _sheet_for(wb, POINTS_SHEET, POINTS_HEADERS)
+    profile = bvr_rows(payload)
+    bvr = _sheet_for(wb, BVR_SHEET, BVR_HEADERS) if profile or BVR_SHEET in wb.sheetnames else None
+
+    summary.append(summary_row(payload))
+    for row in point_rows(payload):
+        points.append(row)
+    if bvr is not None:
+        for row in profile:
+            bvr.append(row)
+    wb.save(path)
