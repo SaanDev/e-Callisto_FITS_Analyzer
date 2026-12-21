@@ -19,6 +19,11 @@
 //! without one is x64). There each build takes only installers for its own
 //! CPU ([`Arch::current`]), as `update_checker.py` does; macOS has one DMG.
 //! A CPU this cannot name takes the x64 installer.
+//!
+//! From 3.4.0 Linux also has an .rpm and an AppImage of each app, named as the
+//! .deb with their own extension (`…3.4.0_lite_amd64.rpm`,
+//! `…3.4.0_lite_arm64.AppImage`). Each install takes its own type again
+//! ([`Package::current`]), as `linux_package_format` in `update_checker.py`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -52,19 +57,68 @@ impl Platform {
         }
     }
 
-    /// `_asset_extension_priority`.
-    fn extensions(self) -> &'static [&'static str] {
-        match self {
-            Platform::Windows => &[".exe", ".msi", ".zip"],
-            Platform::MacOs => &[".dmg", ".pkg", ".zip"],
-            Platform::Linux => &[".deb", ".appimage", ".tar.gz", ".zip"],
-            Platform::Unknown => &[".exe", ".dmg", ".deb", ".appimage", ".pkg", ".zip", ".tar.gz"],
+    /// `_asset_extension_priority`: an RPM system cannot install a .deb, nor
+    /// the reverse; the AppImage runs on both.
+    fn extensions(self, package: Package) -> &'static [&'static str] {
+        match (self, package) {
+            (Platform::Windows, _) => &[".exe", ".msi", ".zip"],
+            (Platform::MacOs, _) => &[".dmg", ".pkg", ".zip"],
+            (Platform::Linux, Package::Rpm) => &[".rpm", ".appimage"],
+            (Platform::Linux, Package::AppImage) => &[".appimage"],
+            (Platform::Linux, Package::Deb) => &[".deb", ".appimage", ".tar.gz", ".zip"],
+            (Platform::Unknown, _) => &[".exe", ".dmg", ".deb", ".appimage", ".pkg", ".zip", ".tar.gz"],
         }
     }
 
     /// Installers built per CPU (`_ARCH_AWARE_PLATFORMS`).
     fn by_arch(self) -> bool {
         matches!(self, Platform::Windows | Platform::Linux)
+    }
+}
+
+/// How Lite was installed on Linux (`PACKAGE_DEB`, `PACKAGE_RPM`,
+/// `PACKAGE_APPIMAGE`); the .deb everywhere else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Package {
+    Deb,
+    Rpm,
+    AppImage,
+}
+
+impl Package {
+    /// `linux_package_format()`: an AppImage's runtime sets `APPIMAGE`; the
+    /// .rpm puts `package-format` in `/usr/share/e-callisto-fits-analyzer-lite`
+    /// (lite/packaging/linux/build_rpm_appimage_linux.sh). Anything else is
+    /// the .deb.
+    pub fn current() -> Self {
+        if std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty()) {
+            return Package::AppImage;
+        }
+        let marker = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().and_then(Path::parent).map(Path::to_path_buf))
+            .map(|prefix| prefix.join("share").join("e-callisto-fits-analyzer-lite").join("package-format"));
+        match marker.and_then(|m| std::fs::read_to_string(m).ok()) {
+            Some(text) => Package::from_name(&text),
+            None => Package::Deb,
+        }
+    }
+
+    /// The type a `package-format` file names; the .deb for anything else.
+    pub fn from_name(text: &str) -> Self {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "rpm" => Package::Rpm,
+            "appimage" => Package::AppImage,
+            _ => Package::Deb,
+        }
+    }
+
+    fn extension(self) -> &'static str {
+        match self {
+            Package::Deb => ".deb",
+            Package::Rpm => ".rpm",
+            Package::AppImage => ".AppImage",
+        }
     }
 }
 
@@ -197,6 +251,11 @@ pub fn is_lite_asset(name: &str) -> bool {
 /// Windows and Linux only one for `arch` (x64 for a CPU this cannot name,
 /// never whichever installer GitHub happens to list first).
 pub fn select_download_url(assets: &[Value], platform: Platform, arch: Arch) -> Option<String> {
+    select_download_url_for(assets, platform, arch, Package::Deb)
+}
+
+/// [`select_download_url`] for an install of `package` (on Linux).
+pub fn select_download_url_for(assets: &[Value], platform: Platform, arch: Arch, package: Package) -> Option<String> {
     let arch = if arch == Arch::Unknown { Arch::X64 } else { arch };
     let by_arch = platform.by_arch();
     let named: Vec<(String, String)> = assets
@@ -205,7 +264,7 @@ pub fn select_download_url(assets: &[Value], platform: Platform, arch: Arch) -> 
         .filter(|(n, u)| !n.is_empty() && !u.is_empty() && is_lite_asset(n))
         .filter(|(n, _)| !by_arch || Arch::of_asset(n) == arch)
         .collect();
-    for ext in platform.extensions() {
+    for ext in platform.extensions(package) {
         if let Some((_, u)) = named.iter().find(|(n, _)| n.ends_with(ext)) {
             return Some(u.clone());
         }
@@ -249,7 +308,7 @@ fn platform_markers(text: &str) -> Vec<Platform> {
 }
 
 /// `_release_platform_score`.
-fn platform_score(r: &Value, platform: Platform, arch: Arch) -> (i32, i32) {
+fn platform_score(r: &Value, platform: Platform, arch: Arch, package: Package) -> (i32, i32) {
     let text = format!("{} {}", s(r, "tag_name").to_lowercase(), s(r, "name").to_lowercase());
     let markers = platform_markers(text.trim());
     let tag_score = if platform == Platform::Unknown {
@@ -262,12 +321,17 @@ fn platform_score(r: &Value, platform: Platform, arch: Arch) -> (i32, i32) {
         0
     };
     let assets = r.get("assets").and_then(Value::as_array).cloned().unwrap_or_default();
-    (tag_score, select_download_url(&assets, platform, arch).is_some() as i32)
+    (tag_score, select_download_url_for(&assets, platform, arch, package).is_some() as i32)
 }
 
 /// `_pick_latest_stable_release_for_platform` over a release list; `None`
 /// when no release has a Lite installer for this platform and CPU.
 pub fn pick_release(releases: &Value, platform: Platform, arch: Arch) -> Result<Option<Value>> {
+    pick_release_for(releases, platform, arch, Package::Deb)
+}
+
+/// [`pick_release`] for an install of `package` (on Linux).
+pub fn pick_release_for(releases: &Value, platform: Platform, arch: Arch, package: Package) -> Result<Option<Value>> {
     let Some(list) = releases.as_array() else { bail!("Unexpected release list payload from GitHub API.") };
     let stable: Vec<&Value> = list.iter().filter(|r| is_stable(r)).collect();
     if stable.is_empty() {
@@ -283,7 +347,7 @@ pub fn pick_release(releases: &Value, platform: Platform, arch: Arch) -> Result<
             if v.len() < 5 {
                 v.resize(5, 0);
             }
-            let (t, a) = platform_score(r, platform, arch);
+            let (t, a) = platform_score(r, platform, arch, package);
             Some((v, t, a, s(r, "published_at"), r))
         })
         .collect();
@@ -303,16 +367,27 @@ pub fn pick_release(releases: &Value, platform: Platform, arch: Arch) -> Result<
 
 /// `check_for_updates` on a release list (for tests and the worker).
 pub fn evaluate(releases: &Value, current_version: &str, platform: Platform, arch: Arch) -> Result<UpdateCheck> {
+    evaluate_for(releases, current_version, platform, arch, Package::Deb)
+}
+
+/// [`evaluate`] for an install of `package` (on Linux).
+pub fn evaluate_for(
+    releases: &Value,
+    current_version: &str,
+    platform: Platform,
+    arch: Arch,
+    package: Package,
+) -> Result<UpdateCheck> {
     // No Lite installer for this platform and CPU yet (before Lite's first
     // release, or while a release's assets upload): nothing newer, so up to date.
-    let Some(r) = pick_release(releases, platform, arch)? else {
+    let Some(r) = pick_release_for(releases, platform, arch, package)? else {
         return Ok(UpdateCheck { current_version: current_version.to_owned(), ..UpdateCheck::default() });
     };
     let numbers = release_version(&r).context("Could not parse release version from GitHub response.")?;
     let latest = format!("{numbers}{LITE_SUFFIX}");
     let release_url = s(&r, "html_url");
     let assets = r.get("assets").and_then(Value::as_array).cloned().unwrap_or_default();
-    let download_url = select_download_url(&assets, platform, arch).unwrap_or_else(|| release_url.clone());
+    let download_url = select_download_url_for(&assets, platform, arch, package).unwrap_or_else(|| release_url.clone());
     let name = s(&r, "name");
     Ok(UpdateCheck {
         update_available: is_newer_version(current_version, &latest),
@@ -336,11 +411,11 @@ fn agent(timeout: Duration) -> ureq::Agent {
 
 /// `check_for_updates`: asks GitHub (8 s timeout).
 pub fn check_for_updates(current_version: &str) -> Result<UpdateCheck> {
-    check_at(&releases_url(), current_version, Platform::current(), Arch::current())
+    check_at(&releases_url(), current_version, Platform::current(), Arch::current(), Package::current())
 }
 
 /// `check_for_updates` against a release list at `url`.
-fn check_at(url: &str, current_version: &str, platform: Platform, arch: Arch) -> Result<UpdateCheck> {
+fn check_at(url: &str, current_version: &str, platform: Platform, arch: Arch, package: Package) -> Result<UpdateCheck> {
     let mut resp = agent(Duration::from_secs(8))
         .get(url)
         .header("Accept", "application/vnd.github+json")
@@ -349,7 +424,7 @@ fn check_at(url: &str, current_version: &str, platform: Platform, arch: Arch) ->
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let text = resp.body_mut().with_config().limit(32 * 1024 * 1024).read_to_string()?;
     let releases: Value = serde_json::from_str(&text)?;
-    evaluate(&releases, current_version, platform, arch)
+    evaluate_for(&releases, current_version, platform, arch, package)
 }
 
 /// `_extract_whats_new_section`: the "What's New" section of release
@@ -483,7 +558,7 @@ pub fn suggest_filename(url: &str, latest_version: &str, current_version: &str) 
     }
     let v = if latest_version.trim().is_empty() { current_version } else { latest_version.trim() };
     let v = v.trim_start_matches(['v', 'V']);
-    installer_name(v, Platform::current(), Arch::current())
+    installer_name_for(v, Platform::current(), Arch::current(), Package::current())
 }
 
 /// The file name of Lite's installer, as its build scripts name it
@@ -491,13 +566,20 @@ pub fn suggest_filename(url: &str, latest_version: &str, current_version: &str) 
 /// CPU after the version, so the full app's x64 installer sorts first.
 /// `version` may carry `-lite`, which the name leaves out.
 pub fn installer_name(version: &str, platform: Platform, arch: Arch) -> String {
+    installer_name_for(version, platform, arch, Package::Deb)
+}
+
+/// [`installer_name`] of the Linux `package` (`…_lite_amd64.rpm`, `…_lite_arm64.AppImage`).
+pub fn installer_name_for(version: &str, platform: Platform, arch: Arch, package: Package) -> String {
     let v = version.trim().trim_start_matches(['v', 'V']);
     let v = v.strip_suffix(LITE_SUFFIX).unwrap_or(v);
     let arm = arch == Arch::Arm64;
     match platform {
         Platform::Windows => format!("e-CALLISTO_FITS_Analyzer_v{v}_Setup_lite{}.exe", if arm { "_arm64" } else { "" }),
         Platform::MacOs => format!("e-callisto-fits-analyzer_{v}_macOS_lite_arm64.dmg"),
-        Platform::Linux => format!("e-callisto-fits-analyzer_{v}_lite_{}.deb", if arm { "arm64" } else { "amd64" }),
+        Platform::Linux => {
+            format!("e-callisto-fits-analyzer_{v}_lite_{}{}", if arm { "arm64" } else { "amd64" }, package.extension())
+        }
         Platform::Unknown => format!("e-CALLISTO_FITS_Analyzer_v{v}{LITE_SUFFIX}.bin"),
     }
 }
@@ -579,6 +661,16 @@ pub fn download(
             std::fs::remove_file(dest)?;
         }
         std::fs::rename(&part, dest)?;
+        // An AppImage runs once it is executable.
+        #[cfg(unix)]
+        if dest.to_string_lossy().to_lowercase().ends_with(".appimage") {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(meta) = std::fs::metadata(dest) {
+                let mut perms = meta.permissions();
+                perms.set_mode(perms.mode() | 0o755);
+                let _ = std::fs::set_permissions(dest, perms);
+            }
+        }
         Ok(Download::Done(dest.to_path_buf()))
     })();
     if result.is_err() {
@@ -739,6 +831,44 @@ mod tests {
     }
 
     #[test]
+    fn each_linux_install_takes_its_own_package_type() {
+        let names: Vec<String> = [Package::Deb, Package::Rpm, Package::AppImage]
+            .into_iter()
+            .flat_map(|p| [Arch::X64, Arch::Arm64].map(move |a| (p, a)))
+            .flat_map(|(p, a)| {
+                [
+                    installer_name_for("3.4.0", Platform::Linux, a, p),
+                    installer_name_for("3.4.0", Platform::Linux, a, p).replace("_lite", ""),
+                ]
+            })
+            .collect();
+        let mut names = names;
+        names.sort_by_key(|n| n.to_lowercase());
+        let r = release("v3.4.0", &names.iter().map(String::as_str).collect::<Vec<_>>(), "2027-01-10");
+        let assets = r["assets"].as_array().unwrap().clone();
+        let pick = |a, p| select_download_url_for(&assets, Platform::Linux, a, p).unwrap();
+        assert_eq!(pick(Arch::X64, Package::Deb), "https://dl/e-callisto-fits-analyzer_3.4.0_lite_amd64.deb");
+        assert_eq!(pick(Arch::Arm64, Package::Rpm), "https://dl/e-callisto-fits-analyzer_3.4.0_lite_arm64.rpm");
+        assert_eq!(pick(Arch::X64, Package::AppImage), "https://dl/e-callisto-fits-analyzer_3.4.0_lite_amd64.AppImage");
+        // Before 3.4.0 only the .deb: an RPM install falls back to nothing, not to it.
+        let old = release("v3.3.1", &["e-callisto-fits-analyzer_3.3.1_lite_amd64.deb"], "2026-12-20");
+        let old_assets = old["assets"].as_array().unwrap().clone();
+        assert_eq!(select_download_url_for(&old_assets, Platform::Linux, Arch::X64, Package::Rpm), None);
+        assert_eq!(Package::from_name("rpm\n"), Package::Rpm);
+        assert_eq!(Package::from_name(" AppImage "), Package::AppImage);
+        assert_eq!(Package::from_name("something"), Package::Deb);
+        // The old entry points keep taking the .deb.
+        assert_eq!(
+            installer_name("3.4.0-lite", Platform::Linux, Arch::Arm64),
+            "e-callisto-fits-analyzer_3.4.0_lite_arm64.deb"
+        );
+        let list = Value::Array(vec![r.clone(), old]);
+        let check = evaluate_for(&list, "3.3.1-lite", Platform::Linux, Arch::Arm64, Package::AppImage).unwrap();
+        assert!(check.update_available);
+        assert_eq!(check.download_url, "https://dl/e-callisto-fits-analyzer_3.4.0_lite_arm64.AppImage");
+    }
+
+    #[test]
     fn each_cpu_takes_its_own_installer() {
         assert_eq!(Arch::of_asset("e-CALLISTO_FITS_Analyzer_v3.3.0-lite_arm64_Setup.exe"), Arch::Arm64);
         assert_eq!(Arch::of_asset("e-callisto-fits-analyzer_3.3.0-lite_aarch64.deb"), Arch::Arm64);
@@ -842,13 +972,15 @@ mod tests {
         let api = serve(vec![("/releases", serde_json::to_vec(&list).unwrap())]);
 
         // The check over HTTP, as the app makes it.
-        let r = check_at(&format!("{api}/releases"), "3.2.0-lite", Platform::Windows, Arch::X64).unwrap();
+        let r = check_at(&format!("{api}/releases"), "3.2.0-lite", Platform::Windows, Arch::X64, Package::Deb).unwrap();
         assert!(r.update_available);
         assert_eq!(r.latest_version, "3.2.1-lite");
         assert_eq!(r.download_url, format!("{base}/dl/e-CALLISTO_FITS_Analyzer_v3.2.1-lite_Setup.exe"));
         // Already on it: up to date.
         assert!(
-            !check_at(&format!("{api}/releases"), "3.2.1-lite", Platform::Windows, Arch::X64).unwrap().update_available
+            !check_at(&format!("{api}/releases"), "3.2.1-lite", Platform::Windows, Arch::X64, Package::Deb)
+                .unwrap()
+                .update_available
         );
 
         // The download: Lite's installer, whole, under its release name.
@@ -890,7 +1022,10 @@ mod tests {
         assert!(download(&format!("{base}/dl/gone.exe"), &dest, &mut |_, _| {}, &|| false).is_err());
         assert!(!dest.exists() && !part.exists());
         // So is an unreachable release list.
-        assert!(check_at(&format!("{base}/no-such-list"), "3.2.0-lite", Platform::Windows, Arch::X64).is_err());
+        assert!(
+            check_at(&format!("{base}/no-such-list"), "3.2.0-lite", Platform::Windows, Arch::X64, Package::Deb)
+                .is_err()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

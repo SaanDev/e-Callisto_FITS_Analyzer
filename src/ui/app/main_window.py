@@ -1,6 +1,6 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.3.1
+Version 3.4.0-beta
 Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 """
@@ -218,8 +218,10 @@ from src.backend.services.update_checker import (
     PLATFORM_LINUX,
     PLATFORM_MACOS,
     PLATFORM_WINDOWS,
+    PACKAGE_DEB,
     current_arch,
     installer_name,
+    linux_package_format,
 )
 from src.backend.session.view_config import (
     build_display_range_preset,
@@ -9940,7 +9942,8 @@ class MainWindow(QMainWindow):
             family = PLATFORM_LINUX
         else:
             family = ""
-        name = installer_name(version, family, current_arch()) if family else None
+        package = linux_package_format() if family == PLATFORM_LINUX else PACKAGE_DEB
+        name = installer_name(version, family, current_arch(), package=package) if family else None
         return name or f"e-CALLISTO_FITS_Analyzer_v{version}.bin"
 
     def _default_download_dir(self) -> str:
@@ -10027,6 +10030,12 @@ class MainWindow(QMainWindow):
     def _on_update_download_finished(self, path: str):
         self._close_update_download_progress_dialog()
         out_path = str(path or "").strip()
+        if out_path.lower().endswith(".appimage"):
+            # An AppImage runs once it is executable.
+            try:
+                os.chmod(out_path, os.stat(out_path).st_mode | 0o755)
+            except OSError:
+                pass
         self.statusBar().showMessage("Update downloaded successfully.", 5000)
 
         msg = QMessageBox(self)
@@ -10092,7 +10101,7 @@ class MainWindow(QMainWindow):
             self,
             "Save Update Installer",
             default_path,
-            "Installer files (*.exe *.msi *.dmg *.pkg *.deb *.appimage *.zip *.tar.gz);;All files (*)",
+            "Installer files (*.exe *.msi *.dmg *.pkg *.deb *.rpm *.appimage *.AppImage *.zip *.tar.gz);;All files (*)",
         )
         if not path:
             return

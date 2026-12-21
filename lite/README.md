@@ -53,6 +53,12 @@ From 3.3.0 there are ARM64 builds for Windows and Linux too,
 `lite\packaging\windows\build_windows_arm64.ps1` (it cross-compiles, so an
 x64 PC works) and `lite/packaging/linux/build_deb_linux_arm64.sh` (on an
 arm64 machine; the package needs that machine's glibc).
+From 3.4.0 Linux also has an `.rpm` (Fedora, RHEL family, openSUSE) and an
+AppImage (any distribution) for each CPU, such as
+`e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.rpm` and
+`e-callisto-fits-analyzer_3.4.0-beta_lite_arm64.AppImage`:
+`lite/packaging/linux/build_rpm_appimage_linux.sh` packs them after the
+`.deb` build, from the files it staged in `lite/dist/deb/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File lite\packaging\windows\build_windows_installer.ps1

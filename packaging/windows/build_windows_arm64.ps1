@@ -11,7 +11,7 @@ Usage, on a Windows 11 ARM64 PC (or VM), from anywhere:
   powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_arm64.ps1
 Optional:
   -Python <path>    the ARM64 python.exe to build with (default: py -V:3.13-arm64, then 3.12)
-  -Version 3.3.1    the full app's version (default: src\version.py)
+  -Version 3.4.0-beta the full app's version (default: src\version.py)
   -SkipSmokeTest    do not start the built app to check that it opens
   -SkipInstaller    stop after the app folders, without Inno Setup
 

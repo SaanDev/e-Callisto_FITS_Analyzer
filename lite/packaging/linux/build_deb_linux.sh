@@ -6,10 +6,10 @@
 # Usage, from anywhere on Debian/Ubuntu with rustup and dpkg-deb:
 #   bash lite/packaging/linux/build_deb_linux.sh
 # Optional:
-#   VERSION=3.3.1-lite the package version (default: Lite's Cargo version)
+#   VERSION=3.4.0-beta-lite the package version (default: Lite's Cargo version)
 #
 # The file is e-callisto-fits-analyzer_<release version>_lite_<arch>.deb
-# (3.3.1-lite -> e-callisto-fits-analyzer_3.3.1_lite_amd64.deb), the name the
+# (3.4.0-beta-lite -> e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.deb), the name the
 # update check looks for in the release tag; the package inside is
 # e-callisto-fits-analyzer-lite, so it installs beside the full app.
 # GitHub lists a release's assets by name, and update checks before 3.3.0 take the
@@ -29,6 +29,9 @@ STAGE="$DIST/deb"
 # The release's version, without "-lite" (3.4.0-beta-lite -> 3.4.0-beta).
 FILE_VERSION="${VERSION%-lite}"
 OUT="$DIST/e-callisto-fits-analyzer_${FILE_VERSION}_lite_${ARCH}.deb"
+# The package's own version: a pre-release takes "~" (3.4.0-beta-lite ->
+# 3.4.0~beta-lite), which dpkg sorts before 3.4.0-lite.
+DEB_VERSION="${FILE_VERSION/-/\~}-lite"
 
 echo "==> Building $APP_NAME $VERSION ($ARCH)"
 cd "$LITE"
@@ -64,7 +67,7 @@ EOF
 SIZE_KB="$(du -sk "$STAGE/usr" | cut -f1)"
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: $PKG
-Version: $VERSION
+Version: $DEB_VERSION
 Section: science
 Priority: optional
 Architecture: $ARCH

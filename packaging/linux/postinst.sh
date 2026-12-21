@@ -11,7 +11,11 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -q /usr/share/icons/hicolor || true
 fi
 
-[ "${1:-}" = "configure" ] || exit 0
+# dpkg passes "configure"; rpm passes 1 (install) or 2 (upgrade).
+case "${1:-}" in
+  configure|1) ;;
+  *) exit 0 ;;
+esac
 
 # Who installed it: sudo apt/dpkg, or pkexec. Package managers running as
 # root alone (App Center) leave no user, and no desktop launcher.

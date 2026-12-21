@@ -1,21 +1,43 @@
-# e-CALLISTO FITS Analyzer (v3.3.1)
+# e-CALLISTO FITS Analyzer (v3.4.0-beta)
 A desktop application for visualizing, processing, and analyzing e-CALLISTO solar radio FITS data and other solar physics related data.
 
 **Website: [ecallistoanalyzer.org](https://ecallistoanalyzer.org)**: downloads for Windows, macOS and Linux, the illustrated [user guide](https://ecallistoanalyzer.org/guide/), [tutorials](https://ecallistoanalyzer.org/tutorials/) and [how to cite the software](https://ecallistoanalyzer.org/citation/).
 
 ## Download
 
-Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`lite` in the name). For v3.3.1:
+Every release is one tag on the [Releases page](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/releases) with the installers of both the full app and Lite (`lite` in the name). For v3.4.0-beta, a pre-release (the latest stable release is v3.3.1):
 
 | Platform | Full application | Lite |
 |---|---|---|
-| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe` |
-| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe` |
-| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg` |
-| Linux x64 (Debian, Ubuntu and derivatives) | `e-callisto-fits-analyzer_3.3.1_amd64.deb` | `e-callisto-fits-analyzer_3.3.1_lite_amd64.deb` |
-| Linux arm64 (Ubuntu 24.04 or later) | `e-callisto-fits-analyzer_3.3.1_arm64.deb` | `e-callisto-fits-analyzer_3.3.1_lite_arm64.deb` |
+| Windows 10 / 11 (x64) | `e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup.exe` | `e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_lite.exe` |
+| Windows 11 on ARM (ARM64) | `e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_arm64.exe` | `e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_lite_arm64.exe` |
+| macOS 13 Ventura or later (Apple silicon) | `e-callisto-fits-analyzer_3.4.0-beta_macOS_arm64.dmg` | `e-callisto-fits-analyzer_3.4.0-beta_macOS_lite_arm64.dmg` |
+| Debian, Ubuntu and derivatives (x64) | `e-callisto-fits-analyzer_3.4.0-beta_amd64.deb` | `e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.deb` |
+| Debian, Ubuntu 24.04 or later (arm64) | `e-callisto-fits-analyzer_3.4.0-beta_arm64.deb` | `e-callisto-fits-analyzer_3.4.0-beta_lite_arm64.deb` |
+| Fedora, RHEL family, openSUSE (x64) | `e-callisto-fits-analyzer_3.4.0-beta_amd64.rpm` | `e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.rpm` |
+| Fedora, RHEL family (arm64) | `e-callisto-fits-analyzer_3.4.0-beta_arm64.rpm` | `e-callisto-fits-analyzer_3.4.0-beta_lite_arm64.rpm` |
+| Any Linux (x64), AppImage | `e-callisto-fits-analyzer_3.4.0-beta_amd64.AppImage` | `e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.AppImage` |
+| Any Linux (arm64), AppImage | `e-callisto-fits-analyzer_3.4.0-beta_arm64.AppImage` | `e-callisto-fits-analyzer_3.4.0-beta_lite_arm64.AppImage` |
 
-The full release notes are in [docs/release_notes/RELEASE_NOTES_v3.3.1.md](docs/release_notes/RELEASE_NOTES_v3.3.1.md).
+On Linux, the `.deb` is for Debian-based systems, the `.rpm` for Fedora, RHEL, Rocky Linux, AlmaLinux and openSUSE, and the AppImage runs on any distribution (`chmod +x`, then run it). The x64 packages need glibc 2.35 or newer and the arm64 ones glibc 2.39 or newer.
+
+The full release notes are in [docs/release_notes/RELEASE_NOTES_v3.4.0-beta.md](docs/release_notes/RELEASE_NOTES_v3.4.0-beta.md).
+
+## What's New in v3.4.0-beta
+
+v3.4.0-beta is a test release of v3.4.0, released with **e-CALLISTO FITS Analyzer Lite v3.4.0-beta-lite** under the same tag. The update check in installed copies does not offer pre-releases, so download it from the Releases page to try it; once v3.4.0 is out, the beta's update check offers it. It opens every v3.3.1, v3.3.0 and v3.2.0 project.
+
+### Several Type II events on one spectrum
+- **Named analysis sessions.** The main window's **Analysis Sessions** panel holds one session per lane, each with its own maximum intensities and Analyzer fit, under any name you type (A1f, B2, Lane 3 harmonic ...).
+- **Several band-splitting events** in one window, each choosing the named sessions of its upper and lower band, with the other events drawn faded while you pick.
+- **Annotations** you choose (lane names, points and fits, a results box, the averaging intervals), its own **colormap**, and Save Plot of the active event or all events, as OriginPro-style graphs.
+- **Data exports in Excel, CSV, TXT or JSON** from the band-splitting window and the Analyzer, one row per event.
+- The **project report** has an analysis overview and a part for each session and event.
+- The band-splitting window zooms while you pick points, shows UT times, and takes your own titles and axis labels. Section 13 below describes it all.
+
+### Linux packages for more distributions
+- Every Linux release now has a `.deb`, an `.rpm` and an **AppImage**, for x64 and arm64, of both the full app and Lite. The `.rpm` installs on Fedora, RHEL, Rocky Linux, AlmaLinux and openSUSE; the AppImage runs on any distribution without installing.
+- The update check offers each copy the package type it was installed from.
 
 ## What's New in v3.3.1
 
@@ -221,7 +243,7 @@ v3.1.0 also includes these archive, instrument, visualization and solar-image an
 - Generate diagnostics ZIP bundles for bug reports and open a prefilled GitHub issue draft from inside the app.
 - Use the built-in citation dialog to copy the recommended citation or BibTeX entry, and check for newer GitHub releases from the app.
 - Support development through the **♥ Donate** button (GitHub Sponsors).
-- Install on Windows (x64 or ARM64), macOS 13 or later on Apple silicon, and Debian or Ubuntu Linux (x64 or arm64); the update check offers the installer for your processor.
+- Install on Windows (x64 or ARM64), macOS 13 or later on Apple silicon, and Linux (x64 or arm64) as a `.deb` (Debian, Ubuntu), an `.rpm` (Fedora, RHEL family, openSUSE) or an AppImage (any distribution); the update check offers the installer for your processor and package type.
 
 ---
 
@@ -1015,6 +1037,7 @@ Use **About → Check for Updates...** to query the latest release from GitHub.
 - If a newer version is available, the app shows current/latest versions and a direct download action.
 - Downloads run in-app and save the installer/package to your selected location.
 - On Windows and Linux the check offers the installer for the processor the running copy was built for (x64 or ARM64), and the full app and Lite are each offered their own installer.
+- On Linux it also offers the package type the copy was installed from: the `.deb`, the `.rpm` or the AppImage. An AppImage it downloads is already executable.
 - If you are up to date, the app confirms your current version.
 - If the check fails (for example, no network), the app shows a clear error message.
 
@@ -1058,7 +1081,7 @@ infinities and all-NaN rows.
 ## 🛠️ Build and Packaging
 
 ### All installers at once (GitHub Actions)
-- **Actions → Release installers → Run workflow** builds all ten installers (full app and Lite; Windows x64 and ARM64, macOS, Linux x64 and arm64) on GitHub's machines, checks their names, and uploads them to a draft release for you to check and publish.
+- **Actions → Release installers → Run workflow** builds all 18 installers (full app and Lite; Windows x64 and ARM64, macOS, and a `.deb`, `.rpm` and AppImage for Linux x64 and arm64) on GitHub's machines, checks their names, and uploads them to a draft release for you to check and publish.
 - Step-by-step guide: [docs/build/github-release.md](docs/build/github-release.md).
 
 ### Prerequisites
@@ -1105,7 +1128,7 @@ infinities and all-NaN rows.
 - Build:
   - `powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_arm64.ps1`
 - Expected output:
-  - `dist/e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_arm64.exe`
+  - `dist/e-CALLISTO_FITS_Analyzer_v3.4.0-beta_Setup_arm64.exe`
 - Lite's ARM64 installer has its own script, which cross-compiles and also runs on an x64 PC:
   - `powershell -ExecutionPolicy Bypass -File .\lite\packaging\windows\build_windows_arm64.ps1`
 
@@ -1133,10 +1156,11 @@ infinities and all-NaN rows.
     - `gem install --no-document fpm`
     - `PYTHON_BIN=/usr/bin/python3 PIP_INDEX_URL=https://pypi.org/simple bash packaging/linux/build_deb_linux.sh`
 - Expected output on `amd64`:
-  - `dist/e-callisto-fits-analyzer_3.3.1_amd64.deb`
+  - `dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.deb`
 - Install the generated local package using a path, not a bare filename:
-  - `sudo apt install -y ./dist/e-callisto-fits-analyzer_3.3.1_amd64.deb`
-  - If you are already inside `dist`, use `sudo apt install -y ./e-callisto-fits-analyzer_3.3.1_amd64.deb`
+  - `sudo apt install -y ./dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.deb`
+  - If you are already inside `dist`, use `sudo apt install -y ./e-callisto-fits-analyzer_3.4.0-beta_amd64.deb`
+- A pre-release `.deb` is numbered with `~` inside the package (`3.4.0~beta`), so `apt` sorts it before the final `3.4.0`; the file name keeps `3.4.0-beta`.
 - Manual PyInstaller build only creates the Linux app folder, not the `.deb`:
   - `pyinstaller packaging/pyinstaller/FITS_Analyzer_linux.spec`
 
@@ -1145,9 +1169,25 @@ infinities and all-NaN rows.
 - Build:
   - `bash packaging/linux/build_deb_linux_arm64.sh`
 - Expected output:
-  - `dist/e-callisto-fits-analyzer_3.3.1_arm64.deb`
+  - `dist/e-callisto-fits-analyzer_3.4.0-beta_arm64.deb`
 - Lite's arm64 package has its own script:
   - `bash lite/packaging/linux/build_deb_linux_arm64.sh`
+
+### Linux .rpm and AppImage (other distributions)
+- After the `.deb` build, on the same Ubuntu machine and CPU, one script packs the same app folder (`dist/e-callisto-fits-analyzer/`) as an `.rpm` and an AppImage:
+  - `bash packaging/linux/build_rpm_appimage_linux.sh`
+- It installs `rpm` (for `rpmbuild`) with `apt` and uses `fpm`, as the `.deb` build does, and downloads appimagetool 1.9.1, checked against its published SHA-256. `PACKAGES=rpm` or `PACKAGES=appimage` builds just one; `INSTALL_DEPS=0` installs nothing; `APPIMAGETOOL=/path` uses an appimagetool you already have.
+- Expected output (`arm64` on an arm64 machine):
+  - `dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.rpm`
+  - `dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.AppImage`
+- The `.rpm` names its dependencies by library (`libGL.so.1`, `libxcb-cursor.so.0` ...), which every RPM distribution provides under its own package names. It is numbered `3.4.0-0.beta` for the beta, so the final `3.4.0-1` sorts after it.
+- Both carry a `package-format` file beside the app's executable, which the update check reads to offer the same package type again.
+- Lite's script works the same way, from the files its `.deb` build staged in `lite/dist/deb/`:
+  - `bash lite/packaging/linux/build_rpm_appimage_linux.sh`
+- Install or run them:
+  - Fedora and the RHEL family: `sudo dnf install ./dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.rpm`
+  - openSUSE: `sudo zypper install --allow-unsigned-rpm ./dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.rpm`
+  - AppImage: `chmod +x ./dist/e-callisto-fits-analyzer_3.4.0-beta_amd64.AppImage` and run it
 
 ### macOS (.dmg + py2app)
 - For a non-programmer-friendly walkthrough, see
@@ -1155,7 +1195,7 @@ infinities and all-NaN rows.
 - Build the `.app` and the disk image in one step:
   - `bash packaging/macos/build_macos_dmg.sh`
 - Expected output on Apple silicon:
-  - `dist/e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg`
+  - `dist/e-callisto-fits-analyzer_3.4.0-beta_macOS_arm64.dmg`
 - Re-wrap an existing `dist/*.app` without rebuilding it:
   - `SKIP_APP=1 bash packaging/macos/build_macos_dmg.sh`
 - Build the app bundle only:

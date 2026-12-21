@@ -1,6 +1,6 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.3.1
+Version 3.4.0-beta
 Sahan S Liyanage
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 

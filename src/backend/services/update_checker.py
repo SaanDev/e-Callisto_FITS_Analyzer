@@ -1,16 +1,19 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.3.1
+Version 3.4.0-beta
 Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 """
 
 from __future__ import annotations
 
+import os
 import platform
 import re
+import sys
 import sysconfig
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -27,6 +30,17 @@ PLATFORM_UNKNOWN = "unknown"
 ARCH_X64 = "x64"
 ARCH_ARM64 = "arm64"
 ARCH_UNKNOWN = "unknown"
+
+# Linux package types, from 3.4.0: the .deb (Debian, Ubuntu), the .rpm (Fedora,
+# RHEL, openSUSE) and the AppImage (any distribution). An install takes its own
+# type again (``linux_package_format``); every copy before 3.4.0 takes the .deb.
+PACKAGE_DEB = "deb"
+PACKAGE_RPM = "rpm"
+PACKAGE_APPIMAGE = "appimage"
+_PACKAGE_EXTENSIONS = {PACKAGE_DEB: ".deb", PACKAGE_RPM: ".rpm", PACKAGE_APPIMAGE: ".AppImage"}
+# The file the .rpm and the AppImage put beside the app's executable, naming
+# their type (packaging/linux/build_rpm_appimage_linux.sh). The .deb has none.
+PACKAGE_FORMAT_FILE = "package-format"
 
 # Platforms whose installers are built per CPU (from 3.3.0: x64 and arm64).
 # macOS has the one Apple Silicon DMG, so its choice ignores the CPU.
@@ -112,12 +126,38 @@ def _platform_family(system_name: str | None = None) -> str:
     return PLATFORM_UNKNOWN
 
 
-def _asset_extension_priority(platform_family: str) -> list[str]:
+def linux_package_format(executable: str | None = None, environ: dict | None = None) -> str:
+    """How this copy was installed on Linux: ``deb``, ``rpm`` or ``appimage``.
+
+    An AppImage's runtime sets ``APPIMAGE``; the .rpm and the AppImage also
+    put a ``package-format`` file beside the executable. Anything else (the
+    .deb, a copy run from source) counts as the .deb.
+    """
+    env = os.environ if environ is None else environ
+    if str(env.get("APPIMAGE") or "").strip():
+        return PACKAGE_APPIMAGE
+    exe = executable if executable is not None else (sys.executable if getattr(sys, "frozen", False) else "")
+    if exe:
+        try:
+            text = (Path(exe).resolve().parent / PACKAGE_FORMAT_FILE).read_text(encoding="utf-8").strip().lower()
+        except (OSError, ValueError):
+            text = ""
+        if text in _PACKAGE_EXTENSIONS:
+            return text
+    return PACKAGE_DEB
+
+
+def _asset_extension_priority(platform_family: str, package: str | None = None) -> list[str]:
     if platform_family == PLATFORM_WINDOWS:
         return [".exe", ".msi", ".zip"]
     if platform_family == PLATFORM_MACOS:
         return [".dmg", ".pkg", ".zip"]
     if platform_family == PLATFORM_LINUX:
+        # An RPM system cannot install a .deb, nor the reverse; the AppImage runs on both.
+        if package == PACKAGE_RPM:
+            return [".rpm", ".appimage"]
+        if package == PACKAGE_APPIMAGE:
+            return [".appimage"]
         return [".deb", ".appimage", ".tar.gz", ".zip"]
     return [".exe", ".dmg", ".deb", ".appimage", ".pkg", ".zip", ".tar.gz"]
 
@@ -187,7 +227,14 @@ def asset_arch(name: str) -> str:
     return ARCH_X64
 
 
-def installer_name(version: str, platform_family: str, arch: str = ARCH_X64, *, lite: bool = False) -> str | None:
+def installer_name(
+    version: str,
+    platform_family: str,
+    arch: str = ARCH_X64,
+    *,
+    lite: bool = False,
+    package: str = PACKAGE_DEB,
+) -> str | None:
     """The file name of a release installer, as the build scripts name it.
 
     GitHub's API lists a release's assets sorted by name, not in upload
@@ -206,6 +253,10 @@ def installer_name(version: str, platform_family: str, arch: str = ARCH_X64, *, 
     macOS        ..._3.3.0_macOS_arm64.dmg                  ..._3.3.0_macOS_lite_arm64.dmg
     ===========  =========================================  ==============================================
 
+    From 3.4.0 Linux also has an .rpm and an AppImage (``package``), named
+    as the .deb with their own extension: ``..._3.4.0_amd64.rpm``,
+    ``..._3.4.0_lite_arm64.AppImage``.
+
     The order holds whether GitHub compares ``_`` before or after letters.
     ``version`` may carry Lite's ``-lite`` (3.3.0-lite), which is dropped.
     None for an unknown platform.
@@ -218,7 +269,8 @@ def installer_name(version: str, platform_family: str, arch: str = ARCH_X64, *, 
     if platform_family == PLATFORM_WINDOWS:
         return f"e-CALLISTO_FITS_Analyzer_v{v}_Setup{tag}{'_arm64' if arm else ''}.exe"
     if platform_family == PLATFORM_LINUX:
-        return f"e-callisto-fits-analyzer_{v}{tag}_{'arm64' if arm else 'amd64'}.deb"
+        ext = _PACKAGE_EXTENSIONS.get(package, ".deb")
+        return f"e-callisto-fits-analyzer_{v}{tag}_{'arm64' if arm else 'amd64'}{ext}"
     if platform_family == PLATFORM_MACOS:
         return f"e-callisto-fits-analyzer_{v}_macOS{tag}_arm64.dmg"
     return None
@@ -228,19 +280,21 @@ def select_download_url(
     assets: list[dict[str, Any]],
     system_name: str | None = None,
     machine: str | None = None,
+    package: str | None = None,
 ) -> str | None:
     """The full app's installer for a platform (and, on Windows and Linux, a CPU).
 
     ``machine`` is the CPU (``x64``/``arm64``); see ``_resolve_arch`` for the
     default, and a CPU it cannot name counts as x64. On Windows and Linux
     only installers for that CPU are taken: an arm64 build is never offered
-    an x64 one, nor the reverse.
+    an x64 one, nor the reverse. ``package`` is the Linux package type to
+    take (``linux_package_format``); None takes the .deb.
     """
     if not assets:
         return None
 
     platform_family = _platform_family(system_name)
-    extension_priority = _asset_extension_priority(platform_family)
+    extension_priority = _asset_extension_priority(platform_family, package)
     arch = _resolve_arch(system_name, machine)
     if arch == ARCH_UNKNOWN:
         # The x64 installer: every release has one, and Windows on ARM runs it
@@ -336,6 +390,7 @@ def _release_platform_score(
     payload: dict[str, Any],
     platform_family: str,
     machine: str | None = None,
+    package: str | None = None,
 ) -> tuple[int, int]:
     """
     Returns:
@@ -355,7 +410,7 @@ def _release_platform_score(
 
     assets_raw = payload.get("assets") or []
     assets = assets_raw if isinstance(assets_raw, list) else []
-    asset_score = 1 if select_download_url(assets, system_name=platform_family, machine=machine) else 0
+    asset_score = 1 if select_download_url(assets, system_name=platform_family, machine=machine, package=package) else 0
     return tag_score, asset_score
 
 
@@ -367,6 +422,7 @@ def _pick_latest_stable_release_for_platform(
     timeout: float,
     system_name: str | None,
     machine: str | None = None,
+    package: str | None = None,
 ) -> dict[str, Any]:
     releases = _github_get_json(GITHUB_RELEASES_LIST_URL, timeout=timeout)
     if not isinstance(releases, list):
@@ -382,7 +438,7 @@ def _pick_latest_stable_release_for_platform(
         version = _release_version(release)
         if not version:
             continue
-        tag_score, asset_score = _release_platform_score(release, platform_family, machine=machine)
+        tag_score, asset_score = _release_platform_score(release, platform_family, machine=machine, package=package)
         published_at = str(release.get("published_at") or "")
         scored.append((_pad_version(version), tag_score, asset_score, published_at, release))
 
@@ -410,18 +466,24 @@ def check_for_updates(
     timeout: float = 8.0,
     system_name: str | None = None,
     machine: str | None = None,
+    package: str | None = None,
 ) -> UpdateCheckResult:
     """The newest stable release for this platform and CPU.
 
     With no ``system_name`` it checks the running system, for this build's
     CPU (``current_arch``). ``machine`` (``x64``/``arm64``) names the CPU of a
-    named system; without it a named system is x64.
+    named system; without it a named system is x64. ``package`` is the Linux
+    package type to offer; for the running system it is how this copy was
+    installed (``linux_package_format``), so an RPM or AppImage install is
+    never offered the .deb.
     """
     try:
         platform_family = _platform_family(system_name)
         arch = _resolve_arch(system_name, machine)
+        if package is None and system_name is None and platform_family == PLATFORM_LINUX:
+            package = linux_package_format()
         release = _pick_latest_stable_release_for_platform(
-            timeout=timeout, system_name=platform_family, machine=arch
+            timeout=timeout, system_name=platform_family, machine=arch, package=package
         )
 
         latest_version = _extract_version_text(str(release.get("tag_name") or "")) or _extract_version_text(
@@ -437,7 +499,7 @@ def check_for_updates(
 
         assets_raw = release.get("assets") or []
         assets = assets_raw if isinstance(assets_raw, list) else []
-        download_url = select_download_url(assets, system_name=platform_family, machine=arch) or release_url
+        download_url = select_download_url(assets, system_name=platform_family, machine=arch, package=package) or release_url
 
         status = "update_available" if is_newer_version(current_version, latest_version) else "up_to_date"
 

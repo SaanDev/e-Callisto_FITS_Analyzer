@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/callisto-core", "crates/callisto-lite"]
 
 [workspace.package]
-version = "3.3.1-lite"
+version = "3.4.0-beta-lite"
 edition = "2024"
 license = "MIT"
 homepage = "https://ecallistoanalyzer.org/"

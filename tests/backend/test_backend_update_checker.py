@@ -555,3 +555,63 @@ def test_renamed_installers_reach_every_build():
     assert pick("Linux", "x64") == base + "e-callisto-fits-analyzer_3.3.1_amd64.deb"
     assert pick("Linux", "arm64") == base + "e-callisto-fits-analyzer_3.3.1_arm64.deb"
     assert pick("Darwin", "arm64") == base + "e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg"
+
+
+def test_linux_installs_take_their_own_package_type(tmp_path):
+    names = []
+    for package in ("deb", "rpm", "appimage"):
+        for arch in ("x64", "arm64"):
+            for lite in (False, True):
+                names.append(update_checker.installer_name("3.4.0", "linux", arch, lite=lite, package=package))
+    assert "e-callisto-fits-analyzer_3.4.0_amd64.rpm" in names
+    assert "e-callisto-fits-analyzer_3.4.0_lite_arm64.AppImage" in names
+    assets = sorted(({"name": n, "browser_download_url": f"https://example.com/{n}"} for n in names),
+                    key=lambda a: a["name"].lower())
+    pick = lambda machine, package: update_checker.select_download_url(
+        assets, system_name="Linux", machine=machine, package=package)
+    base = "https://example.com/"
+    assert pick("x64", None) == base + "e-callisto-fits-analyzer_3.4.0_amd64.deb"
+    assert pick("arm64", "deb") == base + "e-callisto-fits-analyzer_3.4.0_arm64.deb"
+    assert pick("x64", "rpm") == base + "e-callisto-fits-analyzer_3.4.0_amd64.rpm"
+    assert pick("arm64", "rpm") == base + "e-callisto-fits-analyzer_3.4.0_arm64.rpm"
+    assert pick("arm64", "appimage") == base + "e-callisto-fits-analyzer_3.4.0_arm64.AppImage"
+    # An RPM install is never offered a .deb (a release before 3.4.0 has nothing for it).
+    old = [{"name": "e-callisto-fits-analyzer_3.3.1_amd64.deb", "browser_download_url": base + "old.deb"}]
+    assert update_checker.select_download_url(old, system_name="Linux", machine="x64", package="rpm") is None
+
+    # How this copy was installed.
+    fmt = update_checker.linux_package_format
+    assert fmt(executable="", environ={}) == "deb"
+    assert fmt(executable="", environ={"APPIMAGE": "/home/u/app.AppImage"}) == "appimage"
+    exe = tmp_path / "e-callisto-fits-analyzer"
+    exe.write_text("")
+    assert fmt(executable=str(exe), environ={}) == "deb"
+    (tmp_path / "package-format").write_text("rpm\n")
+    assert fmt(executable=str(exe), environ={}) == "rpm"
+    (tmp_path / "package-format").write_text("something else")
+    assert fmt(executable=str(exe), environ={}) == "deb"
+
+
+def test_an_rpm_install_checks_for_the_rpm(monkeypatch):
+    base = "https://example.com/"
+    releases_payload = [{
+        "tag_name": "v3.4.0", "name": "v3.4.0", "draft": False, "prerelease": False,
+        "html_url": base + "release", "published_at": "2027-01-10T00:00:00Z",
+        "assets": [{"name": n, "browser_download_url": base + n} for n in (
+            "e-callisto-fits-analyzer_3.4.0_amd64.AppImage",
+            "e-callisto-fits-analyzer_3.4.0_amd64.deb",
+            "e-callisto-fits-analyzer_3.4.0_amd64.rpm",
+        )],
+    }]
+
+    monkeypatch.setattr(update_checker.requests, "get", lambda *a, **k: FakeResponse(releases_payload))
+    monkeypatch.setattr(update_checker.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(update_checker, "current_arch", lambda: "x64")
+    monkeypatch.setattr(update_checker, "linux_package_format", lambda: "rpm")
+    result = update_checker.check_for_updates("3.4.0-beta")
+    assert result.status == "update_available"
+    assert result.download_url == base + "e-callisto-fits-analyzer_3.4.0_amd64.rpm"
+    monkeypatch.setattr(update_checker, "linux_package_format", lambda: "appimage")
+    assert update_checker.check_for_updates("3.4.0-beta").download_url == base + "e-callisto-fits-analyzer_3.4.0_amd64.AppImage"
+    monkeypatch.setattr(update_checker, "linux_package_format", lambda: "deb")
+    assert update_checker.check_for_updates("3.4.0-beta").download_url == base + "e-callisto-fits-analyzer_3.4.0_amd64.deb"

@@ -106,3 +106,26 @@ def test_folder_of_another_version_fails(tmp_path):
 def test_dir_needs_a_folder(tmp_path):
     assert check.main(["v3.3.1", "--dir"]) == 2
     assert check.main(["v3.3.1", "--dir", str(tmp_path / "nope")]) == 1
+
+
+def test_from_340_linux_has_an_rpm_and_an_appimage_beside_each_deb():
+    names = [a["name"] for a in check.planned_assets("3.4.0-beta")]
+    assert len(names) == 18
+    for arch in ("amd64", "arm64"):
+        for lite in ("", "_lite"):
+            for ext in (".deb", ".rpm", ".AppImage"):
+                assert f"e-callisto-fits-analyzer_3.4.0-beta{lite}_{arch}{ext}" in names
+    # Releases before 3.4.0 have the ten installers only.
+    assert len(check.planned_assets("3.3.1")) == 10
+    assets = check.planned_assets("3.4.0")
+    assert check.check_assets(assets, "3.4.0") == []
+    # Old .deb copies still take the .deb, not the AppImage that sorts before it.
+    assert check.pick_full_v31(assets, "Linux") == "e-callisto-fits-analyzer_3.4.0_amd64.deb"
+    assert check.pick_lite_v32(assets, "Linux") == "e-callisto-fits-analyzer_3.4.0_lite_amd64.deb"
+    # An .rpm without Lite's beside it is reported.
+    lone = [a for a in assets if a["name"] != "e-callisto-fits-analyzer_3.4.0_lite_arm64.rpm"]
+    problems = check.check_assets(lone, "3.4.0")
+    assert any("lite_arm64.rpm is missing" in p for p in problems)
+    # A published release may still leave them out entirely.
+    debs_only = [a for a in assets if not a["name"].endswith((".rpm", ".AppImage"))]
+    assert check.check_assets(debs_only, "3.4.0") == []

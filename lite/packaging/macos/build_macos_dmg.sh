@@ -3,7 +3,7 @@
 # app's (packaging/macos/build_macos_dmg.sh): its own bundle identifier,
 # name and disk image. Apple Silicon (arm64) only, as the full app's; the
 # image is e-callisto-fits-analyzer_<release version>_macOS_lite_arm64.dmg
-# (3.3.1-lite -> e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg), the
+# (3.4.0-beta-lite -> e-callisto-fits-analyzer_3.4.0-beta_macOS_lite_arm64.dmg), the
 # name the update check looks for in the release tag.
 # GitHub lists a release's assets by name, and update checks before 3.3.0 take the
 # first installer they find, so "_lite" and the CPU go after the version: the full
@@ -12,7 +12,7 @@
 # Usage, from anywhere on a Mac with Xcode's command line tools and rustup:
 #   bash lite/packaging/macos/build_macos_dmg.sh
 # Optional:
-#   VERSION=3.3.1-lite                    the version (default: Lite's Cargo version)
+#   VERSION=3.4.0-beta-lite                    the version (default: Lite's Cargo version)
 #   CODESIGN_IDENTITY="Developer ID Application: ..."   sign for distribution (default: ad hoc)
 #   NOTARY_PROFILE=<keychain profile>     notarise and staple the .dmg
 #                                         (xcrun notarytool store-credentials <profile> ...)
@@ -23,7 +23,7 @@ ROOT="$(cd "$LITE/.." && pwd)"
 APP_NAME="e-CALLISTO FITS Analyzer Lite"
 BUNDLE_ID="com.sahansliyanage.callisto.fitsanalyzer.lite"
 VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$LITE/Cargo.toml")}"
-# Bundle versions take numbers only: 3.3.1-lite -> 3.3.1.
+# Bundle versions take numbers only: 3.4.0-beta-lite -> 3.4.0.
 NUMERIC_VERSION="${VERSION%%-*}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$LITE/target}"
 DIST="$LITE/dist"

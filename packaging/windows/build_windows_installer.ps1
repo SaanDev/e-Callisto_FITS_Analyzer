@@ -5,7 +5,7 @@ Usage:
   powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_installer.ps1
 
 Optional:
-  powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_installer.ps1 -Root "C:\path\to\repo" -Version "3.3.1"
+  powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_installer.ps1 -Root "C:\path\to\repo" -Version "3.4.0-beta"
   powershell -ExecutionPolicy Bypass -File .\packaging\windows\build_windows_installer.ps1 -SkipInstaller
 #>
 

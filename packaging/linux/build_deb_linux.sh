@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage:
 #   bash packaging/linux/build_deb_linux.sh
 # Optional overrides:
-#   ROOT=/path/to/repo VERSION=3.3.1 bash packaging/linux/build_deb_linux.sh
+#   ROOT=/path/to/repo VERSION=3.4.0-beta bash packaging/linux/build_deb_linux.sh
 
 ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 APP_ID="e-callisto-fits-analyzer"
@@ -16,6 +16,9 @@ VERSION="${VERSION:-$DEFAULT_VERSION}"
 PYTHON_BIN="${PYTHON_BIN:-}"
 ARCH="$(dpkg --print-architecture)"
 OUT_DEB="$ROOT/dist/${APP_ID}_${VERSION}_${ARCH}.deb"
+# The package's own version: a pre-release takes "~" (3.4.0-beta -> 3.4.0~beta),
+# which dpkg sorts before 3.4.0; "3.4.0-beta" would sort after it.
+DEB_VERSION="${VERSION/-/\~}"
 # Overridable so build_deb_linux_arm64.sh can swap pins for its platform.
 RUNTIME_REQUIREMENTS="${RUNTIME_REQUIREMENTS:-$ROOT/requirements/requirements-runtime.txt}"
 BUILD_REQUIREMENTS="$ROOT/requirements/requirements-build.txt"
@@ -149,7 +152,7 @@ done
 # 4) Build .deb with all files included
 fpm -s dir -t deb \
   -n "$APP_ID" \
-  -v "$VERSION" \
+  -v "$DEB_VERSION" \
   --architecture "$ARCH" \
   --maintainer "Sahan S Liyanage <sahanslst@gmail.com>" \
   --description "e-CALLISTO FITS Analyzer desktop application" \

@@ -1,6 +1,6 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.3.1
+Version 3.4.0-beta
 Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 """
@@ -688,7 +688,7 @@ def _normalize_type_ii_event(
     source = _source_summary(sessions, assignment, source_band)
     # With a chosen named session the inputs come from its Analyzer result.
     # A project without named sessions takes the Analyzer result on show (as
-    # before 3.3.2); with named sessions, an event without one has no inputs.
+    # before 3.4.0); with named sessions, an event without one has no inputs.
     raw_inputs = dict(src.get("analysis_inputs") or {})
     if source is not None:
         inputs_shock, inputs_fold = source["shock_summary"], int(source["fold"])

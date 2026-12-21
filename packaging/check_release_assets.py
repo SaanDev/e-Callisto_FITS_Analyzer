@@ -1,8 +1,8 @@
 """Check a published release before announcing it.
 
-One tag per release (``v3.3.1``) carries the full app's installers and Lite's,
-for Windows, Linux and macOS, and from 3.3.0 also Windows and Linux arm64
-ones. Every copy of either app that is already installed picks its download
+One tag per release (``v3.4.0-beta``) carries the full app's installers and Lite's,
+for Windows, Linux and macOS, from 3.3.0 also Windows and Linux arm64
+ones, and from 3.4.0 a Linux .rpm and AppImage beside each .deb. Every copy of either app that is already installed picks its download
 from that one list, by rules that cannot be changed after the fact:
 
 - full app up to 3.1.x: the first installer listed for its platform, of any
@@ -35,6 +35,9 @@ It checks that
 - each update check above, old or new, picks its own installer;
 - Windows and Linux arm64 installers (optional) come in pairs, full app and
   Lite, and today's checks on arm64 builds pick them;
+- Linux .rpm and AppImage packages (from 3.4.0; optional in a published
+  release) come in pairs, full app and Lite, and today's checks on an RPM or
+  AppImage install pick them, while every .deb install still takes its .deb;
 - the release title names either no platform or all three, so neither
   checker scores it down for one platform.
 
@@ -51,7 +54,13 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from src.backend.services import update_checker  # noqa: E402
-from src.backend.services.update_checker import ARCH_ARM64, ARCH_X64  # noqa: E402
+from src.backend.services.update_checker import (  # noqa: E402
+    ARCH_ARM64,
+    ARCH_X64,
+    PACKAGE_APPIMAGE,
+    PACKAGE_DEB,
+    PACKAGE_RPM,
+)
 
 SYSTEMS = {
     "Windows": update_checker.PLATFORM_WINDOWS,
@@ -59,10 +68,21 @@ SYSTEMS = {
     "Darwin": update_checker.PLATFORM_MACOS,
 }
 ARM64_SYSTEMS = ("Windows", "Linux")
+# Linux packages beside the .deb, built from 3.4.0 (build_rpm_appimage_linux.sh).
+EXTRA_LINUX_PACKAGES = (PACKAGE_RPM, PACKAGE_APPIMAGE)
+EXTRA_LINUX_PACKAGES_FROM = (3, 4, 0)
 
 
-def expected_name(version: str, system: str, arch: str = ARCH_X64, *, lite: bool = False) -> str:
-    return update_checker.installer_name(version, SYSTEMS[system], arch, lite=lite) or ""
+def expected_name(
+    version: str, system: str, arch: str = ARCH_X64, *, lite: bool = False, package: str = PACKAGE_DEB
+) -> str:
+    return update_checker.installer_name(version, SYSTEMS[system], arch, lite=lite, package=package) or ""
+
+
+def has_extra_linux_packages(version: str) -> bool:
+    """Whether the build makes the Linux .rpm and AppImage for this version (3.4.0 on)."""
+    numbers = update_checker.normalize_version(version)
+    return numbers + (0,) * (3 - len(numbers)) >= EXTRA_LINUX_PACKAGES_FROM
 
 
 def planned_assets(version: str, *, arm64: bool = True) -> list[dict]:
@@ -72,9 +92,13 @@ def planned_assets(version: str, *, arm64: bool = True) -> list[dict]:
         arches = [ARCH_X64, ARCH_ARM64] if arm64 and system in ARM64_SYSTEMS else [ARCH_X64]
         if system == "Darwin":
             arches = [ARCH_ARM64]  # the one Apple Silicon DMG
+        packages = [PACKAGE_DEB]
+        if system == "Linux" and has_extra_linux_packages(version):
+            packages += list(EXTRA_LINUX_PACKAGES)
         for arch in arches:
-            for lite in (False, True):
-                names.append(expected_name(version, system, arch, lite=lite))
+            for package in packages:
+                for lite in (False, True):
+                    names.append(expected_name(version, system, arch, lite=lite, package=package))
     return github_order([{"name": n, "browser_download_url": f"https://example.invalid/{n}"} for n in names])
 
 
@@ -99,12 +123,12 @@ def github_order(assets: list[dict]) -> list[dict]:
     return sorted(assets, key=lambda a: str(a.get("name") or "").lower())
 
 
-def _extensions(system: str) -> list[str]:
-    return update_checker._asset_extension_priority(SYSTEMS[system])
+def _extensions(system: str, package: str | None = None) -> list[str]:
+    return update_checker._asset_extension_priority(SYSTEMS[system], package)
 
 
-def _first(assets: list[dict], system: str, keep) -> str | None:
-    for ext in _extensions(system):
+def _first(assets: list[dict], system: str, keep, package: str | None = None) -> str | None:
+    for ext in _extensions(system, package):
         for a in assets:
             name = str(a.get("name") or "")
             if name.lower().endswith(ext) and keep(name):
@@ -127,19 +151,20 @@ def pick_lite_v32(assets: list[dict], system: str) -> str | None:
     return _first(assets, system, update_checker.is_lite_asset)
 
 
-def pick_full_now(assets: list[dict], system: str, arch: str) -> str | None:
+def pick_full_now(assets: list[dict], system: str, arch: str, package: str | None = None) -> str | None:
     """Today's full app (``update_checker.select_download_url``)."""
-    url = update_checker.select_download_url(assets, system_name=system, machine=arch)
+    url = update_checker.select_download_url(assets, system_name=system, machine=arch, package=package)
     return url.rsplit("/", 1)[-1] if url else None
 
 
-def pick_lite_now(assets: list[dict], system: str, arch: str) -> str | None:
-    """Today's Lite (``updates::select_download_url`` in callisto-core)."""
+def pick_lite_now(assets: list[dict], system: str, arch: str, package: str | None = None) -> str | None:
+    """Today's Lite (``updates::select_download_url_for`` in callisto-core)."""
     by_arch = SYSTEMS[system] in (update_checker.PLATFORM_WINDOWS, update_checker.PLATFORM_LINUX)
     return _first(
         assets,
         system,
         lambda n: update_checker.is_lite_asset(n) and (not by_arch or update_checker.asset_arch(n) == arch),
+        package,
     )
 
 
@@ -190,6 +215,23 @@ def check_assets(assets: list[dict], version: str) -> list[str]:
             want(f"{system}: today's full app (arm64)", pick_full_now(assets, system, ARCH_ARM64), full)
         if lite in names:
             want(f"{system}: today's Lite (arm64)", pick_lite_now(assets, system, ARCH_ARM64), lite)
+
+    # The .rpm and the AppImage: in full app / Lite pairs, each taken by its
+    # own installs. The .deb checks above show .deb installs still take the .deb.
+    for package in EXTRA_LINUX_PACKAGES:
+        for arch in (ARCH_X64, ARCH_ARM64):
+            full = expected_name(version, "Linux", arch, package=package)
+            lite = expected_name(version, "Linux", arch, lite=True, package=package)
+            present = [n for n in (full, lite) if n in names]
+            if not present:
+                continue
+            for n in (full, lite):
+                if n not in names:
+                    problems.append(f"Linux {package} ({arch}): {n} is missing, beside {present[0]}.")
+            if full in names:
+                want(f"Linux: today's full app ({arch}, {package})", pick_full_now(assets, "Linux", arch, package), full)
+            if lite in names:
+                want(f"Linux: today's Lite ({arch}, {package})", pick_lite_now(assets, "Linux", arch, package), lite)
     return problems
 
 

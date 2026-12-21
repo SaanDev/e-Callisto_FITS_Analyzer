@@ -1,6 +1,6 @@
 name: Release installers
 
-# All ten installers of a release, built from the branch you pick and, if
+# All installers of a release, built from the branch you pick and, if
 # asked, uploaded to a DRAFT GitHub release. Run by hand:
 # Actions → Release installers → Run workflow.
 #
@@ -11,6 +11,11 @@ name: Release installers
 #   Linux x64     ubuntu-22.04                    ubuntu-22.04
 #   Linux arm64   ubuntu-24.04-arm (glibc 2.39)   ubuntu-22.04-arm
 #
+# Each Linux job makes three packages from one build: the .deb (Debian,
+# Ubuntu, Mint), the .rpm (Fedora, RHEL/Rocky/Alma, openSUSE) and the
+# AppImage (any distribution), so 18 installers in all. The .rpm is
+# installed on Fedora in a container before it is kept.
+#
 # The version is src/version.py's APP_VERSION and the tag v<version>. Lite's
 # lite/Cargo.toml must say <version>-lite, and the release notes must be in
 # docs/release_notes/RELEASE_NOTES_v<version>.md. Nothing is published: the
@@ -19,6 +24,8 @@ name: Release installers
 #
 # Every job runs the same build script as a maintainer's machine. Linux x64
 # packages are built on Ubuntu 22.04 so they install on glibc 2.35 and newer.
+# The .rpm and AppImage (packaging/linux/build_rpm_appimage_linux.sh) carry
+# the same build as the .deb, so they need the same glibc.
 # Installers are unsigned (Windows) and ad hoc signed (macOS), as before.
 
 on:
@@ -185,10 +192,25 @@ jobs:
       - name: Build the package (arm64)
         if: matrix.arch == 'arm64'
         run: bash packaging/linux/build_deb_linux_arm64.sh
+      - name: Build the .rpm and the AppImage
+        run: bash packaging/linux/build_rpm_appimage_linux.sh
+      # The .rpm on Fedora: its dependencies resolve, its files land, and the
+      # install scripts run.
+      - name: Install the .rpm on Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest bash -euc '
+            dnf install -y /dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.rpm
+            rpm -qi e-callisto-fits-analyzer
+            test -x /opt/e-callisto-fits-analyzer/e-callisto-fits-analyzer
+            dnf remove -y e-callisto-fits-analyzer
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: installer-full-linux-${{ matrix.arch }}
-          path: dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.deb
+          path: |
+            dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.deb
+            dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.rpm
+            dist/e-callisto-fits-analyzer_*_${{ matrix.arch }}.AppImage
           if-no-files-found: error
           retention-days: 30
 
@@ -265,11 +287,11 @@ jobs:
           - name: Linux x64
             id: linux-amd64
             runner: ubuntu-22.04
-            installer: lite/dist/*_lite_amd64.deb
+            installer: lite/dist/*_lite_amd64.*
           - name: Linux arm64
             id: linux-arm64
             runner: ubuntu-22.04-arm
-            installer: lite/dist/*_lite_arm64.deb
+            installer: lite/dist/*_lite_arm64.*
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -303,6 +325,20 @@ jobs:
       - name: Build (Linux arm64)
         if: matrix.id == 'linux-arm64'
         run: bash lite/packaging/linux/build_deb_linux_arm64.sh
+      - name: Build the .rpm and the AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: bash lite/packaging/linux/build_rpm_appimage_linux.sh
+      # The .rpm on Fedora: its dependencies resolve, its files land, and the
+      # install scripts run.
+      - name: Install the .rpm on Fedora (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/lite/dist:/dist:ro" fedora:latest bash -euc '
+            dnf install -y /dist/*_lite_*.rpm
+            rpm -qi e-callisto-fits-analyzer-lite
+            test -x /usr/bin/e-callisto-fits-analyzer-lite
+            dnf remove -y e-callisto-fits-analyzer-lite
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: installer-lite-${{ matrix.id }}
@@ -330,7 +366,7 @@ jobs:
           pattern: installer-*
           path: release
           merge-multiple: true
-      - name: Exactly the ten planned installers, and every update check picks its own
+      - name: Exactly the planned installers, and every update check picks its own
         run: |
           ls -l release
           python packaging/check_release_assets.py "$TAG" --dir release
@@ -343,7 +379,11 @@ jobs:
             [ "$draft" = true ] || { echo "::error::Release $TAG was published meanwhile; nothing uploaded."; exit 1; }
             gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft \
+            # A version with a label (3.4.0-beta) is a pre-release, which
+            # installed copies' update checks never offer.
+            prerelease=()
+            case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft "${prerelease[@]}" \
               --target "$GITHUB_SHA" \
               --title "e-CALLISTO FITS Analyzer $TAG" \
               --notes-file "docs/release_notes/RELEASE_NOTES_$TAG.md"

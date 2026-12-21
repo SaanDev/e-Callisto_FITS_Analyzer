@@ -1,11 +1,12 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.3.1
+Version 3.4.0-beta
 Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 """
 
 
+import re
 import shutil
 import os
 import sys
@@ -94,6 +95,8 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from src.version import APP_VERSION
+
+BUNDLE_VERSION = re.match(r"\d+(?:\.\d+)*", APP_VERSION).group(0)
 
 APP = [R("src", "main.py")]
 
@@ -306,8 +309,9 @@ OPTIONS = {
 
     "plist": {
         "CFBundleName": "e-Callisto FITS Analyzer",
-        "CFBundleShortVersionString": APP_VERSION,
-        "CFBundleVersion": APP_VERSION,
+        # Bundle versions take numbers only: 3.4.0-beta -> 3.4.0.
+        "CFBundleShortVersionString": BUNDLE_VERSION,
+        "CFBundleVersion": BUNDLE_VERSION,
         "CFBundleIdentifier": "com.sahansliyanage.callisto.fitsanalyzer",
         "LSMinimumSystemVersion": os.environ.get("MACOSX_DEPLOYMENT_TARGET", "15.0"),
     },

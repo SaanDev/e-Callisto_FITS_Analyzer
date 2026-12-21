@@ -12,8 +12,9 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -q /usr/share/icons/hicolor || true
 fi
 
+# dpkg passes "remove" or "purge"; rpm passes 0 on removal (1 on upgrade).
 case "${1:-}" in
-  remove|purge) ;;
+  remove|purge|0) ;;
   *) exit 0 ;;
 esac
 

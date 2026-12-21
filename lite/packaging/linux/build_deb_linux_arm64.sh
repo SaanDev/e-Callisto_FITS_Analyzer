@@ -10,7 +10,7 @@
 # Optional:
 #   INSTALL_DEPS=0   do not apt-get the build prerequisites
 #   MAX_GLIBC=2.35   fail unless the package runs on this glibc (22.04: 2.35, 24.04: 2.39)
-#   VERSION=...      the package version (default: Lite's Cargo version, 3.3.1-lite)
+#   VERSION=...      the package version (default: Lite's Cargo version, 3.4.0-beta-lite)
 #
 # What it needs: Rust from https://rustup.rs. Everything else comes from apt.
 #
