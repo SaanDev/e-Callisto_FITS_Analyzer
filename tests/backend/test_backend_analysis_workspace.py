@@ -75,7 +75,10 @@ def test_names_are_cleaned_unique_and_numbered():
     assert unique_name("  A1f   lane ", []) == "A1f lane"
     assert unique_name("B2", ["b2"]) == "B2 (2)"
     assert unique_name("", ["A1"], default="A1") == "A1 (2)"
-    assert next_default_name(["A1", "A2"]) == "A3"
+    assert unique_name("Lane 7 / harmonic", []) == "Lane 7 / harmonic"
+    # Fallbacks, only where nobody can be asked (an old project), are neutral.
+    assert unique_name("", []) == "Session 1"
+    assert next_default_name(["Session 1", "Session 2"]) == "Session 3"
     assert next_default_name(["Event 1"], prefix="Event ") == "Event 2"
 
 
@@ -105,7 +108,7 @@ def test_flat_session_follows_the_active_session_and_absorbs_window_changes():
 
 def test_maxima_without_a_session_make_the_first_one():
     ws = W.absorb_flat_session(W.empty_workspace(), _session(B1), source="max")
-    assert W.session_names(ws) == ["A1"]
+    assert W.session_names(ws) == ["Session 1"]
 
 
 def test_each_event_takes_its_inputs_from_its_chosen_session():
@@ -144,7 +147,7 @@ def test_rename_and_duplicate_keep_names_unique():
     assert ws["active_session_id"] == copy_id
 
 
-def test_an_old_single_session_project_becomes_session_a1_and_event_1():
+def test_an_old_single_session_project_becomes_session_1_and_event_1():
     old = _session(
         B1,
         type_ii={
@@ -154,11 +157,11 @@ def test_an_old_single_session_project_becomes_session_a1_and_event_1():
         },
     )
     ws = W.workspace_from_flat_session(old)
-    assert W.session_names(ws) == ["A1"]
+    assert W.session_names(ws) == ["Session 1"]
     events = ws["type_ii"]["events"]
     assert [event["name"] for event in events] == ["Event 1"]
     assert np.asarray(events[0]["upper"]["time_seconds"]).tolist() == [950.0, 1000.0]
-    # The event takes A1 for its source band, so its inputs stay the same.
+    # The event takes that session for its source band, so its inputs stay the same.
     assert events[0]["analyzer_assignment"]["upper"] == ws["sessions"][0]["id"]
     assert events[0]["analysis_inputs"]["start_freq_mhz"] == pytest.approx(121.39)
 

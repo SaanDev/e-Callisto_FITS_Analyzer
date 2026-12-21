@@ -204,9 +204,9 @@ def clean_name(value: Any) -> str:
     return " ".join(str(value or "").split())[:NAME_LIMIT]
 
 
-def unique_name(name: Any, taken: Sequence[str], *, default: str = "A1") -> str:
+def unique_name(name: Any, taken: Sequence[str], *, default: str = "Session 1") -> str:
     """``name`` cleaned, or with " (2)", " (3)" ... added when another item already has it."""
-    base = clean_name(name) or clean_name(default) or "A1"
+    base = clean_name(name) or clean_name(default) or "Session 1"
     used = {str(item).casefold() for item in taken}
     if base.casefold() not in used:
         return base
@@ -217,7 +217,7 @@ def unique_name(name: Any, taken: Sequence[str], *, default: str = "A1") -> str:
     return f"{base[: NAME_LIMIT - 13]} {uuid.uuid4().hex[:12]}"
 
 
-def next_default_name(taken: Sequence[str], *, prefix: str = "A") -> str:
+def next_default_name(taken: Sequence[str], *, prefix: str = "Session ") -> str:
     """The first free name of ``prefix`` 1, 2, 3 ...: A1, A2 ... or "Event 1" ..."""
     used = {str(item).casefold() for item in taken}
     for number in range(1, 10000):

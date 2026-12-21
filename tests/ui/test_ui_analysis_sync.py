@@ -276,6 +276,8 @@ def test_analysis_seed_uses_current_canvas_spectrum_not_cached_session():
 
     win.plot_data(win.raw_data, title="Raw")
     QApplication.processEvents()
+    # The first lane's session gets the name the user types.
+    win._ask_session_name = lambda *args, **kwargs: "Lane 1"
     win.plot_max_intensities()
     QApplication.processEvents()
 

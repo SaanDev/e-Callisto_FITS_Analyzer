@@ -402,6 +402,15 @@ def test_export_writes_one_row_per_event_with_results(tmp_path):
     names = [dict(zip(rows[0], row))["event_name"] for row in rows[1:]]
     assert names == ["Event 1", "A1f/A1h"]
 
+    import json
+
+    as_json = tmp_path / "events.json"
+    assert dlg._export_results(str(as_json), scope="all") is True
+    summary = json.loads(as_json.read_text(encoding="utf-8"))["tables"]["Summary"]
+    assert [row["event_name"] for row in summary] == ["Event 1", "A1f/A1h"]
+    assert dlg._export_results(str(tmp_path / "events.csv"), scope="all") is True
+    assert (tmp_path / "events_points.csv").exists()
+
     only = tmp_path / "active.xlsx"
     assert dlg._export_results(str(only), scope="active") is True
     rows = list(openpyxl.load_workbook(only)["Summary"].iter_rows(values_only=True))
@@ -447,7 +456,7 @@ def test_main_window_keeps_picked_points_when_the_analyzer_reruns():
     _app()
     win = _main_window()
     win._on_analysis_session_changed(_session(B1), source="analyzer", log_message=False, mark_dirty=False)
-    assert W.session_names(win._workspace()) == ["A1"]
+    assert W.session_names(win._workspace()) == ["Session 1"]
     dlg = win._open_or_focus_type_ii_dialog()
     # One session: it feeds Calculate without being chosen.
     assert dlg._selected_run_id() == win._workspace()["sessions"][0]["id"]
@@ -462,7 +471,7 @@ def test_main_window_keeps_picked_points_when_the_analyzer_reruns():
 
     assert len(dlg._upper_points) == 3 and len(dlg._lower_points) == 3
     assert dlg._upper_fit is not None and dlg._lower_fit is not None
-    assert W.session_names(win._workspace()) == ["A1"]
+    assert W.session_names(win._workspace()) == ["Session 1"]
     # The inputs changed under the result, so it has to be calculated again.
     assert dlg._results == {}
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(99.27)

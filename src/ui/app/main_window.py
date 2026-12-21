@@ -82,13 +82,12 @@ from src.backend.session.analysis_log import append_csv_log, append_txt_summary,
 from src.backend.session.analysis_session import (
     from_legacy_max_intensity,
     from_project_payload as analysis_session_from_project_payload,
-    next_default_name,
     normalize_session as normalize_analysis_session,
     to_project_payload as analysis_session_to_project_payload,
     validate_session_for_source,
 )
 from src.backend.session import analysis_workspace
-from src.ui.radio.dialogs.session_header import session_icon
+from src.ui.radio.dialogs.session_header import ask_name, session_icon
 from src.backend.session.annotations import (
     DEFAULT_ANNOTATION_COLOR,
     DEFAULT_TEXT_FONT_SIZE,
@@ -4334,11 +4333,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Analysis session {entry['name']}.", 3000)
         self._log_operation(f"Switched to analysis session {entry['name']}.")
 
-    def _ask_session_name(self, title: str, default: str) -> str | None:
-        text, ok = QInputDialog.getText(self, title, "Session name (e.g. A1f, B2):", text=default)
-        if not ok:
-            return None
-        return str(text or "").strip() or default
+    def _ask_session_name(self, title: str, current: str = "") -> str | None:
+        """The name the user types for a session (any text); None when cancelled."""
+        return ask_name(self, title, "Name of the analysis session (any text, for example A1f or B2):", text=current)
 
     def new_analysis_session(self, name: str | None = None, *, open_window: bool = True) -> str:
         """A new named session from the plot on show (a lassoed lane); returns its id."""
@@ -4348,7 +4345,7 @@ class MainWindow(QMainWindow):
             return ""
         ws = self._workspace()
         if name is None:
-            name = self._ask_session_name("New Analysis Session", next_default_name(analysis_workspace.session_names(ws)))
+            name = self._ask_session_name("New Analysis Session")
             if name is None:
                 return ""
         ws, session_id = analysis_workspace.add_session(ws, seed, name=name)
@@ -8804,6 +8801,10 @@ class MainWindow(QMainWindow):
 
         ws = self._workspace()
         active = analysis_workspace.active_entry(ws)
+        if active is None and not getattr(self, "_max_replace_without_asking", False):
+            # The first lane: the user names its session before it is made.
+            self.new_analysis_session()
+            return
         has_maxima = bool(active and ((active.get("session") or {}).get("max_intensity") or {}).get("time_channels") is not None)
         if has_maxima and not getattr(self, "_max_replace_without_asking", False):
             choice = self._ask_new_or_replace_session(str(active.get("name") or ""))

@@ -69,3 +69,29 @@ class SessionHeader(QWidget):
         session_id = str(self.combo.currentData() or "")
         if session_id:
             self.sessionChosen.emit(session_id)
+
+
+def ask_name(parent, title: str, label: str, *, text: str = "", placeholder: str = "e.g. A1f, B2 or Lane 1") -> str | None:
+    """A name the user types (any text); None when cancelled. OK stays off while the field is empty."""
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
+
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(title)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(QLabel(label))
+    edit = QLineEdit(str(text or ""))
+    edit.setPlaceholderText(placeholder)
+    edit.setMaxLength(40)
+    edit.selectAll()
+    layout.addWidget(edit)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+    ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+    ok.setEnabled(bool(edit.text().strip()))
+    edit.textChanged.connect(lambda value: ok.setEnabled(bool(str(value).strip())))
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+    name = " ".join(edit.text().split())
+    return name or None

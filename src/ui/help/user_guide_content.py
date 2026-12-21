@@ -270,7 +270,8 @@ When the selected session already has maximum intensities (from another lane), y
 a new named session or replace them. Press the <b>Reset Selection</b> toolbar button before lassoing the next lane.
 In the Analyzer, the <b>Best Fit</b> graph is drawn in the OriginPro style (black squares, red fitted curve, boxed
 legend). The session name is in the Analyzer's titles, its suggested file names and a <code>session_name</code>
-column of its Excel export. <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
+column of its data export, which <b>Save Data</b> writes as Excel, CSV, TXT or JSON (<b>Add to Existing
+File</b> adds a row to a file saved earlier). <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
 the plot on show as an OriginPro-style graph, while the windows keep their own look.</li>
 <li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>: pick points along the upper and lower
 bands, fit both, and derive shock speed, height, bandwidth, compression ratio, Alfven Mach number, Alfven speed,
@@ -285,8 +286,9 @@ window's own colormap. <b>Settings &#8594; Labels</b> sets your own title and ax
 <b>Settings &#8594; Annotations</b> chooses what is drawn over the spectrum: lane names, points and fit lines, a
 results box (X, M<sub>A</sub>, V<sub>A</sub>, B) and the averaging intervals; switch them all off for a clean
 spectrum. <b>Save Plot</b> asks whether to save the active event or all events on one graph, and writes an
-OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export Results</b> writes one
-Excel row per event (X, M<sub>A</sub>, V<sub>A</sub>, B, the sessions used and both fits), with the picked
+OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export Results</b> writes
+Excel, CSV (the points and B-versus-R tables go to files beside it), tab-separated text or JSON, with one
+summary row per event (X, M<sub>A</sub>, V<sub>A</sub>, B, the sessions used and both fits), with the picked
 points and B-versus-R profiles; it can export the active event only.
 Validate results against known events.</li>
 <li><b>Plot Light Curves</b>: overlay intensity-versus-time curves. Enter a frequency, or switch on
@@ -354,7 +356,9 @@ cividis, turbo, RdYlBu, jet, cubehelix, bone_r), font family, graph title and a 
 sizes for tick labels/axis labels/title, and Bold/Italic style toggles.</li>
 <li><b>Analysis Sessions</b>: the named analysis sessions on this spectrum, one per Type II lane (A1f, A1h,
 B1, B2 ...), each with its own maximum intensities and Analyzer fit. Lasso a lane and press <b>New</b> to start a
-session from it; <b>Rename</b>, <b>Copy</b> and <b>Delete</b> manage the selected one. The selected session is
+session from it, giving it any name you like (A1f, B2, Lane 3 ...); nothing is named for you, and
+<b>Max Intensities</b> on a spectrum without sessions asks for the name too. <b>Rename</b>, <b>Copy</b> and
+<b>Delete</b> manage the selected one. The selected session is
 the one the Maximum Intensities and Analyzer windows show (their <b>Analysis session</b> box switches too);
 double-click opens it. A summary of the selected session is shown below the list.</li>
 <li><b>Geomagnetic Response</b>: the event the response is for, the Dst minimum (with how many hours after the event

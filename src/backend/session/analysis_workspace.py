@@ -141,7 +141,7 @@ def normalize_workspace(raw: Mapping[str, Any] | None) -> dict[str, Any]:
     return _refresh_type_ii(ws, src.get("type_ii"))
 
 
-def workspace_from_flat_session(flat: Mapping[str, Any] | None, *, name: str = "A1") -> dict[str, Any]:
+def workspace_from_flat_session(flat: Mapping[str, Any] | None, *, name: str = "Session 1") -> dict[str, Any]:
     """A workspace holding one session: how a project from before named sessions opens."""
     normalized = normalize_session(flat)
     if normalized is None:

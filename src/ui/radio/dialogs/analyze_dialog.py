@@ -50,6 +50,13 @@ from src.backend.radio.station_names import station_from_filename
 from src.backend.session.analysis_session import DEFAULT_T0_MODE, normalize_t0_mode
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.radio.dialogs.session_header import SessionHeader
+from src.backend.common.table_export import (
+    DATA_EXPORT_FILTERS,
+    DATA_EXPORT_OPEN_FILTER,
+    export_format,
+    path_with_extension,
+    write_tables,
+)
 from src.ui.common.mpl_style import style_axes
 
 #: t0 choices offered by the Analyzer: (session value, label).
@@ -135,7 +142,10 @@ class AnalyzeDialog(QDialog):
         self.fit_button = QPushButton("Best Fit")
         self.save_plot_button = QPushButton("Save Graph")
         self.save_data_button = QPushButton("Save Data")
-        self.existing_excel_checkbox = QCheckBox("Existing Excel File")
+        self.existing_excel_checkbox = QCheckBox("Add to Existing File")
+        self.existing_excel_checkbox.setToolTip(
+            "Add the row to a file saved earlier (Excel, CSV, TXT or JSON) instead of making a new one."
+        )
 
         self.extra_plot_label = QLabel("Extra Plots:")
         self.extra_plot_combo = QComboBox()
@@ -1012,13 +1022,22 @@ class AnalyzeDialog(QDialog):
         else:
             date = "UNKNOWN"
 
-        # ✅ Excel File Handling
+        # The file: Excel, CSV, TXT or JSON, new or one saved earlier.
         from openpyxl import Workbook, load_workbook
 
-        if self.existing_excel_checkbox.isChecked():
-            path, _ = QFileDialog.getOpenFileName(self, "Select Existing Excel File", "", "Excel Files (*.xlsx)")
-            if not path:
-                return
+        appending = self.existing_excel_checkbox.isChecked()
+        if appending:
+            path, _ = QFileDialog.getOpenFileName(self, "Select Existing File", "", DATA_EXPORT_OPEN_FILTER)
+        else:
+            path, selected = QFileDialog.getSaveFileName(
+                self, "Save Data", f"{self._title_base()}_data.xlsx", DATA_EXPORT_FILTERS
+            )
+            path = path_with_extension(str(path or ""), selected)
+        if not path:
+            return
+        fmt = export_format(path)
+        ws = wb = None
+        if fmt == "xlsx" and appending:
             try:
                 wb = load_workbook(path)
                 ws = wb.active
@@ -1034,11 +1053,7 @@ class AnalyzeDialog(QDialog):
             except Exception as e:
                 QMessageBox.critical(self, "Load Error", f"Could not open Excel file:\n{str(e)}")
                 return
-        else:
-            path, _ = QFileDialog.getSaveFileName(self, "Save as Excel", f"{self._title_base()}_data.xlsx",
-                                                  "Excel Files (*.xlsx)")
-            if not path:
-                return
+        elif fmt == "xlsx":
             try:
                 wb = Workbook()
                 ws = wb.active
@@ -1092,13 +1107,22 @@ class AnalyzeDialog(QDialog):
                 density_model_label(self._selected_density_model()), float(self._fit_t0_s),
             ]
 
-            ws.append(row)
-            wb.save(path)
-            self.status.showMessage("✅ Data saved to Excel successfully!", 3000)
+            if ws is not None:
+                ws.append(row)
+                wb.save(path)
+            else:
+                write_tables(
+                    path,
+                    {"Analyzer": (ANALYZER_XLSX_HEADERS, [row])},
+                    append=appending,
+                    format_id="e-callisto-analyzer",
+                    title="e-CALLISTO FITS Analyzer: Analyzer results",
+                )
+            self.status.showMessage(f"✅ Data saved to {os.path.basename(path)}", 3000)
 
         except Exception as e:
-            QMessageBox.critical(self, "Write Error", f"Could not write to Excel file:\n{str(e)}")
-            self.status.showMessage("❌ Failed to save data to Excel.", 3000)
+            QMessageBox.critical(self, "Write Error", f"Could not write the data file:\n{str(e)}")
+            self.status.showMessage("❌ Failed to save the data.", 3000)
 
     def plot_extra(self):
         choice = self.extra_plot_combo.currentText()

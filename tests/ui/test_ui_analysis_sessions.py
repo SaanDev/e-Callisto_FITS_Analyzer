@@ -86,9 +86,13 @@ def test_sessions_are_named_listed_and_followed_by_the_analysis_windows():
     # Band-splitting picks on every lane, not just the lassoed one.
     assert win._type_ii_spectrum_source() is win.noise_reduced_original
 
+    asked = []
+    win._ask_session_name = lambda title, current="": asked.append(current) or "my lane 1"
     win.plot_max_intensities()
     _flush()
-    assert W.session_names(win._workspace()) == ["A1"]
+    # Nothing is named for the user: the first lane's session gets the typed name.
+    assert asked == [""]
+    assert W.session_names(win._workspace()) == ["my lane 1"]
     assert win.rename_analysis_session("A1f") is True
     second = win.new_analysis_session("A1h")
     _flush()
@@ -113,18 +117,30 @@ def test_sessions_are_named_listed_and_followed_by_the_analysis_windows():
     _close(win)
 
 
+def test_cancelling_the_name_makes_no_session(monkeypatch):
+    _app()
+    win = _two_lane_window()
+    monkeypatch.setattr(win, "_ask_session_name", lambda title, current="": None)
+    win.plot_max_intensities()
+    _flush()
+    assert W.session_names(win._workspace()) == []
+    assert win._max_intensity_dialog is None
+    _close(win)
+
+
 def test_max_intensities_on_a_second_lane_asks_for_a_new_session(monkeypatch):
     _app()
     win = _two_lane_window()
+    names = iter(["Typed name", "B2"])
+    monkeypatch.setattr(win, "_ask_session_name", lambda title, current="": next(names))
     win.plot_max_intensities()
     _flush()
     asked = []
     monkeypatch.setattr(win, "_ask_new_or_replace_session", lambda name: asked.append(name) or "new")
-    monkeypatch.setattr(win, "_ask_session_name", lambda title, default: "B2")
     win.plot_max_intensities()
     _flush()
-    assert asked == ["A1"]
-    assert W.session_names(win._workspace()) == ["A1", "B2"]
+    assert asked == ["Typed name"]
+    assert W.session_names(win._workspace()) == ["Typed name", "B2"]
     _close(win)
 
 
@@ -170,7 +186,8 @@ def test_a_project_from_before_named_sessions_opens_as_a1():
     reopened.filename = win.filename
     reopened.raw_data = win.raw_data.copy()
     reopened._apply_project_payload(meta, arrays)
-    assert W.session_names(reopened._workspace()) == ["A1"]
+    # Nobody can be asked while a project opens: a neutral name the user can change.
+    assert W.session_names(reopened._workspace()) == ["Session 1"]
     _close(win, reopened)
 
 
@@ -208,6 +225,25 @@ def test_analyzer_excel_export_has_the_session_name(tmp_path, monkeypatch):
     assert list(book.active.iter_rows(values_only=True)) == [("Date", "Station", "Best_fit")]
     rows = list(book["Sessions"].iter_rows(values_only=True))
     assert dict(zip(rows[0], rows[1]))["session_name"] == "A1f"
+
+    # CSV, TXT and JSON, picked by the file type; a second save adds a row.
+    import csv
+    import json
+
+    dialog.existing_excel_checkbox.setChecked(False)
+    for name, chosen_filter in (("data", "CSV (*.csv)"), ("data.txt", ""), ("data.json", "")):
+        target = tmp_path / name
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, t=target, f=chosen_filter, **k: (str(t), f)))
+        dialog.save_data()
+    with open(tmp_path / "data.csv", newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    assert dict(zip(rows[0], rows[1]))["session_name"] == "A1f"
+    assert "# Analyzer" in (tmp_path / "data.txt").read_text(encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(tmp_path / "data.json"), "")))
+    dialog.existing_excel_checkbox.setChecked(True)
+    dialog.save_data()
+    records = json.loads((tmp_path / "data.json").read_text(encoding="utf-8"))["tables"]["Analyzer"]
+    assert [record["session_name"] for record in records] == ["A1f", "A1f"]
     _close(win)
 
 

@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -67,7 +66,9 @@ from src.backend.radio.radio_figures import (
 )
 from src.backend.radio.station_names import station_from_filename
 from src.backend.radio.type_ii_band_splitting import calculate_b_vs_r_profile, calculate_type_ii_parameters, fit_power_law, power_law
-from src.backend.radio.type_ii_export import date_from_filename, format_ut_clock, write_type_ii_workbook
+from src.ui.radio.dialogs.session_header import ask_name
+from src.backend.common.table_export import DATA_EXPORT_FILTERS, DATA_EXPORT_OPEN_FILTER, path_with_extension
+from src.backend.radio.type_ii_export import date_from_filename, format_ut_clock, write_type_ii_export
 from src.ui.widgets.accelerated_plot_widget import _mpl_cmap_to_lookup, _rgba_image_from_cmap, pg
 
 if pg is not None:
@@ -301,7 +302,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.save_plot_button.clicked.connect(lambda: self._save_plot())
 
         self.export_button = self._build_icon_button(
-            "Export Results: X, M_A, V_A, B, the fits and the picked points to Excel",
+            "Export Results: X, M_A, V_A, B, the fits and the picked points (Excel, CSV, TXT or JSON)",
             "export_xlsx.svg",
         )
         self.export_button.clicked.connect(lambda: self._export_results())
@@ -1490,10 +1491,9 @@ class TypeIIBandSplittingDialog(QDialog):
             return False
         default = next_default_name(self._event_names(), prefix="Event ")
         if name is None:
-            text, ok = QInputDialog.getText(self, "New Event", "Name of the band-splitting event (e.g. B1/B2):", text=default)
-            if not ok:
+            name = ask_name(self, "New Event", "Name of the band-splitting event (any text, for example B1/B2):")
+            if name is None:
                 return False
-            name = text
         self._store_active_event()
         event = empty_type_ii_event(name=unique_name(name, self._event_names(), default=default), index=len(self._events))
         self._events.append(event)
@@ -1507,10 +1507,9 @@ class TypeIIBandSplittingDialog(QDialog):
         if event is None:
             return False
         if name is None:
-            text, ok = QInputDialog.getText(self, "Rename Event", "New name:", text=str(event.get("name") or ""))
-            if not ok:
+            name = ask_name(self, "Rename Event", "New name of the event:", text=str(event.get("name") or ""))
+            if name is None:
                 return False
-            name = text
         others = [str(item.get("name") or "") for item in self._events if item is not event]
         event["name"] = unique_name(name, others, default=str(event.get("name") or "Event"))
         self._after_event_change(f"Renamed the event to {event['name']}.")
@@ -1779,26 +1778,26 @@ class TypeIIBandSplittingDialog(QDialog):
     def _ask_export_target(self) -> tuple[str, bool]:
         box = QMessageBox(self)
         box.setWindowTitle("Export Results")
-        box.setText("Write the band-splitting results to a new Excel workbook, or add them to one made earlier?")
-        new_button = box.addButton("New Workbook…", QMessageBox.ButtonRole.AcceptRole)
+        box.setText(
+            "Write the band-splitting results to a new file (Excel, CSV, TXT or JSON), "
+            "or add them to one this export made earlier?"
+        )
+        new_button = box.addButton("New File…", QMessageBox.ButtonRole.AcceptRole)
         append_button = box.addButton("Append to Existing…", QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()
         clicked = box.clickedButton()
         if clicked is append_button:
-            path, _ = QFileDialog.getOpenFileName(self, "Append to Workbook", "", "Excel Files (*.xlsx)")
+            path, _ = QFileDialog.getOpenFileName(self, "Append to File", "", DATA_EXPORT_OPEN_FILTER)
             return str(path or ""), True
         if clicked is new_button:
-            path, _ = QFileDialog.getSaveFileName(
+            path, selected = QFileDialog.getSaveFileName(
                 self,
                 "Export Results",
                 f"{self.filename}_Type_II_Band_Splitting.xlsx",
-                "Excel Files (*.xlsx)",
+                DATA_EXPORT_FILTERS,
             )
-            path = str(path or "")
-            if path and not path.lower().endswith(".xlsx"):
-                path = f"{path}.xlsx"
-            return path, False
+            return path_with_extension(str(path or ""), selected), False
         return "", False
 
     def _export_results(self, path: str | None = None, *, append: bool = False, scope: str | None = None) -> bool:
@@ -1821,16 +1820,15 @@ class TypeIIBandSplittingDialog(QDialog):
         if not path:
             return False
         try:
-            write_type_ii_workbook(path, payload, append=append)
+            written = write_type_ii_export(path, payload, append=append)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Failed", f"Could not write the workbook:\n{exc}")
+            QMessageBox.critical(self, "Export Failed", f"Could not write the results:\n{exc}")
             self.status.showMessage("Export failed!", 3000)
             return False
         count = len(payload["events"])
         noun = "event" if count == 1 else "events"
-        self.status.showMessage(
-            f"Results of {count} {noun} {'appended to' if append else 'saved to'} {os.path.basename(path)}", 4000
-        )
+        names = ", ".join(os.path.basename(item) for item in written) or os.path.basename(path)
+        self.status.showMessage(f"Results of {count} {noun} {'appended to' if append else 'saved to'} {names}", 4000)
         return True
 
     def set_spectrum(

@@ -288,3 +288,37 @@ def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: boo
             for row in profile:
                 bvr.append(row)
     wb.save(path)
+
+
+#: The ``format`` field of a band-splitting JSON export.
+JSON_FORMAT_ID = "e-callisto-type-ii-band-splitting"
+
+
+def type_ii_tables(payload: Mapping[str, Any]) -> dict[str, tuple[Sequence[str], list[list[Any]]]]:
+    """The Summary, Points and BvR tables of every event in ``payload``."""
+    events = event_payloads(payload)
+    return {
+        SUMMARY_SHEET: (SUMMARY_HEADERS, [summary_row(event) for event in events]),
+        POINTS_SHEET: (POINTS_HEADERS, [row for event in events for row in point_rows(event)]),
+        BVR_SHEET: (BVR_HEADERS, [row for event in events for row in bvr_rows(event)]),
+    }
+
+
+def write_type_ii_export(path: str, payload: Mapping[str, Any], *, append: bool = False) -> list[str]:
+    """Write the band-splitting results as .xlsx, .csv, .txt or .json, from the extension of ``path``.
+
+    Returns the files written: a CSV export puts Points and BvR in
+    ``<stem>_points.csv`` and ``<stem>_bvr.csv`` beside the Summary file.
+    """
+    from src.backend.common.table_export import export_format, write_tables
+
+    if export_format(path) == "xlsx":
+        write_type_ii_workbook(path, payload, append=append)
+        return [path]
+    return write_tables(
+        path,
+        type_ii_tables(payload),
+        append=append,
+        format_id=JSON_FORMAT_ID,
+        title="e-CALLISTO FITS Analyzer: Type II band-splitting results",
+    )

@@ -22,6 +22,7 @@ from src.backend.radio.type_ii_export import (
     SUMMARY_HEADERS,
     date_from_filename,
     format_ut_clock,
+    write_type_ii_export,
     write_type_ii_workbook,
 )
 
@@ -239,3 +240,94 @@ def test_append_refuses_a_workbook_from_the_one_event_export(tmp_path):
     old.save(path)
     with pytest.raises(ValueError, match="this version"):
         write_type_ii_workbook(str(path), _payload(), append=True)
+
+
+# --- CSV, TXT and JSON ---------------------------------------------------------------
+
+
+def _two_events():
+    first = _payload()
+    second = _payload(event_name="A1f/A1h", upper_session="A1f", lower_session="A1h", bvr_profile=None)
+    shared = {key: first[key] for key in ("filename", "ut_start_sec")}
+    return dict(shared, events=[{k: v for k, v in item.items() if k not in shared} for item in (first, second)])
+
+
+def test_csv_export_writes_summary_with_points_and_bvr_beside_it(tmp_path):
+    import csv
+
+    path = tmp_path / "split.csv"
+    written = write_type_ii_export(str(path), _two_events())
+    assert [p.split("\\")[-1].split("/")[-1] for p in written] == ["split.csv", "split_points.csv", "split_bvr.csv"]
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    assert tuple(rows[0]) == SUMMARY_HEADERS
+    summary = [dict(zip(rows[0], row)) for row in rows[1:]]
+    assert [row["event_name"] for row in summary] == ["B1/B2", "A1f/A1h"]
+    assert float(summary[0]["compression_ratio_X"]) == pytest.approx(1.469)
+    with open(tmp_path / "split_points.csv", newline="", encoding="utf-8") as handle:
+        assert tuple(next(csv.reader(handle))) == POINTS_HEADERS
+
+    # Appending adds rows; another CSV is refused and left as it was.
+    write_type_ii_export(str(path), _payload(), append=True)
+    with open(path, newline="", encoding="utf-8") as handle:
+        assert len(list(csv.reader(handle))) == 4
+    other = tmp_path / "other.csv"
+    other.write_text("a,b\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        write_type_ii_export(str(other), _payload(), append=True)
+    assert other.read_text(encoding="utf-8") == "a,b\n1,2\n"
+    assert not (tmp_path / "other_points.csv").exists()
+
+
+def test_txt_export_has_a_tab_separated_section_per_table(tmp_path):
+    path = tmp_path / "split.txt"
+    write_type_ii_export(str(path), _two_events())
+    text = path.read_text(encoding="utf-8")
+    for name in ("# Summary", "# Points", "# BvR"):
+        assert name in text
+    lines = text.splitlines()
+    header = lines[lines.index("# Summary") + 1].split("\t")
+    assert tuple(header) == SUMMARY_HEADERS
+    first = dict(zip(header, lines[lines.index("# Summary") + 2].split("\t")))
+    assert first["event_name"] == "B1/B2" and first["Station"] == "INDIA-GAURI"
+
+    write_type_ii_export(str(path), _payload(), append=True)
+    assert path.read_text(encoding="utf-8").count("# Summary") == 2
+    foreign = tmp_path / "notes.txt"
+    foreign.write_text("my notes\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        write_type_ii_export(str(foreign), _payload(), append=True)
+
+
+def test_json_export_keeps_numbers_and_appends_events(tmp_path):
+    import json
+
+    path = tmp_path / "split.json"
+    write_type_ii_export(str(path), _two_events())
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["format"] == "e-callisto-type-ii-band-splitting"
+    summary = document["tables"]["Summary"]
+    assert [row["event_name"] for row in summary] == ["B1/B2", "A1f/A1h"]
+    assert summary[0]["magnetic_field_B"] == pytest.approx(1.2)
+    assert summary[0]["lower_extrapolated"] is False
+    assert {row["event_name"] for row in document["tables"]["BvR"]} == {"B1/B2"}
+    assert len(document["tables"]["Points"]) == 10
+
+    write_type_ii_export(str(path), _payload(), append=True)
+    assert len(json.loads(path.read_text(encoding="utf-8"))["tables"]["Summary"]) == 3
+    foreign = tmp_path / "other.json"
+    foreign.write_text('{"format": "something else"}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        write_type_ii_export(str(foreign), _payload(), append=True)
+
+
+def test_export_picks_the_format_from_the_extension(tmp_path):
+    from src.backend.common.table_export import export_format, path_with_extension
+
+    assert write_type_ii_export(str(tmp_path / "x.xlsx"), _payload()) == [str(tmp_path / "x.xlsx")]
+    assert openpyxl.load_workbook(tmp_path / "x.xlsx").sheetnames == ["Summary", "Points", "BvR"]
+    with pytest.raises(ValueError):
+        write_type_ii_export(str(tmp_path / "x.dat"), _payload())
+    assert export_format("a/B.JSON") == "json"
+    assert path_with_extension("out", "CSV (*.csv)") == "out.csv"
+    assert path_with_extension("out.txt", "CSV (*.csv)") == "out.txt"
