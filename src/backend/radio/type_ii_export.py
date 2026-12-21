@@ -24,6 +24,9 @@ BVR_SHEET = "BvR"
 SUMMARY_HEADERS: tuple[str, ...] = (
     "Date",
     "Station",
+    "event_name",
+    "upper_session",
+    "lower_session",
     "interval_start_UT",
     "interval_end_UT",
     "interval_start_s",
@@ -43,7 +46,7 @@ SUMMARY_HEADERS: tuple[str, ...] = (
     "analyzer_start_freq",
     "fold",
     "density_model",
-    "analyzer_run",
+    "source_session",
     "upper_fit_a",
     "upper_fit_b",
     "upper_R_sq",
@@ -57,9 +60,10 @@ SUMMARY_HEADERS: tuple[str, ...] = (
     "lower_extrapolated",
     "warning",
 )
-POINTS_HEADERS: tuple[str, ...] = ("Date", "interval_UT", "band", "time_s", "time_UT", "freq_MHz")
+POINTS_HEADERS: tuple[str, ...] = ("Date", "event_name", "interval_UT", "band", "session", "time_s", "time_UT", "freq_MHz")
 BVR_HEADERS: tuple[str, ...] = (
     "Date",
+    "event_name",
     "interval_UT",
     "height_Rs",
     "magnetic_field_G",
@@ -133,6 +137,9 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
     return [
         str(payload.get("date") or date_from_filename(filename)),
         str(payload.get("station") or station_from_filename(filename)),
+        str(payload.get("event_name") or ""),
+        str(payload.get("upper_session") or ""),
+        str(payload.get("lower_session") or ""),
         format_ut_clock(ut_start, t_start),
         format_ut_clock(ut_start, t_end),
         t_start,
@@ -152,7 +159,7 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
         _finite_or_none(inputs.get("start_freq_mhz")),
         int(inputs.get("fold") or 1),
         density_model_label(normalize_density_model(density)) if density else "",
-        str(payload.get("analyzer_run_label") or ""),
+        str(payload.get("source_session") or ""),
         *upper,
         *lower,
         bool(results.get("lower_extrapolated", False)),
@@ -163,16 +170,18 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
 def point_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
     """One Points row per picked point: upper band first, then lower, in time order."""
     date, interval = _event_tags(payload)
+    name = str(payload.get("event_name") or "")
     ut_start = payload.get("ut_start_sec")
     rows: list[list[Any]] = []
     for band in ("upper", "lower"):
+        session = str(payload.get(f"{band}_session") or "")
         points = [
             (t, f)
             for t, f in ((_finite_or_none(p[0]), _finite_or_none(p[1])) for p in list(payload.get(f"{band}_points") or []))
             if t is not None and f is not None
         ]
         for t, f in sorted(points):
-            rows.append([date, interval, band, t, format_ut_clock(ut_start, t, decimals=2), f])
+            rows.append([date, name, interval, band, session, t, format_ut_clock(ut_start, t, decimals=2), f])
     return rows
 
 
@@ -190,7 +199,7 @@ def bvr_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
         values = [_finite_or_none(column[index]) for column in columns]
         if values[0] is None or values[1] is None:
             continue
-        rows.append([date, interval, *values])
+        rows.append([date, str(payload.get("event_name") or ""), interval, *values])
     return rows
 
 
@@ -223,7 +232,7 @@ def _sheet_for(wb, name: str, headers: Sequence[str]):
         if current and current != tuple(headers):
             raise ValueError(
                 f"The '{name}' sheet of this workbook has different columns. "
-                "Choose a workbook made by the Type II band-splitting export."
+                "Choose a workbook made by this version of the Type II band-splitting export."
             )
         if not current:
             ws.append(list(headers))
@@ -233,13 +242,24 @@ def _sheet_for(wb, name: str, headers: Sequence[str]):
     return ws
 
 
+def event_payloads(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One payload per band-splitting event: the shared file details with each event's own data."""
+    events = [event for event in (payload.get("events") or []) if isinstance(event, Mapping)]
+    if not events:
+        return [dict(payload)]
+    shared = {key: value for key, value in payload.items() if key != "events"}
+    return [{**shared, **dict(event)} for event in events]
+
+
 def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: bool = False) -> None:
     """Write (or append to) a band-splitting workbook: Summary, Points and BvR sheets.
 
-    ``payload`` holds ``filename``, ``ut_start_sec``, ``results``,
-    ``analysis_inputs``, ``upper_fit``/``lower_fit``, ``upper_points``/
-    ``lower_points``, and optionally ``date``, ``station``, ``density_model``,
-    ``analyzer_run_label`` and ``bvr_profile``. With ``append`` the rows are
+    ``payload`` holds ``filename``, ``ut_start_sec`` and optionally ``date`` and
+    ``station``, and either one event's data or ``events``: a list of them,
+    one Summary row each. An event has ``event_name``, ``upper_session``/
+    ``lower_session``, ``source_session``, ``results``, ``analysis_inputs``,
+    ``upper_fit``/``lower_fit``, ``upper_points``/``lower_points``,
+    ``density_model`` and ``bvr_profile``. With ``append`` the rows are
     added to an existing workbook whose sheets have the same columns; the
     workbook is left untouched when they do not.
     """
@@ -253,15 +273,18 @@ def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: boo
         wb = Workbook()
         wb.remove(wb.active)
 
+    events = event_payloads(payload)
     summary = _sheet_for(wb, SUMMARY_SHEET, SUMMARY_HEADERS)
     points = _sheet_for(wb, POINTS_SHEET, POINTS_HEADERS)
-    profile = bvr_rows(payload)
-    bvr = _sheet_for(wb, BVR_SHEET, BVR_HEADERS) if profile or BVR_SHEET in wb.sheetnames else None
+    profiles = [bvr_rows(event) for event in events]
+    has_profile = any(profiles)
+    bvr = _sheet_for(wb, BVR_SHEET, BVR_HEADERS) if has_profile or BVR_SHEET in wb.sheetnames else None
 
-    summary.append(summary_row(payload))
-    for row in point_rows(payload):
-        points.append(row)
-    if bvr is not None:
-        for row in profile:
-            bvr.append(row)
+    for event, profile in zip(events, profiles):
+        summary.append(summary_row(event))
+        for row in point_rows(event):
+            points.append(row)
+        if bvr is not None:
+            for row in profile:
+                bvr.append(row)
     wb.save(path)

@@ -266,18 +266,28 @@ the spectrum; <b>Event Context Sources</b> chooses the lanes (see <a href="#even
 visible time range of the spectrum (see <a href="#gcs-fitting">section 15</a>).</li>
 <li><b>Maximum Intensities &#8594; Open Maximum Intensities</b>: trace the peak frequency for each time channel
 after noise reduction or burst isolation. Inside that window you can lasso-select outliers and remove them.
+When the selected session already has maximum intensities (from another lane), you are asked whether to start
+a new named session or replace them. Press the <b>Reset Selection</b> toolbar button before lassoing the next lane.
 In the Analyzer, the <b>Best Fit</b> graph is drawn in the OriginPro style (black squares, red fitted curve, boxed
-legend). <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
+legend). The session name is in the Analyzer's titles, its suggested file names and a <code>session_name</code>
+column of its Excel export. <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
 the plot on show as an OriginPro-style graph, while the windows keep their own look.</li>
 <li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>: pick points along the upper and lower
 bands, fit both, and derive shock speed, height, bandwidth, compression ratio, Alfven Mach number, Alfven speed,
 and magnetic field. Zoom in with the wheel or <b>Zoom Box</b> (drag a rectangle), move with <b>Pan</b>, and
 go back with <b>Reset View</b>; the zoom stays put while you add points. The time axis reads in UT
-(<b>Time Axis</b> switches to seconds). Each Analyzer run is remembered for the band it was made on;
-<b>Analyzer Runs</b> chooses which band's run supplies the shock speed for <b>Calculate</b>.
-<b>Settings &#8594; Labels</b> sets your own title and axis labels. <b>Save Plot</b> writes the lanes (or the
-B-versus-R fit) as an OriginPro-style graph with the zoom, labels and lane colours on screen, and
-<b>Export Results</b> writes X, M<sub>A</sub>, V<sub>A</sub>, B, the fits and the picked points to Excel.
+(<b>Time Axis</b> switches to seconds). The window always shows the whole spectrum, even after a lasso.
+Several band-splitting <b>events</b> can be analysed on one spectrum: the <b>Events</b> box adds, renames and
+deletes them, and each keeps its own points, fits and results. For each event choose the named session of its
+<b>upper</b> and <b>lower band</b>, and which one supplies the shock speed for <b>Calculate</b> (with a single
+session it is used without asking). The other events are drawn faded in their colours. <b>Colormap</b> sets this
+window's own colormap. <b>Settings &#8594; Labels</b> sets your own title and axis labels, and
+<b>Settings &#8594; Annotations</b> chooses what is drawn over the spectrum: lane names, points and fit lines, a
+results box (X, M<sub>A</sub>, V<sub>A</sub>, B) and the averaging intervals; switch them all off for a clean
+spectrum. <b>Save Plot</b> asks whether to save the active event or all events on one graph, and writes an
+OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export Results</b> writes one
+Excel row per event (X, M<sub>A</sub>, V<sub>A</sub>, B, the sessions used and both fits), with the picked
+points and B-versus-R profiles; it can export the active event only.
 Validate results against known events.</li>
 <li><b>Plot Light Curves</b>: overlay intensity-versus-time curves. Enter a frequency, or switch on
 <b>Click on a frequency</b> and click the spectrum. Use <b>Settings</b> for color, width, opacity, scale, line
@@ -342,7 +352,11 @@ would saturate the new scale. The <b>Logarithmic Threshold Scale</b> checkbox gi
 <li><b>Graph Properties</b> (active after a file loads): colormap (Custom, viridis, plasma, inferno, magma,
 cividis, turbo, RdYlBu, jet, cubehelix, bone_r), font family, graph title and a Remove Titles checkbox, font
 sizes for tick labels/axis labels/title, and Bold/Italic style toggles.</li>
-<li><b>Analysis Summary</b>: a read-only summary of the current analysis session.</li>
+<li><b>Analysis Sessions</b>: the named analysis sessions on this spectrum, one per Type II lane (A1f, A1h,
+B1, B2 ...), each with its own maximum intensities and Analyzer fit. Lasso a lane and press <b>New</b> to start a
+session from it; <b>Rename</b>, <b>Copy</b> and <b>Delete</b> manage the selected one. The selected session is
+the one the Maximum Intensities and Analyzer windows show (their <b>Analysis session</b> box switches too);
+double-click opens it. A summary of the selected session is shown below the list.</li>
 <li><b>Geomagnetic Response</b>: the event the response is for, the Dst minimum (with how many hours after the event
 it came), the Kp maximum and its NOAA G level, the lowest Bz, the fastest solar wind and the storm class, with
 <b>Refresh</b> and <b>Open window</b>. After a burst-list or downloader selection, <b>Use loaded data</b> goes back

@@ -492,14 +492,20 @@ The **Best Fit** graph is drawn in the OriginPro style on screen: filled black s
 Export options:
 
 - **Save Graph** writes whichever plot is on show (maximum intensities, best fit or an additional plot) as an OriginPro-style graph on a white page (PNG, PDF, EPS, SVG, TIFF, JPG)
-- Data summary to Excel, with the density model and t₀ (in seconds from the start of the file) as the last two columns
+- Data summary to Excel, with the session name after the station, and the density model and t₀ (in seconds from the start of the file) as the last two columns. Appending to a workbook made before named sessions puts the rows on a new **Sessions** sheet, so its columns stay as they were
 - Multiple additional plots, drawn with the selected density model
 
 ---
 
 # 13. Type II Band-Splitting Analyzer
 
-Use **Analysis → Type II Band-splitting → Open Type II Band-splitting** to analyze split bands directly from the current noise-reduced dynamic spectrum.
+Use **Analysis → Type II Band-splitting → Open Type II Band-splitting** to analyze split bands directly from the current noise-reduced dynamic spectrum. The window shows the whole spectrum, also after a lasso isolated one lane.
+
+Named analysis sessions:
+
+- One spectrum can hold several Type II lanes and events. Each lane gets a **named analysis session** (A1f, A1h, B1, B2 ...) with its own maximum intensities and Analyzer fit
+- Lasso a lane and press **New** in the main window's **Analysis Sessions** panel (or **Max Intensities**, which asks for a name when the selected session already has maxima). **Rename**, **Copy** and **Delete** manage the selected session; the Maximum Intensities and Analyzer windows show the selected one and can switch it from their **Analysis session** box
+- The project keeps every session
 
 Workflow:
 
@@ -507,7 +513,8 @@ Workflow:
 - Add arbitrary points along the upper band
 - Switch to the lower band and add points there
 - Fit both bands with power-law curves
-- Run the Analyzer (Maximum Intensities → Analyzer) on each band. Every run is remembered: a run goes to the band selected in the band-splitting window, or to the next band without a run when that window is closed. **Analyzer Runs** shows the run used for each band and lets you choose which one (upper by default) supplies the shock speed and starting frequency for **Calculate**; the results name that run
+- Run the Analyzer on each lane's named session. In the **Events** box choose the session of the **upper** and **lower band**, and which of them (upper by default) supplies the shock speed and starting frequency for **Calculate**; the results name that session. With a single session it is used without choosing
+- **New**, **Rename** and **Delete** in the **Events** box add several band-splitting events (say B1/B2 and A1f/A1h). Each keeps its own points, fits, sessions and results; the other events are drawn faded in their colours while you pick
 - Plot magnetic field versus shock height after successful calculation
 - Calculate:
   - Shock speed
@@ -518,9 +525,12 @@ Workflow:
   - Alfven speed
   - Magnetic field
 - The time axis reads in UT (switch **Time Axis** to Seconds if you prefer), and the averaging interval and t<sub>start</sub> show both
+- **Colormap** sets the band-splitting window's own colormap (the main window's by default); it is used on screen and in saved figures
 - **Settings → Labels** sets your own title and axis labels for the spectrum and the B-versus-R plot; empty fields keep the defaults
-- **Save Plot** writes the lanes over the spectrum, or the B-versus-R fit, as an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the zoom on screen, the UT axis, your labels, and the lane colours and fonts from the graph settings
-- **Export Results** writes an Excel workbook: a **Summary** row (UT interval, X, M<sub>A</sub>, V<sub>A</sub>, B, bandwidth, drift, the shock speed and Analyzer run used, both fits), the picked **Points**, and the **BvR** profile. It can also append to a workbook it made earlier
+- **Settings → Annotations** chooses what is drawn over the spectrum: lane names, points and fit lines, a results box (X, M<sub>A</sub>, V<sub>A</sub>, B per event) and the averaging intervals. Switch them all off for a clean spectrum
+- **Save Plot** asks whether to save the active event or all events on one graph, and writes an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the zoom on screen, the UT axis, your labels, the annotations, and the colours and fonts from the graph settings. All events are told apart by colour; the B-versus-R graph has one curve per event
+- **Export Results** writes an Excel workbook: one **Summary** row per event (event name, the upper and lower sessions, UT interval, X, M<sub>A</sub>, V<sub>A</sub>, B, bandwidth, drift, the shock speed and the session it came from, both fits), the picked **Points** and the **BvR** profiles, each with the event name. It can export the active event only, and append to a workbook made by this version
+- The project report has an **Analysis Overview** (a table of the sessions and one of the events), a section for each session and event, a figure with all events, and each event's own figures
 
 Density model note:
 

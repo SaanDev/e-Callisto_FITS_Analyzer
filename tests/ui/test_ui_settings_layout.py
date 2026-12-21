@@ -62,7 +62,7 @@ def test_main_window_restores_sidebar_and_analysis_summary():
     assert group_base_title(win.slider_group) == "Noise Clipping Thresholds"
     assert group_base_title(win.units_group_box) == "Units"
     assert group_base_title(win.graph_group) == "Graph Properties"
-    assert group_base_title(win.analysis_summary_group) == "Analysis Summary"
+    assert group_base_title(win.analysis_summary_group) == "Analysis Sessions"
     assert group_base_title(win.timeline_group) == "Timeline"
     assert hasattr(win, "display_toolbar_widget") is False
     assert hasattr(win, "_settings_dialog") is False
@@ -99,7 +99,7 @@ def test_sidebar_toggle_and_controls_still_work():
         group_base_title(group) for group in collapsible_groups(win.side_scroll.widget())
     }
     assert {
-        "Timeline", "Noise Clipping Thresholds", "Units", "Graph Properties", "Analysis Summary"
+        "Timeline", "Noise Clipping Thresholds", "Units", "Graph Properties", "Analysis Sessions"
     }.issubset(section_titles)
 
     # The sidebar collapses by animating its width to 0 inside a splitter
@@ -375,7 +375,7 @@ def test_sidebar_sections_are_collapsible_cards():
             "Units",
             "Axis",
             "Graph Properties",
-            "Analysis Summary",
+            "Analysis Sessions",
             "Geomagnetic Response",
             "Ruler Measurement",
         ]

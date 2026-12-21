@@ -81,12 +81,14 @@ from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, figure_png_b
 from src.backend.session.analysis_log import append_csv_log, append_txt_summary, build_log_row
 from src.backend.session.analysis_session import (
     from_legacy_max_intensity,
-    merge_type_ii_run_registries,
+    from_project_payload as analysis_session_from_project_payload,
+    next_default_name,
     normalize_session as normalize_analysis_session,
-    register_analyzer_run,
     to_project_payload as analysis_session_to_project_payload,
     validate_session_for_source,
 )
+from src.backend.session import analysis_workspace
+from src.ui.radio.dialogs.session_header import session_icon
 from src.backend.session.annotations import (
     DEFAULT_ANNOTATION_COLOR,
     DEFAULT_TEXT_FONT_SIZE,
@@ -936,11 +938,42 @@ class MainWindow(QMainWindow):
 
         graph_layout.addStretch(1)
 
-        self.analysis_summary_group = QGroupBox("Analysis Summary")
+        self.analysis_summary_group = QGroupBox("Analysis Sessions")
         self.analysis_summary_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         analysis_summary_layout = QVBoxLayout(self.analysis_summary_group)
         analysis_summary_layout.setContentsMargins(12, 12, 12, 12)
         analysis_summary_layout.setSpacing(6)
+        # One named session per Type II lane (A1f, A1h, B1 ...): its own maxima and
+        # Analyzer fit. The Maximum-Intensity and Analyzer windows show the one selected.
+        self.analysis_session_list = QListWidget()
+        self.analysis_session_list.setMaximumHeight(110)
+        self.analysis_session_list.setToolTip(
+            "Named analysis sessions on this spectrum. Lasso a lane, then New makes a session from it. "
+            "Select one to show it in the Maximum-Intensity and Analyzer windows; double-click opens it."
+        )
+        self.analysis_session_list.currentRowChanged.connect(self._on_analysis_session_row_changed)
+        self.analysis_session_list.itemDoubleClicked.connect(lambda _item: self._open_or_focus_max_dialog(self._analysis_session))
+        analysis_summary_layout.addWidget(self.analysis_session_list)
+        session_buttons = QHBoxLayout()
+        session_buttons.setSpacing(4)
+        self.new_analysis_session_btn = QPushButton("New")
+        self.new_analysis_session_btn.setToolTip("A new named session from the plot on show (lasso a lane first).")
+        self.new_analysis_session_btn.clicked.connect(lambda: self.new_analysis_session())
+        self.rename_analysis_session_btn = QPushButton("Rename")
+        self.rename_analysis_session_btn.clicked.connect(lambda: self.rename_analysis_session())
+        self.duplicate_analysis_session_btn = QPushButton("Copy")
+        self.duplicate_analysis_session_btn.setToolTip("Duplicate the selected session.")
+        self.duplicate_analysis_session_btn.clicked.connect(lambda: self.duplicate_analysis_session())
+        self.delete_analysis_session_btn = QPushButton("Delete")
+        self.delete_analysis_session_btn.clicked.connect(lambda: self.delete_analysis_session())
+        for button in (
+            self.new_analysis_session_btn,
+            self.rename_analysis_session_btn,
+            self.duplicate_analysis_session_btn,
+            self.delete_analysis_session_btn,
+        ):
+            session_buttons.addWidget(button)
+        analysis_summary_layout.addLayout(session_buttons)
         self.analysis_summary_label = QLabel("No analysis session loaded.")
         self.analysis_summary_label.setWordWrap(True)
         analysis_summary_layout.addWidget(self.analysis_summary_label)
@@ -1658,6 +1691,10 @@ class MainWindow(QMainWindow):
         self._event_context.statusChanged.connect(self._on_event_context_status)
         self._max_intensity_state = None  # populated after Max-Intensity dialog closes
         self._analysis_session = None
+        # Every named analysis session and the band-splitting events; _analysis_session
+        # is the active one as a flat session, with the shared band-splitting block.
+        self._analysis_workspace = analysis_workspace.empty_workspace()
+        self._analysis_session_list_syncing = False
         self._max_intensity_dialog = None
         self._analyze_dialog = None
         self._type_ii_dialog = None
@@ -3665,6 +3702,7 @@ class MainWindow(QMainWindow):
         if lbl is None:
             return
 
+        self._refresh_analysis_session_list()
         session = normalize_analysis_session(getattr(self, "_analysis_session", None))
         if session is None:
             lbl.setText("No analysis session loaded.")
@@ -3677,7 +3715,8 @@ class MainWindow(QMainWindow):
         type_ii = dict(session.get("type_ii") or {})
         type_ii_results = dict(type_ii.get("results") or {})
 
-        lines = ["Session restored and synced."]
+        active = analysis_workspace.active_entry(getattr(self, "_analysis_workspace", {}) or {})
+        lines = [f"Session {active['name']} restored and synced." if active else "Session restored and synced."]
         t0_s = float(analyzer.get("t0_s") or 0.0)
         if fit.get("a") is not None and fit.get("b") is not None:
             try:
@@ -3752,6 +3791,7 @@ class MainWindow(QMainWindow):
         if close_windows:
             self._close_analysis_windows()
         self._analysis_session = None
+        self._analysis_workspace = analysis_workspace.empty_workspace()
         self._max_intensity_state = None
         self._pending_analysis_restore = {"open_max": False, "open_analyzer": False, "open_type_ii": False, "warning": ""}
         self._refresh_analysis_summary_panel()
@@ -3997,6 +4037,7 @@ class MainWindow(QMainWindow):
             )
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.sessionChanged.connect(lambda payload: self._on_analysis_session_changed(payload, source="max"))
+            dialog.sessionSwitchRequested.connect(self.switch_analysis_session)
             dialog.requestOpenAnalyzer.connect(lambda payload: self._open_or_focus_analyzer_dialog(payload))
             dialog.finished.connect(lambda _code: setattr(self, "_max_intensity_dialog", None))
             self._max_intensity_dialog = dialog
@@ -4019,6 +4060,7 @@ class MainWindow(QMainWindow):
         self._max_intensity_dialog.raise_()
         self._max_intensity_dialog.activateWindow()
         self._on_analysis_session_changed(candidate, source="max", log_message=False, mark_dirty=False)
+        self._push_analysis_session_choices()
         if auto_outlier_mode:
             removed = int((ui_block.get("auto_removed_count", 0) or 0))
             if removed > 0:
@@ -4070,6 +4112,7 @@ class MainWindow(QMainWindow):
             )
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.sessionChanged.connect(lambda payload: self._on_analysis_session_changed(payload, source="analyzer"))
+            dialog.sessionSwitchRequested.connect(self.switch_analysis_session)
             dialog.finished.connect(lambda _code: setattr(self, "_analyze_dialog", None))
             self._analyze_dialog = dialog
             dialog.show()
@@ -4088,6 +4131,7 @@ class MainWindow(QMainWindow):
             self._analyze_dialog.set_ut_start_sec(self.ut_start_sec)
         except Exception:
             pass
+        self._push_analysis_session_choices()
         self._analyze_dialog.raise_()
         self._analyze_dialog.activateWindow()
         return self._analyze_dialog
@@ -4116,7 +4160,8 @@ class MainWindow(QMainWindow):
                 },
             }
 
-        display_data = self._intensity_for_display(self.noise_reduced_data)
+        spectrum = self._type_ii_spectrum_source()
+        display_data = self._intensity_for_display(spectrum)
         display_unit = self._intensity_unit_label()
         cmap = self._plot_cmap()
         # The noise clipping thresholds are color-scale limits, not a change to
@@ -4125,7 +4170,7 @@ class MainWindow(QMainWindow):
 
         if self._type_ii_dialog is None:
             dialog = TypeIIBandSplittingDialog(
-                self.noise_reduced_data,
+                spectrum,
                 self.freqs,
                 self.time,
                 self.filename,
@@ -4146,7 +4191,7 @@ class MainWindow(QMainWindow):
         else:
             try:
                 self._type_ii_dialog.set_spectrum(
-                    self.noise_reduced_data,
+                    spectrum,
                     self.freqs,
                     self.time,
                     display_data=display_data,
@@ -4165,37 +4210,204 @@ class MainWindow(QMainWindow):
         self._type_ii_dialog.activateWindow()
         return self._type_ii_dialog
 
-    def _with_type_ii_analyzer_runs(self, session: dict, *, source: str = "") -> dict:
-        """Keep every Analyzer run for the band-splitting window, whichever window sent the session.
+    def _type_ii_spectrum_source(self):
+        """The spectrum band-splitting picks on: the whole noise-reduced one.
 
-        The Analyzer and Maximum Intensities windows carry an older copy of the
-        Type II block, so the runs remembered so far are merged back in before
-        the session's own Analyzer run is added.
+        A lasso replaces the plot with one isolated lane; band-splitting still
+        needs every lane, so it takes the spectrum from before the lasso.
         """
+        original = getattr(self, "noise_reduced_original", None)
+        current = self.noise_reduced_data
+        if original is not None and current is not None and self._is_isolated_burst_plot():
+            try:
+                if np.shape(original) == np.shape(current):
+                    return original
+            except Exception:
+                pass
+        return current
+
+    # --- Named analysis sessions -------------------------------------------------
+
+    def _workspace(self) -> dict:
+        ws = getattr(self, "_analysis_workspace", None)
+        if not isinstance(ws, dict):
+            ws = analysis_workspace.empty_workspace()
+            self._analysis_workspace = ws
+        return ws
+
+    def _set_analysis_workspace(self, ws: dict, *, push: bool = True, mark_dirty: bool = True) -> None:
+        """Make ``ws`` current: the active flat session follows, and the open windows show it."""
+        self._analysis_workspace = ws
+        session = analysis_workspace.flat_session_for(ws, source=self._analysis_source_context())
+        self._analysis_session = session
+        self._max_intensity_state = self._session_to_legacy_max_state(session) if session else None
+        self._refresh_analysis_summary_panel()
+        if push:
+            self._push_analysis_session_to_windows()
+        if mark_dirty:
+            self._mark_project_dirty()
+
+    def _push_analysis_session_to_windows(self) -> None:
+        session = self._analysis_session
+        self._analysis_sync_guard = True
         try:
-            type_ii = dict(session.get("type_ii") or {})
-            previous = dict((getattr(self, "_analysis_session", None) or {}).get("type_ii") or {})
-            if source == "type_ii":
-                registry = merge_type_ii_run_registries(type_ii, previous)
-            else:
-                registry = merge_type_ii_run_registries(previous, type_ii)
-            dialog = getattr(self, "_type_ii_dialog", None)
-            preferred = None
-            if self._dialog_alive(dialog):
+            for attr in ("_max_intensity_dialog", "_analyze_dialog", "_type_ii_dialog"):
+                dialog = getattr(self, attr, None)
+                if not self._dialog_alive(dialog) or session is None:
+                    continue
+                if attr == "_max_intensity_dialog" and (session.get("max_intensity") or {}).get("time_channels") is None:
+                    continue
                 try:
-                    preferred = dialog._active_band_key()
+                    dialog.restore_session(session, emit_change=False)
                 except Exception:
-                    preferred = None
-            registry, run, band = register_analyzer_run(registry, session, preferred_band=preferred)
-            type_ii.update(registry)
-            session = dict(session)
-            session["type_ii"] = type_ii
-            normalized = normalize_analysis_session(session)
-            if run is not None and band:
-                self._log_operation(f"Analyzer run {int(run.get('number', 0))} kept for the {band} band (Type II band-splitting).")
-            return normalized if normalized is not None else session
-        except Exception:
-            return session
+                    pass
+        finally:
+            self._analysis_sync_guard = False
+        self._push_analysis_session_choices()
+
+    def _push_analysis_session_choices(self) -> None:
+        ws = self._workspace()
+        entries = [(entry["id"], entry["name"], entry["color"]) for entry in ws.get("sessions") or []]
+        active = str(ws.get("active_session_id") or "")
+        for attr in ("_max_intensity_dialog", "_analyze_dialog"):
+            dialog = getattr(self, attr, None)
+            if self._dialog_alive(dialog) and hasattr(dialog, "set_session_choices"):
+                try:
+                    dialog.set_session_choices(entries, active)
+                except Exception:
+                    pass
+
+    def _refresh_analysis_session_list(self) -> None:
+        widget = getattr(self, "analysis_session_list", None)
+        if widget is None:
+            return
+        ws = self._workspace()
+        self._analysis_session_list_syncing = True
+        try:
+            widget.clear()
+            active_row = -1
+            for row, entry in enumerate(ws.get("sessions") or []):
+                flat = dict(entry.get("session") or {})
+                shock = dict((flat.get("analyzer") or {}).get("shock_summary") or {})
+                text = str(entry.get("name") or "")
+                speed = shock.get("avg_shock_speed_km_s")
+                if speed is not None:
+                    try:
+                        text += f"  ·  {float(speed):.0f} km/s"
+                    except (TypeError, ValueError):
+                        pass
+                elif (flat.get("max_intensity") or {}).get("time_channels") is None:
+                    text += "  ·  no maxima"
+                item = QListWidgetItem(session_icon(entry.get("color")), text)
+                item.setData(Qt.ItemDataRole.UserRole, entry["id"])
+                widget.addItem(item)
+                if entry["id"] == ws.get("active_session_id"):
+                    active_row = row
+            widget.setCurrentRow(active_row)
+        finally:
+            self._analysis_session_list_syncing = False
+        has = bool(ws.get("sessions"))
+        for button in (
+            getattr(self, "rename_analysis_session_btn", None),
+            getattr(self, "duplicate_analysis_session_btn", None),
+            getattr(self, "delete_analysis_session_btn", None),
+        ):
+            if button is not None:
+                button.setEnabled(has)
+        widget.setVisible(has)
+
+    def _on_analysis_session_row_changed(self, row: int) -> None:
+        if self._analysis_session_list_syncing or row < 0:
+            return
+        item = self.analysis_session_list.item(row)
+        if item is not None:
+            self.switch_analysis_session(str(item.data(Qt.ItemDataRole.UserRole) or ""))
+
+    def switch_analysis_session(self, session_id: str) -> None:
+        """Show another named session in the Maximum-Intensity and Analyzer windows."""
+        ws = self._workspace()
+        entry = analysis_workspace.entry_by_id(ws, session_id)
+        if entry is None or session_id == ws.get("active_session_id"):
+            self._push_analysis_session_choices()
+            return
+        self._set_analysis_workspace(analysis_workspace.set_active_session(ws, session_id), mark_dirty=False)
+        self.statusBar().showMessage(f"Analysis session {entry['name']}.", 3000)
+        self._log_operation(f"Switched to analysis session {entry['name']}.")
+
+    def _ask_session_name(self, title: str, default: str) -> str | None:
+        text, ok = QInputDialog.getText(self, title, "Session name (e.g. A1f, B2):", text=default)
+        if not ok:
+            return None
+        return str(text or "").strip() or default
+
+    def new_analysis_session(self, name: str | None = None, *, open_window: bool = True) -> str:
+        """A new named session from the plot on show (a lassoed lane); returns its id."""
+        seed = self._build_analysis_seed_from_current_data()
+        if seed is None:
+            self.statusBar().showMessage("Plot a dynamic spectrum (and lasso a lane) first.", 4000)
+            return ""
+        ws = self._workspace()
+        if name is None:
+            name = self._ask_session_name("New Analysis Session", next_default_name(analysis_workspace.session_names(ws)))
+            if name is None:
+                return ""
+        ws, session_id = analysis_workspace.add_session(ws, seed, name=name)
+        self._set_analysis_workspace(ws)
+        entry = analysis_workspace.entry_by_id(ws, session_id) or {}
+        self._log_operation(f"New analysis session {entry.get('name', '')}.")
+        if open_window:
+            # The plot on show is the new session's lane: cleaned as Max Intensities does.
+            self._open_or_focus_max_dialog(auto_open_analyzer=False, prefer_current_plot=True)
+        return session_id
+
+    def rename_analysis_session(self, name: str | None = None) -> bool:
+        ws = self._workspace()
+        entry = analysis_workspace.active_entry(ws)
+        if entry is None:
+            return False
+        if name is None:
+            name = self._ask_session_name("Rename Analysis Session", str(entry.get("name") or ""))
+            if name is None:
+                return False
+        self._set_analysis_workspace(analysis_workspace.rename_session(ws, entry["id"], name))
+        return True
+
+    def duplicate_analysis_session(self) -> str:
+        ws = self._workspace()
+        entry = analysis_workspace.active_entry(ws)
+        if entry is None:
+            return ""
+        ws, session_id = analysis_workspace.duplicate_session(ws, entry["id"])
+        self._set_analysis_workspace(ws)
+        return session_id
+
+    def delete_analysis_session(self, *, confirm: bool = True) -> bool:
+        ws = self._workspace()
+        entry = analysis_workspace.active_entry(ws)
+        if entry is None:
+            return False
+        if confirm:
+            used = analysis_workspace.events_using(ws, entry["id"])
+            extra = f"\n\nBand-splitting events using it lose that band's session and their results: {', '.join(used)}." if used else ""
+            answer = QMessageBox.question(
+                self,
+                "Delete Analysis Session",
+                f"Delete the analysis session {entry['name']} with its maxima and Analyzer fit?{extra}",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        ws = analysis_workspace.delete_session(ws, entry["id"])
+        self._set_analysis_workspace(ws)
+        if not ws.get("sessions"):
+            for attr in ("_max_intensity_dialog", "_analyze_dialog"):
+                dialog = getattr(self, attr, None)
+                if self._dialog_alive(dialog):
+                    try:
+                        dialog.close()
+                    except Exception:
+                        pass
+        self._log_operation(f"Deleted analysis session {entry['name']}.")
+        return True
 
     def _on_analysis_session_changed(
         self,
@@ -4211,7 +4423,18 @@ class MainWindow(QMainWindow):
         session = self._analysis_session_with_context(payload)
         if session is None:
             return
-        session = self._with_type_ii_analyzer_runs(session, source=source)
+        # The band-splitting window owns the shared events; the other windows the
+        # active named session (made now when there is none yet).
+        ws = self._workspace()
+        if source == "type_ii" and not ws.get("sessions") and (
+            (session.get("max_intensity") or {}).get("time_channels") is not None
+            or (session.get("analyzer") or {}).get("fit_params") is not None
+        ):
+            # Maxima or a fit from before named sessions: they become the first session.
+            ws = analysis_workspace.absorb_flat_session(ws, session, source="analyzer")
+        ws = analysis_workspace.absorb_flat_session(ws, session, source=source)
+        self._analysis_workspace = ws
+        session = analysis_workspace.flat_session_for(ws, source=self._analysis_source_context()) or session
 
         self._analysis_sync_guard = True
         try:
@@ -4236,6 +4459,7 @@ class MainWindow(QMainWindow):
                     pass
         finally:
             self._analysis_sync_guard = False
+        self._push_analysis_session_choices()
 
         if mark_dirty:
             self._mark_project_dirty()
@@ -8578,7 +8802,37 @@ class MainWindow(QMainWindow):
                 pass
             self.lasso = None
 
+        ws = self._workspace()
+        active = analysis_workspace.active_entry(ws)
+        has_maxima = bool(active and ((active.get("session") or {}).get("max_intensity") or {}).get("time_channels") is not None)
+        if has_maxima and not getattr(self, "_max_replace_without_asking", False):
+            choice = self._ask_new_or_replace_session(str(active.get("name") or ""))
+            if choice == "new":
+                self.new_analysis_session()
+                return
+            if choice != "replace":
+                return
         self._open_or_focus_max_dialog(auto_open_analyzer=False, prefer_current_plot=True)
+
+    def _ask_new_or_replace_session(self, name: str) -> str:
+        """"new", "replace" or "" (cancelled), when Max Intensities would overwrite a session."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Maximum Intensities")
+        box.setText(
+            f"The analysis session {name} already has maximum intensities.\n\n"
+            "Start a new named session from the plot on show (another lane), or replace them in {name}?".replace("{name}", name)
+        )
+        new_button = box.addButton("New Session…", QMessageBox.ButtonRole.AcceptRole)
+        replace_button = box.addButton(f"Replace in {name}", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(new_button)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is new_button:
+            return "new"
+        if clicked is replace_button:
+            return "replace"
+        return ""
 
     def _pixmap_to_rgba_array(self, pixmap: QPixmap) -> np.ndarray:
         image = pixmap.toImage().convertToFormat(QImage.Format_RGBA8888)
@@ -13942,7 +14196,9 @@ class MainWindow(QMainWindow):
             unavailable=unavailable,
         )
 
-    def _capture_max_intensity_fit_report_figure(self, session: dict | None) -> ProjectReportFigure:
+    def _capture_max_intensity_fit_report_figure(
+        self, session: dict | None, title: str = "Maximum Intensity Fit"
+    ) -> ProjectReportFigure:
         sess = dict(session or {})
         max_block = dict(sess.get("max_intensity") or {})
         analyzer = dict(sess.get("analyzer") or {})
@@ -13958,14 +14214,14 @@ class MainWindow(QMainWindow):
             y = np.asarray(freqs, dtype=float).reshape(-1)
         except Exception:
             return self._project_report_figure(
-                "Maximum Intensity Fit",
+                title,
                 None,
                 unavailable="Maximum-intensity analysis is not available.",
             )
         n = min(x.size, y.size)
         if n == 0:
             return self._project_report_figure(
-                "Maximum Intensity Fit",
+                title,
                 None,
                 unavailable="Maximum-intensity analysis is not available.",
             )
@@ -13994,7 +14250,7 @@ class MainWindow(QMainWindow):
                 fit_y=y_fit,
                 data_label="Maximum intensity",
                 fit_label=fit_label,
-                title="Maximum Intensity Fit",
+                title=title,
                 x_label=x_label,
                 y_label="Frequency [MHz]",
                 text=self._origin_graph_text(),
@@ -14008,32 +14264,50 @@ class MainWindow(QMainWindow):
             caption_parts.append(f"RMSE: {float(fit.get('rmse')):.4g}")
 
         return self._project_report_figure(
-            "Maximum Intensity Fit",
+            title,
             png,
             caption=", ".join(caption_parts) if caption_parts else "Maximum-intensity trace.",
             unavailable="Maximum-intensity fit could not be rendered.",
         )
 
-    def _capture_type_ii_report_figure(self, session: dict | None) -> ProjectReportFigure:
-        sess = dict(session or {})
-        type_ii = dict(sess.get("type_ii") or {})
-        upper = dict(type_ii.get("upper") or {})
-        lower = dict(type_ii.get("lower") or {})
-        def _has_band_points(block: dict) -> bool:
+    @staticmethod
+    def _type_ii_report_has_points(type_ii: dict) -> bool:
+        def _has_band_points(block) -> bool:
             try:
+                block = dict(block or {})
+                if block.get("time_seconds") is None or block.get("freqs") is None:
+                    return False
                 times = np.asarray(block.get("time_seconds"), dtype=float).reshape(-1)
                 freqs = np.asarray(block.get("freqs"), dtype=float).reshape(-1)
             except Exception:
                 return False
-            return bool(min(times.size, freqs.size) > 0)
+            return bool(min(np.count_nonzero(np.isfinite(times)), np.count_nonzero(np.isfinite(freqs))) > 0)
 
-        has_points = _has_band_points(upper) or _has_band_points(lower)
-        if not has_points:
-            return self._project_report_figure(
-                "Type II Band Splitting",
-                None,
-                unavailable="Type II band-splitting analysis is not available.",
-            )
+        candidates = [type_ii] + [dict(event) for event in (type_ii.get("events") or []) if isinstance(event, dict)]
+        return any(_has_band_points(item.get("upper")) or _has_band_points(item.get("lower")) for item in candidates)
+
+    def _capture_type_ii_report_figure(
+        self,
+        session: dict | None,
+        *,
+        scope: str = "active",
+        event_id: str | None = None,
+        mode: str | None = None,
+        title: str = "Type II Band Splitting",
+    ) -> ProjectReportFigure:
+        return self._capture_type_ii_report_figures(session, [(title, scope, event_id, mode)])[0]
+
+    def _capture_type_ii_report_figures(self, session: dict | None, specs) -> list[ProjectReportFigure]:
+        """Band-splitting figures, each ``(title, scope, event_id, mode)``, from one dialog."""
+        specs = list(specs or [])
+        sess = dict(session or {})
+        type_ii = dict(sess.get("type_ii") or {})
+
+        def _unavailable(note: str) -> list[ProjectReportFigure]:
+            return [self._project_report_figure(spec[0], None, unavailable=note) for spec in specs]
+
+        if not self._type_ii_report_has_points(type_ii):
+            return _unavailable("Type II band-splitting analysis is not available.")
 
         dialog = getattr(self, "_type_ii_dialog", None) if self._dialog_alive(getattr(self, "_type_ii_dialog", None)) else None
         created_dialog = False
@@ -14044,11 +14318,7 @@ class MainWindow(QMainWindow):
                 else (self.noise_reduced_data if self.noise_reduced_data is not None else self.raw_data)
             )
             if spectrum is None or self.freqs is None or self.time is None:
-                return self._project_report_figure(
-                    "Type II Band Splitting",
-                    None,
-                    unavailable="Type II band-splitting plot data is not available.",
-                )
+                return _unavailable("Type II band-splitting plot data is not available.")
             try:
                 dialog = TypeIIBandSplittingDialog(
                     spectrum,
@@ -14067,27 +14337,42 @@ class MainWindow(QMainWindow):
                 created_dialog = True
             except Exception:
                 dialog = None
-        png = b""
-        if dialog is not None:
-            try:
-                png = figure_png_bytes(dialog.origin_figure(), dpi=self.REPORT_FIGURE_DPI, tight=True)
-                if self._png_is_blank_or_black(png):
-                    png = b""
-            except Exception:
+        figures = []
+        try:
+            for title, scope, event_id, mode in specs:
                 png = b""
-            finally:
-                if created_dialog:
+                if dialog is not None:
                     try:
-                        dialog.close()
-                        dialog.deleteLater()
+                        png = figure_png_bytes(
+                            dialog.origin_figure(scope, event_id=event_id, mode=mode),
+                            dpi=self.REPORT_FIGURE_DPI,
+                            tight=True,
+                        )
+                        if self._png_is_blank_or_black(png):
+                            png = b""
                     except Exception:
-                        pass
-        return self._project_report_figure(
-            "Type II Band Splitting",
-            png,
-            caption="Drawn from the Type II band-splitting view.",
-            unavailable="Type II band-splitting plot could not be drawn.",
-        )
+                        png = b""
+                caption = (
+                    "Magnetic field against shock height, from the band-splitting fits."
+                    if mode == "bvr"
+                    else "Drawn from the Type II band-splitting view, with its annotations."
+                )
+                figures.append(
+                    self._project_report_figure(
+                        title,
+                        png,
+                        caption=caption,
+                        unavailable="Type II band-splitting plot could not be drawn.",
+                    )
+                )
+        finally:
+            if created_dialog and dialog is not None:
+                try:
+                    dialog.close()
+                    dialog.deleteLater()
+                except Exception:
+                    pass
+        return figures
 
     def _capture_goes_payload_report_figure(self) -> ProjectReportFigure:
         payload = getattr(self, "_goes_overlay_payload", None)
@@ -14262,9 +14547,67 @@ class MainWindow(QMainWindow):
                 )
             )
 
-        figures.append(self._capture_max_intensity_fit_report_figure(session))
-        figures.append(self._capture_type_ii_report_figure(session))
+        sessions = list(self._workspace().get("sessions") or [])
+        if len(sessions) > 1:
+            for entry in sessions:
+                figures.append(
+                    self._capture_max_intensity_fit_report_figure(
+                        entry.get("session"), f"Maximum Intensity Fit — {entry.get('name') or ''}"
+                    )
+                )
+        else:
+            figures.append(self._capture_max_intensity_fit_report_figure(session))
+
+        type_ii = dict((session or {}).get("type_ii") or {})
+        events = [
+            dict(event)
+            for event in (type_ii.get("events") or [])
+            if isinstance(event, dict) and self._type_ii_report_has_points({"upper": event.get("upper"), "lower": event.get("lower")})
+        ]
+        if len(events) > 1:
+            specs = [("Type II Band Splitting — All Events", "all", None, "spectrum")]
+            for event in events:
+                name = str(event.get("name") or "")
+                specs.append((f"Type II Band Splitting — {name}", "active", str(event.get("id")), "spectrum"))
+                if dict(event.get("results") or {}).get("magnetic_field_g") is not None:
+                    specs.append((f"Magnetic Field vs Shock Height — {name}", "active", str(event.get("id")), "bvr"))
+            figures.extend(self._capture_type_ii_report_figures(session, specs))
+        else:
+            figures.append(self._capture_type_ii_report_figure(session))
         return figures
+
+    def _report_named_analysis(self, session: dict | None) -> tuple[list[dict], list[dict]]:
+        """The named sessions and band-splitting events, for the report's overview."""
+        ws = self._workspace()
+        sessions = [
+            {"name": str(entry.get("name") or ""), "session": dict(entry.get("session") or {})}
+            for entry in ws.get("sessions") or []
+        ]
+        names = {str(entry.get("id")): str(entry.get("name") or "") for entry in ws.get("sessions") or []}
+        type_ii = dict((session or {}).get("type_ii") or ws.get("type_ii") or {})
+        events = []
+        for event in type_ii.get("events") or []:
+            if not isinstance(event, dict):
+                continue
+            assignment = dict(event.get("analyzer_assignment") or {})
+            results = dict(event.get("results") or {})
+            band = str(event.get("analyzer_source_band") or "upper")
+            has_results = any(results.get(key) is not None for key in ("compression_ratio", "magnetic_field_g"))
+            if not has_results and not self._type_ii_report_has_points({"upper": event.get("upper"), "lower": event.get("lower")}):
+                continue
+            events.append(
+                {
+                    "name": str(event.get("name") or ""),
+                    "upper_session": names.get(str(assignment.get("upper") or ""), ""),
+                    "lower_session": names.get(str(assignment.get("lower") or ""), ""),
+                    "source_session": str(results.get("source_session_name") or names.get(str(assignment.get(band) or ""), "")),
+                    "results": results,
+                }
+            )
+        if len(sessions) <= 1 and len(events) <= 1:
+            # One session and one event read as before named sessions.
+            return [], []
+        return sessions, events
 
     def _build_space_weather_report_figures(self) -> list[ProjectReportFigure]:
         figures: list[ProjectReportFigure] = []
@@ -14329,6 +14672,7 @@ class MainWindow(QMainWindow):
         processing = dict(context.get("processing") or {})
         selected_header, full_header = self._project_report_header_fields()
         session = self._project_report_analysis_session()
+        named_sessions, named_events = self._report_named_analysis(session)
 
         fits_sources = list(getattr(self, "_combined_sources", []) or [])
         if not fits_sources and getattr(self, "_fits_source_path", None):
@@ -14382,6 +14726,8 @@ class MainWindow(QMainWindow):
             },
             analysis_session=session,
             analysis_row=analysis_row,
+            analysis_sessions=named_sessions,
+            type_ii_events=named_events,
             project_path=str(getattr(self, "_project_path", "") or ""),
             fits_primary=str(fits_primary or ""),
             station=self._analysis_station_name(),
@@ -14814,10 +15160,19 @@ class MainWindow(QMainWindow):
             )
 
         if session is not None:
+            # The active named session, for older versions and Lite: they read one session.
             session_meta, session_arrays = analysis_session_to_project_payload(session)
             if session_meta is not None:
                 meta["analysis_session"] = session_meta
             arrays.update(session_arrays)
+            # Every named session and band-splitting event.
+            ws = self._workspace()
+            if analysis_workspace.is_empty(ws):
+                ws = analysis_workspace.workspace_from_flat_session(session)
+            ws_meta, ws_arrays = analysis_workspace.workspace_to_project_payload(ws)
+            if ws_meta is not None:
+                meta["analysis_workspace"] = ws_meta
+                arrays.update(ws_arrays)
 
             # Legacy compatibility payload retained for older builds.
             legacy = self._session_to_legacy_max_state(session)
@@ -15038,37 +15393,27 @@ class MainWindow(QMainWindow):
                 self.axis_font_spin.blockSignals(False)
                 self.title_font_spin.blockSignals(False)
 
-            # Analysis session restore (canonical + legacy fallback)
+            # Analysis session restore (workspace, then one session, then legacy)
             self._analysis_session = None
+            self._analysis_workspace = analysis_workspace.empty_workspace()
             self._max_intensity_state = None
             pending_open_max = False
             pending_open_analyzer = False
             pending_open_type_ii = False
             pending_warning = ""
 
-            analysis_meta = meta.get("analysis_session")
             loaded_session = None
-            if isinstance(analysis_meta, dict):
-                session_payload = dict(analysis_meta)
-                max_block = dict(session_payload.get("max_intensity") or {})
-                max_block["time_channels"] = arrays.get("analysis_time_channels", None)
-                max_block["time_seconds"] = arrays.get("analysis_time_seconds", None)
-                max_block["freqs"] = arrays.get("analysis_freqs", None)
-                session_payload["max_intensity"] = max_block
-                type_ii_block = dict(session_payload.get("type_ii") or {})
-                upper_block = dict(type_ii_block.get("upper") or {})
-                lower_block = dict(type_ii_block.get("lower") or {})
-                upper_block["time_seconds"] = arrays.get("type_ii_upper_time_seconds", None)
-                upper_block["freqs"] = arrays.get("type_ii_upper_freqs", None)
-                lower_block["time_seconds"] = arrays.get("type_ii_lower_time_seconds", None)
-                lower_block["freqs"] = arrays.get("type_ii_lower_freqs", None)
-                type_ii_block["upper"] = upper_block
-                type_ii_block["lower"] = lower_block
-                session_payload["type_ii"] = type_ii_block
-                loaded_session = normalize_analysis_session(session_payload)
-
-            if loaded_session is None:
-                loaded_session = from_legacy_max_intensity(meta, arrays)
+            loaded_ws = analysis_workspace.workspace_from_project_payload(meta.get("analysis_workspace"), arrays)
+            if loaded_ws is None:
+                loaded_session = analysis_session_from_project_payload(meta.get("analysis_session"), arrays)
+                if loaded_session is None:
+                    loaded_session = from_legacy_max_intensity(meta, arrays)
+                if loaded_session is not None:
+                    # A project from before named sessions: its session becomes A1.
+                    loaded_ws = analysis_workspace.workspace_from_flat_session(loaded_session)
+            if loaded_ws is not None and not analysis_workspace.is_empty(loaded_ws):
+                self._analysis_workspace = loaded_ws
+                loaded_session = analysis_workspace.flat_session_for(loaded_ws) or loaded_session
 
             if loaded_session is not None:
                 current_shape = None

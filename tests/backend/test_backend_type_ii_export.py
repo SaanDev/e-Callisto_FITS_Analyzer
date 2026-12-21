@@ -57,7 +57,10 @@ def _payload(**overrides):
             "speed_mode": "initial",
         },
         "density_model": "newkirk",
-        "analyzer_run_label": "Run 1 · 09:45:44–09:47:35 UT · f₀ 121.4 MHz · fold 2",
+        "event_name": "B1/B2",
+        "upper_session": "B1",
+        "lower_session": "B2",
+        "source_session": "B1",
         "upper_fit": {"a": 1.06e17, "b": 4.91, "r2": 0.93, "rmse": 8.26, "point_count": 3},
         "lower_fit": {"a": 4.16e17, "b": 5.14, "r2": 0.95, "rmse": 5.81, "point_count": 2},
         "upper_points": [(1000.0, 200.0), (950.0, 250.0), (1050.0, 160.0)],
@@ -127,7 +130,10 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
     assert row["shock_speed_used"] == pytest.approx(1012.47)
     assert row["shock_speed_mode"] == "initial"
     assert row["fold"] == 2
-    assert row["analyzer_run"].startswith("Run 1")
+    assert row["event_name"] == "B1/B2"
+    assert row["upper_session"] == "B1"
+    assert row["lower_session"] == "B2"
+    assert row["source_session"] == "B1"
     assert row["upper_fit_b"] == pytest.approx(4.91)
     assert row["lower_points"] == 2
     assert row["lower_extrapolated"] is False
@@ -135,15 +141,19 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
 
     points = _rows(wb["Points"])
     assert points[0] == POINTS_HEADERS
-    assert [(r[2], r[3]) for r in points[1:]] == [
+    point_rows = [dict(zip(POINTS_HEADERS, r)) for r in points[1:]]
+    assert [(r["band"], r["time_s"]) for r in point_rows] == [
         ("upper", 950.0), ("upper", 1000.0), ("upper", 1050.0), ("lower", 950.0), ("lower", 1040.0),
     ]
-    assert points[1][1] == "09:45:35-09:48:20"
-    assert points[1][4] == "09:45:48.00"
+    assert [r["session"] for r in point_rows] == ["B1", "B1", "B1", "B2", "B2"]
+    assert point_rows[0]["event_name"] == "B1/B2"
+    assert point_rows[0]["interval_UT"] == "09:45:35-09:48:20"
+    assert point_rows[0]["time_UT"] == "09:45:48.00"
 
     bvr = _rows(wb["BvR"])
     assert bvr[0] == BVR_HEADERS
-    assert [r[2] for r in bvr[1:]] == pytest.approx([1.02, 1.08, 1.14])
+    assert [dict(zip(BVR_HEADERS, r))["height_Rs"] for r in bvr[1:]] == pytest.approx([1.02, 1.08, 1.14])
+    assert {dict(zip(BVR_HEADERS, r))["event_name"] for r in bvr[1:]} == {"B1/B2"}
 
 
 def test_average_speed_mode_reports_the_average_speed(tmp_path):
@@ -191,4 +201,41 @@ def test_workbook_without_ut_start_or_profile(tmp_path):
     assert row["interval_start_UT"] is None or row["interval_start_UT"] == ""
     assert row["interval_start_s"] == pytest.approx(937.0)
     assert row["Station"] == "UNKNOWN"
-    assert _rows(wb["Points"])[1][1] == "937.0-1102.0 s"
+    assert dict(zip(POINTS_HEADERS, _rows(wb["Points"])[1]))["interval_UT"] == "937.0-1102.0 s"
+
+
+def test_several_events_give_one_summary_row_each(tmp_path):
+    first = _payload()
+    second = _payload(
+        event_name="A1f/A1h",
+        upper_session="A1f",
+        lower_session="A1h",
+        source_session="A1f",
+        bvr_profile=None,
+        results=dict(first["results"], compression_ratio=1.21, start_time_s=1500.0, end_time_s=1580.0),
+    )
+    shared = {key: first[key] for key in ("filename", "ut_start_sec")}
+    events = [{k: v for k, v in item.items() if k not in shared} for item in (first, second)]
+    path = tmp_path / "events.xlsx"
+    write_type_ii_workbook(str(path), dict(shared, events=events))
+
+    wb = openpyxl.load_workbook(path)
+    summary = [dict(zip(SUMMARY_HEADERS, r)) for r in _rows(wb["Summary"])[1:]]
+    assert [r["event_name"] for r in summary] == ["B1/B2", "A1f/A1h"]
+    assert [r["compression_ratio_X"] for r in summary] == pytest.approx([1.469, 1.21])
+    assert summary[1]["upper_session"] == "A1f"
+    points = [dict(zip(POINTS_HEADERS, r)) for r in _rows(wb["Points"])[1:]]
+    assert {r["event_name"] for r in points} == {"B1/B2", "A1f/A1h"}
+    assert {r["session"] for r in points if r["event_name"] == "A1f/A1h"} == {"A1f", "A1h"}
+    bvr = [dict(zip(BVR_HEADERS, r)) for r in _rows(wb["BvR"])[1:]]
+    assert {r["event_name"] for r in bvr} == {"B1/B2"}
+
+
+def test_append_refuses_a_workbook_from_the_one_event_export(tmp_path):
+    path = tmp_path / "old.xlsx"
+    old = openpyxl.Workbook()
+    old.active.title = "Summary"
+    old.active.append(["Date", "Station", "interval_start_UT", "analyzer_run"])
+    old.save(path)
+    with pytest.raises(ValueError, match="this version"):
+        write_type_ii_workbook(str(path), _payload(), append=True)

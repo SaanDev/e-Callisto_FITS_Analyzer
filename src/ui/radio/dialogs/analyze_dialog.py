@@ -49,6 +49,7 @@ from src.backend.radio.radio_figures import draw_fit_graph, fit_graph_figure, or
 from src.backend.radio.station_names import station_from_filename
 from src.backend.session.analysis_session import DEFAULT_T0_MODE, normalize_t0_mode
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
+from src.ui.radio.dialogs.session_header import SessionHeader
 from src.ui.common.mpl_style import style_axes
 
 #: t0 choices offered by the Analyzer: (session value, label).
@@ -66,8 +67,22 @@ _COMPARISON_COLUMNS = (
 )
 
 
+#: The Analyzer's Excel columns; session_name is the named analysis session (A1f, B2 ...).
+ANALYZER_XLSX_HEADERS = [
+    "Date", "Station", "session_name", "Best_fit", "R_sq", "RMSE",
+    "avg_freq", "avg_freq_err", "Avg_drift", "avg_drift_err",
+    "start_freq", "start_freq_err", "initial_shock_speed", "initial_shock_speed_err",
+    "initial_shock_height", "initial_shock_height_err", "avg_shock_speed", "avg_shock_speed_err",
+    "avg_shock_height", "avg_shock_height_err", "avg_drift_abs",
+    "density_model", "t0_s",
+]
+
+
 class AnalyzeDialog(QDialog):
     sessionChanged = Signal(dict)
+    #: The user picked another named analysis session in the header.
+    sessionSwitchRequested = Signal(str)
+    _WINDOW_TITLE = "Analyzer"
 
     def __init__(
         self,
@@ -84,15 +99,18 @@ class AnalyzeDialog(QDialog):
         self.fundamental = fundamental
         self.harmonic = harmonic
 
-        self.setWindowTitle("Analyzer")
+        self.setWindowTitle(self._WINDOW_TITLE)
         fit_window_to_screen(self, 1100, 700)
+        self._session_name = ""
+        self.session_header = SessionHeader(self)
+        self.session_header.sessionChosen.connect(self.sessionSwitchRequested.emit)
 
         self.time_channels = np.asarray(time_channels, dtype=float).reshape(-1)
         self.time_seconds = self._resolve_time_seconds(self.time_channels, time_seconds)
         self.time = self._build_analysis_time_axis(self.time_seconds)
         self.freq = np.asarray(freqs, dtype=float).reshape(-1)
         self.filename = filename.split(".")[0]
-        self.current_plot_title = f"{self.filename}_Best_Fit"
+        self.current_plot_title = f"{self._title_base()}_Best_Fit"
         #: What the canvas shows, as fit_graph_figure() arguments: "Save Graph" redraws it Origin-style.
         self._graph = None
         self._fit_params = None
@@ -285,6 +303,7 @@ class AnalyzeDialog(QDialog):
         main_layout.addLayout(left_layout, stretch=3)
         main_layout.addWidget(right_scroll, stretch=1)
         main_with_status = QVBoxLayout()
+        main_with_status.addWidget(self.session_header)
         main_with_status.addLayout(main_layout)
         main_with_status.addWidget(self.status)
         self.setLayout(main_with_status)
@@ -557,12 +576,12 @@ class AnalyzeDialog(QDialog):
     def plot_max(self):
         self.canvas.ax.clear()
         self.canvas.ax.scatter(self.time, self.freq, s=10, color='blue')
-        self.canvas.ax.set_title(f"{self.filename}_Maximum_Intensity")
+        self.canvas.ax.set_title(f"{self._title_base()}_Maximum_Intensity")
         self.canvas.ax.set_xlabel("Time (s)")
         self.canvas.ax.set_ylabel("Frequency (MHz)")
         self.canvas.ax.grid(True)
         self.canvas.draw()
-        self.current_plot_title = f"{self.filename}_Maximum_Intensity"
+        self.current_plot_title = f"{self._title_base()}_Maximum_Intensity"
         self._graph = {
             "x": self.time,
             "y": self.freq,
@@ -623,7 +642,7 @@ class AnalyzeDialog(QDialog):
 
         # The best fit is the one Analyzer graph shown in the OriginPro style
         # on screen; "Save Graph" draws the same graph on its own page.
-        self.current_plot_title = f"{self.filename}_Best_Fit"
+        self.current_plot_title = f"{self._title_base()}_Best_Fit"
         variable = "x" if t0 == 0.0 else f"(x − {t0:.2f})"
         self._graph = {
             "x": plot_time,
@@ -734,6 +753,23 @@ class AnalyzeDialog(QDialog):
                 "restore_type_ii_window": bool(self._type_ii_state),
             },
         }
+
+    # --- Named analysis session -----------------------------------------------
+
+    def set_session_choices(self, entries, active_id: str) -> None:
+        """The named sessions ``(id, name, colour)`` and the one this window shows."""
+        self.session_header.set_sessions(list(entries or []), str(active_id or ""))
+        self._session_name = self.session_header.active_name() if entries else ""
+        self._update_session_title()
+
+    def _title_base(self) -> str:
+        name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(getattr(self, "_session_name", "") or ""))
+        return f"{self.filename}_{name}" if name else str(self.filename)
+
+    def _update_session_title(self) -> None:
+        name = str(getattr(self, "_session_name", "") or "")
+        base = self._WINDOW_TITLE
+        self.setWindowTitle(f"{base} — {name}" if name else base)
 
     def restore_session(self, state: dict, *, emit_change: bool = True):
         self._suppress_emit = True
@@ -926,7 +962,7 @@ class AnalyzeDialog(QDialog):
             QMessageBox.information(self, "Save Graph", "Plot the maximum intensities or the best fit first.")
             return
 
-        plot_name = getattr(self, "current_plot_title", None) or f"{self.filename}_Plot"
+        plot_name = getattr(self, "current_plot_title", None) or f"{self._title_base()}_Plot"
 
         file_path, ext = pick_export_path(
             self,
@@ -986,26 +1022,27 @@ class AnalyzeDialog(QDialog):
             try:
                 wb = load_workbook(path)
                 ws = wb.active
+                header = [str(cell.value or "") for cell in next(ws.iter_rows(min_row=1, max_row=1), ())]
+                if "session_name" not in header:
+                    # A workbook from before named sessions: its columns stay as they are,
+                    # and the rows with a session name go to their own sheet.
+                    if "Sessions" in wb.sheetnames:
+                        ws = wb["Sessions"]
+                    else:
+                        ws = wb.create_sheet("Sessions")
+                        ws.append(ANALYZER_XLSX_HEADERS)
             except Exception as e:
                 QMessageBox.critical(self, "Load Error", f"Could not open Excel file:\n{str(e)}")
                 return
         else:
-            path, _ = QFileDialog.getSaveFileName(self, "Save as Excel", f"{self.filename}_data.xlsx",
+            path, _ = QFileDialog.getSaveFileName(self, "Save as Excel", f"{self._title_base()}_data.xlsx",
                                                   "Excel Files (*.xlsx)")
             if not path:
                 return
             try:
                 wb = Workbook()
                 ws = wb.active
-                headers = [
-                    "Date", "Station", "Best_fit", "R_sq", "RMSE",
-                    "avg_freq", "avg_freq_err", "Avg_drift", "avg_drift_err",
-                    "start_freq", "start_freq_err", "initial_shock_speed", "initial_shock_speed_err",
-                    "initial_shock_height", "initial_shock_height_err", "avg_shock_speed", "avg_shock_speed_err",
-                    "avg_shock_height", "avg_shock_height_err", "avg_drift_abs",
-                    "density_model", "t0_s",
-                ]
-                ws.append(headers)
+                ws.append(ANALYZER_XLSX_HEADERS)
             except Exception as e:
                 QMessageBox.critical(self, "Save Error", f"Could not create Excel file:\n{str(e)}")
                 return
@@ -1047,7 +1084,7 @@ class AnalyzeDialog(QDialog):
             avg_height, avg_height_err = extract_val_err(self.avg_shock_height_display)
 
             row = [
-                date, station, best_fit, r2, rmse,
+                date, station, str(self._session_name or ""), best_fit, r2, rmse,
                 avg_freq, avg_freq_err, avg_drift, avg_drift_err,
                 start_freq, start_freq_err, init_speed, init_speed_err,
                 init_height, init_height_err, avg_speed, avg_speed_err,
@@ -1084,7 +1121,7 @@ class AnalyzeDialog(QDialog):
             self.canvas.ax.scatter(x, y, color=colour, s=10)
             self.canvas.ax.set_xlabel(x_label)
             self.canvas.ax.set_ylabel(y_label)
-            self.current_plot_title = f"{self.filename}_{suffix}"
+            self.current_plot_title = f"{self._title_base()}_{suffix}"
             self.canvas.ax.set_title(self.current_plot_title)
             self._graph = {
                 "x": x,

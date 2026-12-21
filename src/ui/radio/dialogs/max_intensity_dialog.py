@@ -39,12 +39,16 @@ from src.backend.radio.radio_figures import fit_graph_figure
 from src.backend.radio.ridge_tracking import DRIFT_ANY, DRIFT_FALLING, RidgeSettings, track_ridge
 from src.ui.radio.dialogs.analyze_dialog import AnalyzeDialog
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
+from src.ui.radio.dialogs.session_header import SessionHeader
 from src.ui.common.mpl_style import style_axes
 from src.version import APP_NAME, APP_VERSION
 
 class MaxIntensityPlotDialog(QDialog):
     sessionChanged = Signal(dict)
     requestOpenAnalyzer = Signal(dict)
+    #: The user picked another named analysis session in the header.
+    sessionSwitchRequested = Signal(str)
+    _WINDOW_TITLE = "Maximum Intensities for Each Time Channel"
 
     def __init__(
         self,
@@ -57,9 +61,12 @@ class MaxIntensityPlotDialog(QDialog):
         time_seconds=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Maximum Intensities for Each Time Channel")
+        self.setWindowTitle(self._WINDOW_TITLE)
         fit_window_to_screen(self, 1000, 700)
         self.filename = filename
+        self._session_name = ""
+        self.session_header = SessionHeader(self)
+        self.session_header.sessionChosen.connect(self.sessionSwitchRequested.emit)
         self.current_plot_type = "MaxIntensityPlot"
         self._analyzer_state = None
         self._type_ii_state = None
@@ -174,6 +181,7 @@ class MaxIntensityPlotDialog(QDialog):
         # Main Layout
         layout = QVBoxLayout()
         layout.setMenuBar(menubar)
+        layout.addWidget(self.session_header)
         layout.addLayout(button_layout)
         layout.addWidget(self.canvas)
         layout.addWidget(self.status)
@@ -235,6 +243,23 @@ class MaxIntensityPlotDialog(QDialog):
             self.sessionChanged.emit(self.session_state())
         except Exception:
             pass
+
+    # --- Named analysis session -----------------------------------------------
+
+    def set_session_choices(self, entries, active_id: str) -> None:
+        """The named sessions ``(id, name, colour)`` and the one this window shows."""
+        self.session_header.set_sessions(list(entries or []), str(active_id or ""))
+        self._session_name = self.session_header.active_name() if entries else ""
+        self._update_session_title()
+
+    def _title_base(self) -> str:
+        name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(getattr(self, "_session_name", "") or ""))
+        return f"{self.filename}_{name}" if name else str(self.filename)
+
+    def _update_session_title(self) -> None:
+        name = str(getattr(self, "_session_name", "") or "")
+        base = self._WINDOW_TITLE
+        self.setWindowTitle(f"{base} — {name}" if name else base)
 
     def restore_session(self, session: dict, *, emit_change: bool = False):
         max_state = dict(session.get("max_intensity") or session) if isinstance(session, dict) else {}
@@ -516,6 +541,8 @@ class MaxIntensityPlotDialog(QDialog):
             return
 
         base_name = self.filename.split(".")[0]
+        if self._session_name:
+            base_name = self._title_base().replace(str(self.filename), base_name, 1)
         suffix = self.current_plot_type.replace(" ", "")
         default_name = f"{base_name}_{suffix}"
 

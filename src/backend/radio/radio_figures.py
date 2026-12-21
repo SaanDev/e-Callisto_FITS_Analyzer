@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import math
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
@@ -859,9 +859,73 @@ class BandTrace:
     line_width: float = 1.8
 
 
+@dataclass(frozen=True)
+class TypeIIEvent:
+    """One band-splitting event: its upper and lower lanes, results and averaging interval.
+
+    The lanes' labels name them on the graph (the named sessions, e.g. "B1",
+    "B2"); ``name`` names the event in the results box and at its interval.
+    """
+
+    name: str
+    bands: Sequence[BandTrace]
+    color: str = ORIGIN_COLORS[0]
+    results: Mapping[str, Any] | None = None
+    interval: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class TypeIIAnnotations:
+    """What the band-splitting figure draws over the spectrum; all off is a clean spectrum."""
+
+    names: bool = True
+    fits: bool = True
+    results: bool = False
+    intervals: bool = False
+
+
+def _results_line(event: TypeIIEvent, *, with_name: bool) -> str:
+    results = dict(event.results or {})
+
+    def _value(key: str, digits: int) -> str | None:
+        try:
+            number = float(results.get(key))
+        except (TypeError, ValueError):
+            return None
+        return f"{number:.{digits}f}" if math.isfinite(number) else None
+
+    parts = []
+    for label, key, digits, unit in (
+        ("X", "compression_ratio", 2, ""),
+        (r"M$\mathregular{_A}$", "alfven_mach_number", 2, ""),
+        (r"V$\mathregular{_A}$", "alfven_speed_km_s", 0, " km/s"),
+        ("B", "magnetic_field_g", 2, " G"),
+    ):
+        value = _value(key, digits)
+        if value is not None:
+            parts.append(f"{label} = {value}{unit}")
+    if not parts:
+        return ""
+    head = f"{event.name}:  " if with_name and event.name else ""
+    return head + ",  ".join(parts)
+
+
+def _lane_label_position(band: BandTrace) -> tuple[float, float] | None:
+    points = np.asarray(list(band.points), dtype=float).reshape(-1, 2) if len(band.points) else np.empty((0, 2))
+    xs, ys = _finite_pairs(points[:, 0], points[:, 1])
+    if xs.size:
+        index = int(np.argmin(xs))
+        return float(xs[index]), float(ys[index])
+    if band.fit is not None:
+        fx, fy = _finite_pairs(*band.fit)
+        if fx.size:
+            return float(fx[0]), float(fy[0])
+    return None
+
+
 def type_ii_spectrum_figure(
     image: SpectrumImage | None,
-    bands: Sequence[BandTrace],
+    bands: Sequence[BandTrace] = (),
     *,
     title: str = "",
     x_label: str = "Time (s)",
@@ -870,38 +934,64 @@ def type_ii_spectrum_figure(
     figsize: tuple[float, float] = SPECTRUM_FIGSIZE,
     ut_start_sec: float | None = None,
     view: Mapping[str, Any] | None = None,
+    events: Sequence[TypeIIEvent] | None = None,
+    annotations: TypeIIAnnotations | None = None,
+    legend: bool = False,
 ) -> Any:
-    """The upper and lower Type II lanes and their fits over the spectrum.
+    """Type II lanes and their fits over the spectrum.
 
+    Either ``bands`` (one analysis, with a legend, as before events) or
+    ``events`` (one or more band-splitting events). ``annotations`` chooses
+    what is drawn over the spectrum for events: lane names, points and fit
+    lines, a results box (X, M_A, V_A, B) and the averaging intervals.
+    With ``legend`` the lane names go in an Origin legend instead of beside
+    the lanes (one event, as the figure looked before events).
     ``ut_start_sec`` labels the time axis in UT; ``view`` (``xlim``/``ylim``)
     reproduces the on-screen zoom.
     """
     from matplotlib.figure import Figure
 
+    legacy = events is None
+    if legacy:
+        events = [TypeIIEvent("", tuple(bands))]
+        annotations = TypeIIAnnotations(names=False, fits=True, results=False, intervals=False)
+    annotations = annotations or TypeIIAnnotations()
+    labelled = legacy or (legend and annotations.names)
+
     with origin_graph_style(text) as style:
         fig = Figure(figsize=figsize, dpi=100, layout="constrained")
         ax = fig.add_subplot(1, 1, 1)
         im = _show_image(ax, image) if image is not None else None
-        for index, band in enumerate(bands):
-            points = np.asarray(list(band.points), dtype=float).reshape(-1, 2) if len(band.points) else np.empty((0, 2))
-            xs, ys = _finite_pairs(points[:, 0], points[:, 1])
-            if xs.size:
-                ax.plot(
-                    xs,
-                    ys,
-                    linestyle="none",
-                    marker=ORIGIN_MARKERS[index % len(ORIGIN_MARKERS)],
-                    markersize=band.marker_size,
-                    color=band.marker_color,
-                    markeredgecolor="#000000",
-                    markeredgewidth=0.8,
-                    label=band.label,
-                    zorder=4,
-                )
-            if band.fit is not None:
-                fx, fy = _finite_pairs(*band.fit)
-                if fx.size:
-                    ax.plot(fx, fy, color=band.line_color, linewidth=band.line_width, label=f"{band.label} fit", zorder=5)
+        for event in events:
+            for index, band in enumerate(event.bands):
+                if not annotations.fits:
+                    continue
+                points = np.asarray(list(band.points), dtype=float).reshape(-1, 2) if len(band.points) else np.empty((0, 2))
+                xs, ys = _finite_pairs(points[:, 0], points[:, 1])
+                if xs.size:
+                    ax.plot(
+                        xs,
+                        ys,
+                        linestyle="none",
+                        marker=ORIGIN_MARKERS[index % len(ORIGIN_MARKERS)],
+                        markersize=band.marker_size,
+                        color=band.marker_color,
+                        markeredgecolor="#000000",
+                        markeredgewidth=0.8,
+                        label=band.label if labelled else None,
+                        zorder=4,
+                    )
+                if band.fit is not None:
+                    fx, fy = _finite_pairs(*band.fit)
+                    if fx.size:
+                        ax.plot(
+                            fx,
+                            fy,
+                            color=band.line_color,
+                            linewidth=band.line_width,
+                            label=f"{band.label} fit" if labelled else None,
+                            zorder=5,
+                        )
         style_origin_axes(ax)
         if image is not None:
             x0, x1, y_bottom, y_top = (float(value) for value in image.extent)
@@ -910,13 +1000,159 @@ def type_ii_spectrum_figure(
             colorbar = fig.colorbar(im, ax=ax, pad=0.02, fraction=0.05)
             _style_colorbar(colorbar, image.colorbar_label, style)
         _apply_view(ax, view)
+        if not legacy:
+            drawn = replace(annotations, names=False) if labelled else annotations
+            _draw_type_ii_annotations(ax, events, drawn, style)
         if ut_start_sec is not None and math.isfinite(float(ut_start_sec)):
             ut_time_axis(ax, float(ut_start_sec))
         ax.set_xlabel(x_label, **style.label_kw())
         ax.set_ylabel(y_label, **style.label_kw())
         if title:
             ax.set_title(title, **style.title_kw())
-        if ax.get_legend_handles_labels()[0]:
+        if labelled and ax.get_legend_handles_labels()[0]:
+            origin_legend(ax, loc="best")
+        _emphasise_ticks(ax, style)
+    return fig
+
+
+def _draw_type_ii_annotations(
+    ax: Any,
+    events: Sequence[TypeIIEvent],
+    annotations: TypeIIAnnotations,
+    text: GraphText,
+) -> None:
+    """Lane names, averaging intervals and the results box of the band-splitting events."""
+    from matplotlib.transforms import blended_transform_factory
+
+    small = max(6.0, text.tick_size - 1.0)
+    label_box = {"boxstyle": "square,pad=0.2", "facecolor": "#ffffff", "edgecolor": "none", "alpha": 0.75}
+    if annotations.names:
+        for event in events:
+            for band in event.bands:
+                position = _lane_label_position(band)
+                if position is None or not band.label:
+                    continue
+                ax.annotate(
+                    band.label,
+                    xy=position,
+                    xytext=(-4, 4),
+                    textcoords="offset points",
+                    ha="right",
+                    va="bottom",
+                    color=band.line_color,
+                    fontsize=small,
+                    fontweight="bold",
+                    bbox=label_box,
+                    zorder=12,
+                    annotation_clip=True,
+                )
+    if annotations.intervals:
+        top = blended_transform_factory(ax.transData, ax.transAxes)
+        for event in events:
+            if event.interval is None:
+                continue
+            try:
+                t0, t1 = sorted(float(value) for value in event.interval)
+            except (TypeError, ValueError):
+                continue
+            if not (math.isfinite(t0) and math.isfinite(t1)):
+                continue
+            for value in (t0, t1):
+                ax.axvline(value, color=event.color, linestyle="--", linewidth=1.2, zorder=6)
+            if event.name:
+                ax.text(
+                    0.5 * (t0 + t1),
+                    0.985,
+                    event.name,
+                    transform=top,
+                    ha="center",
+                    va="top",
+                    color=event.color,
+                    fontsize=small,
+                    fontweight="bold",
+                    bbox=label_box,
+                    zorder=12,
+                    clip_on=True,
+                )
+    if annotations.results:
+        with_names = len(events) > 1 or any(event.name for event in events)
+        lines = [line for line in (_results_line(event, with_name=with_names) for event in events) if line]
+        if lines:
+            ax.text(
+                0.985,
+                0.03,
+                "\n".join(lines),
+                transform=ax.transAxes,
+                ha="right",
+                va="bottom",
+                color="#000000",
+                fontsize=small,
+                bbox={"boxstyle": "square,pad=0.4", "facecolor": "#ffffff", "edgecolor": "#000000", "linewidth": 0.8},
+                zorder=13,
+            )
+
+
+@dataclass(frozen=True)
+class BvrSeries:
+    """One event's magnetic field against shock height, and its power-law fit."""
+
+    name: str
+    heights: Any
+    magnetic: Any
+    fit_x: Any = None
+    fit_y: Any = None
+    fit_label: str = ""
+    marker_color: str = ORIGIN_COLORS[0]
+    line_color: str = ORIGIN_FIT_COLOR
+    marker_size: float = 6.0
+    line_width: float = 1.8
+
+
+def type_ii_bvr_figure(
+    series: Sequence[BvrSeries],
+    *,
+    names: bool = True,
+    fits: bool = True,
+    title: str = "",
+    x_label: str = "Shock Height (Rₛ)",
+    y_label: str = "Magnetic Field (G)",
+    text: GraphText | None = None,
+    figsize: tuple[float, float] = GRAPH_FIGSIZE,
+) -> Any:
+    """B against R for one or more band-splitting events, Origin style.
+
+    ``names`` adds the legend; ``fits`` draws the fitted power laws.
+    """
+    from matplotlib.figure import Figure
+
+    with origin_graph_style(text) as style:
+        fig = Figure(figsize=figsize, dpi=100, layout="constrained")
+        ax = fig.add_subplot(1, 1, 1)
+        for index, item in enumerate(series):
+            xs, ys = _finite_pairs(item.heights, item.magnetic)
+            if xs.size:
+                ax.plot(
+                    xs,
+                    ys,
+                    linestyle="none",
+                    marker=ORIGIN_MARKERS[index % len(ORIGIN_MARKERS)],
+                    markersize=item.marker_size,
+                    color=item.marker_color,
+                    markeredgecolor="#000000" if len(series) > 1 else item.marker_color,
+                    markeredgewidth=0.8,
+                    label=item.name or None,
+                    zorder=3,
+                )
+            if fits:
+                fx, fy = _finite_pairs(item.fit_x, item.fit_y)
+                if fx.size:
+                    ax.plot(fx, fy, color=item.line_color, linewidth=item.line_width, label=item.fit_label or None, zorder=4)
+        style_origin_axes(ax)
+        ax.set_xlabel(x_label, **style.label_kw())
+        ax.set_ylabel(y_label, **style.label_kw())
+        if title:
+            ax.set_title(title, **style.title_kw())
+        if names and ax.get_legend_handles_labels()[0]:
             origin_legend(ax, loc="best")
         _emphasise_ticks(ax, style)
     return fig

@@ -364,8 +364,8 @@ def test_type_ii_report_uses_the_dialogs_origin_figure(monkeypatch):
         def __init__(self):
             self.called = False
 
-        def origin_figure(self):
-            self.called = True
+        def origin_figure(self, scope=None, *, event_id=None, mode=None):
+            self.called = (scope, event_id, mode) == ("active", None, None)
             return main_window_module.fit_graph_figure([1.0, 2.0, 3.0], [95.0, 90.0, 86.0], title="Type II")
 
     fake_dialog = FakeTypeIIDialog()

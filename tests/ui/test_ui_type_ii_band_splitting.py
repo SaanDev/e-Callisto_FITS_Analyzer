@@ -5,7 +5,8 @@ Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 
 The Type II band-splitting window: zoom modes, the UT time axis, custom titles
-and axis labels, the Analyzer run used for each band, and the Excel export.
+and axis labels, the named session used for each band, several events,
+the colormap, annotations and the Excel export.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication
 
+from src.backend.session import analysis_workspace as W
 from src.ui.gui_main import MainWindow, TypeIIBandSplittingDialog
 
 # 09:29:58 UT, the start of the GAURI 2014-11-05 combined file.
@@ -217,52 +219,137 @@ def test_settings_dialog_shows_default_labels_and_edits_them():
 # --- Analyzer runs -----------------------------------------------------------------
 
 
-def test_each_band_keeps_its_analyzer_run_and_the_source_is_chosen():
+def _workspace(*shocks):
+    ws = W.empty_workspace()
+    ids = []
+    for index, (name, shock) in enumerate(shocks):
+        ws, session_id = W.add_session(ws, _session(shock, fit_a=120.0 - 20.0 * index), name=name)
+        ids.append(session_id)
+    return ws, ids
+
+
+def test_each_band_uses_its_named_session_and_the_source_is_chosen():
     _app()
-    dlg = _dialog(_session(B1), ut_start_sec=UT_START)
-    assert dlg.upper_run_combo.currentText().startswith("Run 1")
-    assert dlg.lower_run_combo.currentData() == ""
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    dlg = _dialog(W.flat_session_for(ws), ut_start_sec=UT_START)
+    labels = [dlg.upper_run_combo.itemText(i) for i in range(dlg.upper_run_combo.count())]
+    assert labels[0] == "(none)" and labels[1].startswith("B1") and labels[2].startswith("B2")
+    # Two sessions: nothing is chosen for the user, so there are no inputs yet.
+    assert dlg.upper_run_combo.currentData() == ""
+    assert dlg._analysis_inputs_from_context()["start_freq_mhz"] is None
 
-    dlg.band_combo.setCurrentIndex(1)  # working on the lower band now
-    dlg.restore_session(dict(dlg.session_state(), analyzer=_session(B2, fit_a=100.0)["analyzer"]), emit_change=False)
-    assert dlg.lower_run_combo.currentText().startswith("Run 2")
-    assert dlg.upper_run_combo.currentText().startswith("Run 1")
-
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
+    dlg.lower_run_combo.setCurrentIndex(dlg.lower_run_combo.findData(b2))
     _pick_and_fit(dlg)
     dlg._calculate_parameters()
     upper_result = dict(dlg._results)
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(121.39)
-    assert upper_result["analyzer_run_label"].startswith("Run 1")
-    assert "Run 1" in dlg.analyzer_source_label.text()
+    assert upper_result["source_session_name"] == "B1"
+    assert "B1" in dlg.analyzer_source_label.text()
 
     dlg.source_band_combo.setCurrentIndex(1)
     assert dlg._results == {}
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(99.27)
     dlg._calculate_parameters()
-    assert dlg._results["analyzer_run_label"].startswith("Run 2")
+    assert dlg._results["source_session_name"] == "B2"
     assert dlg._results["compression_ratio"] == pytest.approx(upper_result["compression_ratio"])
     assert dlg._results["alfven_speed_km_s"] != pytest.approx(upper_result["alfven_speed_km_s"])
 
     state = dlg.session_state()["type_ii"]
     assert state["analyzer_source_band"] == "lower"
-    assert len(state["analyzer_runs"]) == 2
+    assert [item["name"] for item in state["sessions"]] == ["B1", "B2"]
+    assert state["events"][0]["analyzer_assignment"] == {"upper": b1, "lower": b2}
     dlg.close()
 
 
-def test_rerunning_the_analyzer_keeps_points_and_the_other_band_result():
+def test_a_single_session_feeds_calculate_without_choosing():
     _app()
-    dlg = _dialog(_session(B1))
+    ws, (a1,) = _workspace(("A1f", B1))
+    dlg = _dialog(W.flat_session_for(ws))
+    assert dlg.upper_run_combo.currentData() == a1
+    assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(121.39)
+    dlg.close()
+
+
+def test_events_keep_their_own_points_sessions_and_results():
+    _app()
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    dlg = _dialog(W.flat_session_for(ws))
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
     _pick_and_fit(dlg)
     dlg._calculate_parameters()
-    before = dict(dlg._results)
+    first_id = dlg._active_event_id
+    first_x = dlg._results["compression_ratio"]
 
-    dlg.band_combo.setCurrentIndex(1)
-    dlg.restore_session(dict(dlg.session_state(), analyzer=_session(B2, fit_a=100.0)["analyzer"]), emit_change=False)
+    assert dlg._new_event("A1f/A1h") is True
+    assert dlg.event_combo.currentText() == "A1f/A1h"
+    assert dlg._upper_points == [] and dlg._results == {}
+    assert dlg.upper_run_combo.currentData() == ""
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
+    dlg._upper_points = [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)]
+    dlg._lower_points = [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)]
+    dlg._fit_both_bands()
+    dlg._calculate_parameters()
+    assert dlg._results["source_session_name"] == "B2"
+    # The first event's lanes are drawn faded while the second is worked on.
+    assert dlg._overlay_items
 
-    assert len(dlg._upper_points) == 3 and len(dlg._lower_points) == 3
-    assert dlg._upper_fit is not None and dlg._lower_fit is not None
-    # The new run went to the lower band; the upper band run still feeds the result.
-    assert dlg._results.get("magnetic_field_g") == pytest.approx(before["magnetic_field_g"])
+    dlg.event_combo.setCurrentIndex(dlg.event_combo.findData(first_id))
+    assert dlg._active_event_id == first_id
+    assert len(dlg._upper_points) == 3
+    assert dlg.upper_run_combo.currentData() == b1
+    assert dlg._results["compression_ratio"] == pytest.approx(first_x)
+
+    events = dlg.session_state()["type_ii"]["events"]
+    assert [event["name"] for event in events] == ["Event 1", "A1f/A1h"]
+    assert len(dlg._events_with_results()) == 2
+
+    assert dlg._rename_event("B1/B2") is True
+    assert dlg.event_combo.currentText() == "B1/B2"
+    assert dlg._delete_event(confirm=False) is True
+    assert [event["name"] for event in dlg._events] == ["A1f/A1h"]
+    dlg.close()
+
+
+def test_colormap_choice_is_kept_and_used_for_the_saved_figure():
+    _app()
+    dlg = _dialog(_session(B1))
+    index = dlg.cmap_combo.findData("inferno")
+    assert index > 0 and dlg.cmap_combo.itemData(0) == ""
+    dlg.cmap_combo.setCurrentIndex(index)
+    assert dlg.session_state()["type_ii"]["plot_style"]["cmap"] == "inferno"
+    assert dlg._effective_cmap().name == "inferno"
+    fig = dlg.origin_figure()
+    assert fig.axes[0].images[0].get_cmap().name.startswith("inferno")
+    dlg.close()
+
+
+def test_saved_figure_has_every_event_or_only_the_active_one():
+    _app()
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    dlg = _dialog(W.flat_session_for(ws))
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
+    _pick_and_fit(dlg)
+    dlg._new_event("A1f/A1h")
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
+    dlg._upper_points = [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)]
+    dlg._lower_points = [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)]
+    dlg._fit_both_bands()
+
+    style = dict(dlg._plot_style, annotate_names=True)
+    dlg._apply_plot_style(style, persist=True)
+    texts_all = [text.get_text() for text in dlg.origin_figure("all").axes[0].texts]
+    active = dlg.origin_figure("active").axes[0]
+    assert "B1" in texts_all and "B2" in texts_all
+    assert dlg.origin_figure("all").axes[0].get_legend() is None
+    # One event keeps its legend; the lane names are in it, not beside the lanes.
+    legend = [text.get_text() for text in active.get_legend().get_texts()]
+    assert "B2" in legend and "B1" not in legend
+    assert "B2" not in [text.get_text() for text in active.texts]
+
+    dlg._apply_plot_style(dict(style, annotate_names=False, annotate_fits=False), persist=True)
+    clean = dlg.origin_figure("all").axes[0]
+    assert not clean.texts and not clean.lines
     dlg.close()
 
 
@@ -272,7 +359,8 @@ def test_rerunning_the_analyzer_keeps_points_and_the_other_band_result():
 def test_export_button_follows_results_and_writes_the_workbook(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     _app()
-    dlg = _dialog(_session(B1), ut_start_sec=UT_START)
+    ws, (a1,) = _workspace(("A1f", B1))
+    dlg = _dialog(W.flat_session_for(ws), ut_start_sec=UT_START)
     assert not dlg.export_button.isEnabled()
     _pick_and_fit(dlg)
     dlg._calculate_parameters()
@@ -285,11 +373,39 @@ def test_export_button_follows_results_and_writes_the_workbook(tmp_path):
     values = dict(zip(header, row))
     assert values["Station"] == "INDIA-GAURI"
     assert values["Date"] == "2014-11-05"
+    assert values["event_name"] == "Event 1"
+    assert values["upper_session"] == "A1f"
+    assert values["source_session"] == "A1f"
     assert values["interval_start_UT"] == "09:29:59"
     assert values["magnetic_field_B"] == pytest.approx(dlg._results["magnetic_field_g"])
     assert values["alfven_mach_number_MA"] == pytest.approx(dlg._results["alfven_mach_number"])
-    assert values["analyzer_run"].startswith("Run 1")
     assert "BvR" in wb.sheetnames
+    dlg.close()
+
+
+def test_export_writes_one_row_per_event_with_results(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    _app()
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    dlg = _dialog(W.flat_session_for(ws), ut_start_sec=UT_START)
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
+    _pick_and_fit(dlg)
+    dlg._calculate_parameters()
+    dlg._new_event("A1f/A1h")
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
+    _pick_and_fit(dlg)
+    dlg._calculate_parameters()
+
+    path = tmp_path / "events.xlsx"
+    assert dlg._export_results(str(path), scope="all") is True
+    rows = list(openpyxl.load_workbook(path)["Summary"].iter_rows(values_only=True))
+    names = [dict(zip(rows[0], row))["event_name"] for row in rows[1:]]
+    assert names == ["Event 1", "A1f/A1h"]
+
+    only = tmp_path / "active.xlsx"
+    assert dlg._export_results(str(only), scope="active") is True
+    rows = list(openpyxl.load_workbook(only)["Summary"].iter_rows(values_only=True))
+    assert [dict(zip(rows[0], row))["event_name"] for row in rows[1:]] == ["A1f/A1h"]
     dlg.close()
 
 
@@ -307,21 +423,21 @@ def _main_window():
     return win
 
 
-def test_main_window_remembers_both_runs_made_before_the_window_opens():
+def test_main_window_offers_every_named_session_to_band_splitting():
     _app()
     win = _main_window()
-    win._on_analysis_session_changed(_session(B1), source="analyzer", log_message=False, mark_dirty=False)
-    win._on_analysis_session_changed(_session(B2, fit_a=100.0), source="analyzer", log_message=False, mark_dirty=False)
-
-    type_ii = win._analysis_session["type_ii"]
-    assert len(type_ii["analyzer_runs"]) == 2
-    assert all(type_ii["analyzer_assignment"].values())
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    win._set_analysis_workspace(ws, mark_dirty=False)
 
     dlg = win._open_or_focus_type_ii_dialog()
     assert dlg is not None
     assert dlg.ut_start_sec == pytest.approx(UT_START)
-    assert dlg.upper_run_combo.currentText().startswith("Run 1")
-    assert dlg.lower_run_combo.currentText().startswith("Run 2")
+    assert [item["name"] for item in dlg._named_sessions()] == ["B1", "B2"]
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
+    dlg.lower_run_combo.setCurrentIndex(dlg.lower_run_combo.findData(b2))
+    QApplication.processEvents()
+    event = win._workspace()["type_ii"]["events"][0]
+    assert event["analyzer_assignment"] == {"upper": b1, "lower": b2}
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(121.39)
     dlg.close()
     win.close()
@@ -331,25 +447,24 @@ def test_main_window_keeps_picked_points_when_the_analyzer_reruns():
     _app()
     win = _main_window()
     win._on_analysis_session_changed(_session(B1), source="analyzer", log_message=False, mark_dirty=False)
+    assert W.session_names(win._workspace()) == ["A1"]
     dlg = win._open_or_focus_type_ii_dialog()
+    # One session: it feeds Calculate without being chosen.
+    assert dlg._selected_run_id() == win._workspace()["sessions"][0]["id"]
     _pick_and_fit(dlg)
-    dlg._emit_session_changed()
+    dlg._calculate_parameters()
     QApplication.processEvents()
+    assert dlg._results
 
-    dlg.band_combo.setCurrentIndex(1)
-    # An Analyzer window holding an older Type II copy (no runs) sends a new run.
+    # An Analyzer window holding an older band-splitting copy reruns the fit of A1.
     stale = dict(_session(B2, fit_a=100.0), type_ii={})
-    stale["type_ii"] = {
-        "upper": dict(win._analysis_session["type_ii"]["upper"]),
-        "lower": dict(win._analysis_session["type_ii"]["lower"]),
-        "upper_fit": win._analysis_session["type_ii"]["upper_fit"],
-        "lower_fit": win._analysis_session["type_ii"]["lower_fit"],
-    }
     win._on_analysis_session_changed(stale, source="analyzer", log_message=False, mark_dirty=False)
 
     assert len(dlg._upper_points) == 3 and len(dlg._lower_points) == 3
-    assert len(win._analysis_session["type_ii"]["analyzer_runs"]) == 2
-    assert dlg.lower_run_combo.currentText().startswith("Run 2")
-    assert dlg.upper_run_combo.currentText().startswith("Run 1")
+    assert dlg._upper_fit is not None and dlg._lower_fit is not None
+    assert W.session_names(win._workspace()) == ["A1"]
+    # The inputs changed under the result, so it has to be calculated again.
+    assert dlg._results == {}
+    assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(99.27)
     dlg.close()
     win.close()

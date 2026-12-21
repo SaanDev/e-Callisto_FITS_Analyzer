@@ -90,6 +90,12 @@ class ProjectReportInput:
     light_curve: Mapping[str, Any] = field(default_factory=dict)
     analysis_session: Mapping[str, Any] | None = None
     analysis_row: Mapping[str, Any] = field(default_factory=dict)
+    #: Every named analysis session: ``{"name", "session"}`` (a flat session).
+    #: Empty for a project from before named sessions (``analysis_session`` alone).
+    analysis_sessions: Sequence[Mapping[str, Any]] = field(default_factory=tuple)
+    #: Every band-splitting event: ``{"name", "upper_session", "lower_session",
+    #: "source_session", "results"}``.
+    type_ii_events: Sequence[Mapping[str, Any]] = field(default_factory=tuple)
     project_path: str = ""
     fits_primary: str = ""
     station: str = ""
@@ -396,8 +402,12 @@ def _fit_equation_text(fit: Mapping[str, Any], t0_s: Any = 0.0) -> str | None:
 
 
 def _analysis_pairs(report: ProjectReportInput) -> list[tuple[str, Any]]:
-    row = _as_mapping(report.analysis_row)
-    sess = _as_mapping(report.analysis_session)
+    return _session_pairs(report.analysis_session, report.analysis_row)
+
+
+def _session_pairs(session: Mapping[str, Any] | None, row: Mapping[str, Any] | None = None) -> list[tuple[str, Any]]:
+    row = _as_mapping(row)
+    sess = _as_mapping(session)
     analyzer = _as_mapping(sess.get("analyzer"))
     fit = _as_mapping(analyzer.get("fit_params"))
     shock = _as_mapping(analyzer.get("shock_summary"))
@@ -421,7 +431,11 @@ def _analysis_pairs(report: ProjectReportInput) -> list[tuple[str, Any]]:
 
 def _type_ii_pairs(session: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
     type_ii = _as_mapping(_as_mapping(session).get("type_ii"))
-    results = _as_mapping(type_ii.get("results"))
+    return _type_ii_result_pairs(type_ii.get("results"))
+
+
+def _type_ii_result_pairs(results: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
+    results = _as_mapping(results)
     return [
         ("Start time (s)", results.get("start_time_s")),
         ("End time (s)", results.get("end_time_s")),
@@ -432,6 +446,93 @@ def _type_ii_pairs(session: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
         ("Magnetic field (G)", results.get("magnetic_field_g")),
         ("Warning", results.get("warning")),
     ]
+
+
+def _session_overview_rows(sessions: Sequence[Mapping[str, Any]]) -> list[list[Any]]:
+    rows = []
+    for entry in sessions:
+        sess = _as_mapping(_as_mapping(entry).get("session"))
+        analyzer = _as_mapping(sess.get("analyzer"))
+        fit = _as_mapping(analyzer.get("fit_params"))
+        shock = _as_mapping(analyzer.get("shock_summary"))
+        rows.append([
+            _as_mapping(entry).get("name") or "",
+            _fit_equation_text(fit, analyzer.get("t0_s")) or "Not fitted",
+            _fmt_number(fit.get("r2"), 4) if fit.get("r2") is not None else "",
+            _fmt_number(shock.get("start_freq_mhz"), 5) if shock.get("start_freq_mhz") is not None else "",
+            _fmt_number(shock.get("avg_shock_speed_km_s"), 5) if shock.get("avg_shock_speed_km_s") is not None else "",
+            _fmt_number(shock.get("avg_shock_height_rs"), 4) if shock.get("avg_shock_height_rs") is not None else "",
+            analyzer.get("fold", ""),
+        ])
+    return rows
+
+
+def _event_overview_rows(events: Sequence[Mapping[str, Any]]) -> list[list[Any]]:
+    rows = []
+    for entry in events:
+        event = _as_mapping(entry)
+        results = _as_mapping(event.get("results"))
+
+        def _num(key: str, digits: int = 4) -> str:
+            value = results.get(key)
+            return _fmt_number(value, digits) if value is not None else ""
+
+        rows.append([
+            event.get("name") or "",
+            event.get("upper_session") or "",
+            event.get("lower_session") or "",
+            _num("compression_ratio"),
+            _num("alfven_mach_number"),
+            _num("alfven_speed_km_s", 5),
+            _num("magnetic_field_g"),
+        ])
+    return rows
+
+
+def _add_named_analysis(story: list[Any], rl, styles, report: ProjectReportInput, width: float) -> None:
+    """Overview tables, then one part per named session and per band-splitting event."""
+    Paragraph = rl["Paragraph"]
+    Spacer = rl["Spacer"]
+    KeepTogether = rl["KeepTogether"]
+    inch = rl["inch"]
+    sessions = [entry for entry in list(report.analysis_sessions or []) if isinstance(entry, Mapping)]
+    events = [entry for entry in list(report.type_ii_events or []) if isinstance(entry, Mapping)]
+
+    _section(story, rl, styles, "Analysis Overview")
+    if sessions:
+        story.append(Paragraph("Analysis sessions", styles["Heading3"]))
+        story.append(_grid_table(
+            rl, styles,
+            ("Session", "Fit", "R2", "Start freq. (MHz)", "Avg speed (km/s)", "Avg height (Rs)", "Fold"),
+            _session_overview_rows(sessions),
+            width,
+        ))
+        story.append(Spacer(1, 0.12 * inch))
+    if events:
+        story.append(Paragraph("Type II band-splitting events", styles["Heading3"]))
+        story.append(_grid_table(
+            rl, styles,
+            ("Event", "Upper band", "Lower band", "X", "M_A", "V_A (km/s)", "B (G)"),
+            _event_overview_rows(events),
+            width,
+        ))
+        story.append(Spacer(1, 0.12 * inch))
+
+    for entry in sessions:
+        block = [Paragraph(f"Session {escape(str(entry.get('name') or ''))}", styles["Heading3"])]
+        block.append(_pair_table(rl, styles, _session_pairs(entry.get("session")), width))
+        block.append(Spacer(1, 0.1 * inch))
+        story.append(KeepTogether(block))
+    for entry in events:
+        pairs = [
+            ("Upper band session", entry.get("upper_session")),
+            ("Lower band session", entry.get("lower_session")),
+            ("Analyzer inputs from", entry.get("source_session")),
+        ] + _type_ii_result_pairs(entry.get("results"))
+        block = [Paragraph(f"Type II event {escape(str(entry.get('name') or ''))}", styles["Heading3"])]
+        block.append(_pair_table(rl, styles, pairs, width))
+        block.append(Spacer(1, 0.1 * inch))
+        story.append(KeepTogether(block))
 
 
 def _fit_image(rl, image_bytes: bytes, max_width: float, max_height: float):
@@ -804,12 +905,15 @@ def generate_project_report_pdf(
         story.append(PageBreak())
 
         _emit(progress_cb, 34, "Adding analysis sections...")
-        _section(story, rl, styles, "Analysis Summary")
-        story.append(_pair_table(rl, styles, _analysis_pairs(report), doc.width))
-        story.append(Spacer(1, 0.12 * inch))
-        _section(story, rl, styles, "Type II Results")
-        story.append(_pair_table(rl, styles, _type_ii_pairs(report.analysis_session), doc.width))
-        story.append(Spacer(1, 0.12 * inch))
+        if report.analysis_sessions or report.type_ii_events:
+            _add_named_analysis(story, rl, styles, report, doc.width)
+        else:
+            _section(story, rl, styles, "Analysis Summary")
+            story.append(_pair_table(rl, styles, _analysis_pairs(report), doc.width))
+            story.append(Spacer(1, 0.12 * inch))
+            _section(story, rl, styles, "Type II Results")
+            story.append(_pair_table(rl, styles, _type_ii_pairs(report.analysis_session), doc.width))
+            story.append(Spacer(1, 0.12 * inch))
 
     figure_items = [fig for fig in list(report.figures or []) if fig]
     if not figure_items and report.has_radio:

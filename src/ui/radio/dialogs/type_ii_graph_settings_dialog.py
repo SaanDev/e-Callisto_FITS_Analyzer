@@ -83,6 +83,14 @@ _LABEL_ROWS = (
     ("bvr_y_label", "B vs R y label"),
 )
 
+#: The annotation switches: what the band-splitting graphs draw over the spectrum.
+_ANNOTATION_ROWS = (
+    ("annotate_names", "Event and lane names", "Name each lane (its session, e.g. B1) at its first point."),
+    ("annotate_fits", "Points and fit lines", "The picked points and the fitted power laws."),
+    ("annotate_results", "Results box", "X, M_A, V_A and B of each event in a box on the spectrum."),
+    ("annotate_intervals", "Interval markers", "Dashed lines at each event's averaging interval, with its name."),
+)
+
 
 class TypeIIGraphSettingsDialog(QDialog):
     previewStyleChanged = Signal(dict)
@@ -124,6 +132,7 @@ class TypeIIGraphSettingsDialog(QDialog):
         root.addWidget(scroll, 1)
 
         groups_layout.addWidget(self._build_labels_group())
+        groups_layout.addWidget(self._build_annotations_group())
         groups_layout.addWidget(self._build_text_group())
         groups_layout.addWidget(
             self._build_series_group(
@@ -184,6 +193,22 @@ class TypeIIGraphSettingsDialog(QDialog):
             edit.setMaxLength(200)
             layout.addRow(row_label, edit)
             self.label_edits[key] = edit
+        return box
+
+    def _build_annotations_group(self) -> QGroupBox:
+        box = QGroupBox("Annotations")
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(6)
+        hint = QLabel("What the graphs, saved figures and report draw over the spectrum. All off gives a clean spectrum.")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.annotation_checks: dict[str, QCheckBox] = {}
+        for key, label, tip in _ANNOTATION_ROWS:
+            check = QCheckBox(label)
+            check.setToolTip(tip)
+            layout.addWidget(check)
+            self.annotation_checks[key] = check
         return box
 
     def set_label_defaults(self, label_defaults: dict[str, str]) -> None:
@@ -294,6 +319,8 @@ class TypeIIGraphSettingsDialog(QDialog):
         self.font_combo.currentFontChanged.connect(self._on_control_changed)
         for edit in self.label_edits.values():
             edit.textChanged.connect(self._on_control_changed)
+        for check in self.annotation_checks.values():
+            check.toggled.connect(self._on_control_changed)
         for control in (
             self.upper_line_color_btn,
             self.upper_marker_color_btn,
@@ -332,6 +359,9 @@ class TypeIIGraphSettingsDialog(QDialog):
             "bvr_line_width": int(self.bvr_line_width_spin.value()),
             "bvr_marker_size": int(self.bvr_marker_size_spin.value()),
             **{key: edit.text().strip() for key, edit in self.label_edits.items()},
+            **{key: bool(check.isChecked()) for key, check in self.annotation_checks.items()},
+            # The colormap is chosen in the band-splitting window; keep it as applied.
+            "cmap": str(self._applied_style.get("cmap") or ""),
         }
 
     def current_style(self) -> dict[str, Any]:
@@ -374,6 +404,8 @@ class TypeIIGraphSettingsDialog(QDialog):
             self.bvr_marker_size_spin.setValue(int(src.get("bvr_marker_size", 8) or 8))
             for key, edit in self.label_edits.items():
                 edit.setText(str(src.get(key) or ""))
+            for key, check in self.annotation_checks.items():
+                check.setChecked(bool(src.get(key, self._defaults.get(key, False))))
         finally:
             self._syncing = False
 
