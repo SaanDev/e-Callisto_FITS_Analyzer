@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from src.ui.common.i18n import tr
+
 
 EXPORT_LAYOUT_VISIBLE = "visible"
 EXPORT_LAYOUT_GRID = "grid"
@@ -44,16 +46,16 @@ class ComparisonExportDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Export Comparison")
+        self.setWindowTitle(tr("Export Comparison"))
         self.setModal(True)
         self.setMinimumWidth(440)
 
         options = initial_options or ComparisonExportOptions()
 
-        self.visible_radio = QRadioButton("Visible View", self)
-        self.visible_radio.setToolTip("Export the comparison exactly as it appears in the current window.")
-        self.grid_radio = QRadioButton("Grid / Table Layout", self)
-        self.grid_radio.setToolTip("Export a compact publication-style matrix of all comparison panels.")
+        self.visible_radio = QRadioButton(tr("Visible View"), self)
+        self.visible_radio.setToolTip(tr("Export the comparison exactly as it appears in the current window."))
+        self.grid_radio = QRadioButton(tr("Grid / Table Layout"), self)
+        self.grid_radio.setToolTip(tr("Export a compact publication-style matrix of all comparison panels."))
         self.layout_group = QButtonGroup(self)
         self.layout_group.addButton(self.visible_radio)
         self.layout_group.addButton(self.grid_radio)
@@ -62,13 +64,13 @@ class ComparisonExportDialog(QDialog):
         else:
             self.visible_radio.setChecked(True)
 
-        layout_group = QGroupBox("Layout", self)
+        layout_group = QGroupBox(tr("Layout"), self)
         layout_box = QVBoxLayout(layout_group)
         layout_box.addWidget(self.visible_radio)
         layout_box.addWidget(self.grid_radio)
 
         self.columns_combo = QComboBox(self)
-        self.columns_combo.addItem("Auto", None)
+        self.columns_combo.addItem(tr("Auto"), None)
         for value in (2, 3, 4):
             self.columns_combo.addItem(str(value), value)
         index = self.columns_combo.findData(options.columns)
@@ -81,14 +83,14 @@ class ComparisonExportDialog(QDialog):
         self.dpi_spin.setSuffix(" DPI")
         self.dpi_spin.setValue(int(options.dpi))
 
-        self.grid_group = QGroupBox("Grid / Table Options", self)
+        self.grid_group = QGroupBox(tr("Grid / Table Options"), self)
         grid_form = QFormLayout(self.grid_group)
-        grid_form.addRow("Columns", self.columns_combo)
-        grid_form.addRow("Overall title", self.title_edit)
-        grid_form.addRow("Raster resolution", self.dpi_spin)
+        grid_form.addRow(tr("Columns"), self.columns_combo)
+        grid_form.addRow(tr("Overall title"), self.title_edit)
+        grid_form.addRow(tr("Raster resolution"), self.dpi_spin)
 
         self.note_label = QLabel(
-            "Grid exports use a shared time axis, each station's native frequency range, and a white publication-style background.",
+            tr("Grid exports use a shared time axis, each station's native frequency range, and a white publication-style background."),
             self,
         )
         self.note_label.setWordWrap(True)

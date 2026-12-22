@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import os
 
+from src.ui.common.i18n import tr
+
 RECENT_FITS_KEY = "recent/fits"
 RECENT_PROJECTS_KEY = "recent/projects"
 MAX_RECENT_ENTRIES = 10
@@ -132,7 +134,7 @@ def fits_entry_label(paths) -> str:
         return ""
     if len(names) == 1:
         return names[0]
-    return f"{names[0]} (+{len(names) - 1} more)"
+    return tr("{name} (+{count} more)").format(name=names[0], count=len(names) - 1)
 
 
 def classify_dropped_paths(paths) -> tuple[str | None, object]:
@@ -145,14 +147,14 @@ def classify_dropped_paths(paths) -> tuple[str | None, object]:
     """
     files = [str(path) for path in list(paths or []) if str(path or "").strip()]
     if not files:
-        return None, "Nothing to open."
+        return None, tr("Nothing to open.")
     projects = [path for path in files if is_project_path(path)]
     fits_files = [path for path in files if is_fits_path(path)]
     others = [os.path.basename(path) for path in files if not is_project_path(path) and not is_fits_path(path)]
     if others:
-        return None, "Only FITS files (.fit, .fits, .fit.gz, .fits.gz) and projects (.efaproj, .ecsolar) can be opened:\n" + "\n".join(others)
+        return None, tr("Only FITS files (.fit, .fits, .fit.gz, .fits.gz) and projects (.efaproj, .ecsolar) can be opened:\n") + "\n".join(others)
     if projects:
         if len(files) == 1:
             return "project", projects[0]
-        return None, "Drop one project file on its own, or FITS files only."
+        return None, tr("Drop one project file on its own, or FITS files only.")
     return "fits", fits_files

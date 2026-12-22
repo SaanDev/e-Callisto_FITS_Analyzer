@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 
 class _ColorButton(QPushButton):
@@ -31,7 +32,7 @@ class _ColorButton(QPushButton):
 
     def __init__(self, title: str, color: str, parent=None):
         super().__init__(parent)
-        self._title = str(title or "Choose Color")
+        self._title = str(title or tr("Choose Color"))
         self._color = str(color or "#00e5ff")
         self.clicked.connect(self._choose_color)
         self._update_ui()
@@ -72,7 +73,7 @@ class LightCurveSettingsDialog(QDialog):
 
     def __init__(self, *, initial_settings: dict[str, Any], defaults: dict[str, Any], parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Light Curve Settings")
+        self.setWindowTitle(tr("Light Curve Settings"))
         self.setModal(False)
         fit_window_to_screen(self, 420, 280)
 
@@ -87,46 +88,46 @@ class LightCurveSettingsDialog(QDialog):
         form = QFormLayout()
         form.setSpacing(8)
 
-        self.single_curve_chk = QCheckBox("Single light curve")
-        self.multi_curve_chk = QCheckBox("Multiple light curves")
-        form.addRow("Mode", self._pack_row(self.single_curve_chk, self.multi_curve_chk))
+        self.single_curve_chk = QCheckBox(tr("Single light curve"))
+        self.multi_curve_chk = QCheckBox(tr("Multiple light curves"))
+        form.addRow(tr("Mode"), self._pack_row(self.single_curve_chk, self.multi_curve_chk))
 
-        self.color_btn = _ColorButton("Choose light curve color", self._settings.get("line_color", "#00e5ff"))
-        form.addRow("Color", self.color_btn)
+        self.color_btn = _ColorButton(tr("Choose light curve color"), self._settings.get("line_color", "#00e5ff"))
+        form.addRow(tr("Color"), self.color_btn)
 
         self.line_width_spin = QDoubleSpinBox()
         self.line_width_spin.setRange(0.5, 12.0)
         self.line_width_spin.setSingleStep(0.5)
         self.line_width_spin.setDecimals(1)
-        form.addRow("Thickness", self.line_width_spin)
+        form.addRow(tr("Thickness"), self.line_width_spin)
 
         self.vertical_scale_spin = QDoubleSpinBox()
         self.vertical_scale_spin.setRange(0.1, 5.0)
         self.vertical_scale_spin.setSingleStep(0.1)
         self.vertical_scale_spin.setDecimals(1)
-        form.addRow("Vertical Scale", self.vertical_scale_spin)
+        form.addRow(tr("Vertical Scale"), self.vertical_scale_spin)
 
         self.opacity_spin = QDoubleSpinBox()
         self.opacity_spin.setRange(0.1, 1.0)
         self.opacity_spin.setSingleStep(0.05)
         self.opacity_spin.setDecimals(2)
-        form.addRow("Opacity", self.opacity_spin)
+        form.addRow(tr("Opacity"), self.opacity_spin)
 
         self.line_style_combo = QComboBox()
         self.line_style_combo.addItems(["solid", "dashed", "dotted"])
-        form.addRow("Line Style", self.line_style_combo)
+        form.addRow(tr("Line Style"), self.line_style_combo)
 
-        self.show_frequency_label_chk = QCheckBox("Show frequency labels")
-        form.addRow("Labels", self.show_frequency_label_chk)
+        self.show_frequency_label_chk = QCheckBox(tr("Show frequency labels"))
+        form.addRow(tr("Labels"), self.show_frequency_label_chk)
 
         root.addLayout(form)
         root.addStretch(1)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        self.apply_button = QPushButton("Apply")
-        self.reset_button = QPushButton("Reset to Defaults")
-        self.close_button = QPushButton("Close")
+        self.apply_button = QPushButton(tr("Apply"))
+        self.reset_button = QPushButton(tr("Reset to Defaults"))
+        self.close_button = QPushButton(tr("Close"))
         buttons.addWidget(self.apply_button)
         buttons.addWidget(self.reset_button)
         buttons.addWidget(self.close_button)

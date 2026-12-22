@@ -13,6 +13,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QWidget
 
+from src.ui.common.i18n import tr
+
 
 def session_icon(color: str, size: int = 12) -> QIcon:
     """A small square in a named session's colour."""
@@ -36,10 +38,10 @@ class SessionHeader(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        self.label = QLabel("Analysis session:")
+        self.label = QLabel(tr("Analysis session:"))
         self.combo = QComboBox()
         self.combo.setMinimumContentsLength(10)
-        self.combo.setToolTip("The named analysis session (lane) shown in this window. Manage sessions in the main window.")
+        self.combo.setToolTip(tr("The named analysis session (lane) shown in this window. Manage sessions in the main window."))
         layout.addWidget(self.label)
         layout.addWidget(self.combo)
         self._syncing = False
@@ -70,7 +72,7 @@ class SessionHeader(QWidget):
             self.sessionChosen.emit(session_id)
 
 
-def ask_name(parent, title: str, label: str, *, text: str = "", placeholder: str = "e.g. A1f, B2 or Lane 1") -> str | None:
+def ask_name(parent, title: str, label: str, *, text: str = "", placeholder: str = "") -> str | None:
     """A name the user types (any text); None when cancelled. OK stays off while the field is empty."""
     from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout
 
@@ -79,7 +81,7 @@ def ask_name(parent, title: str, label: str, *, text: str = "", placeholder: str
     layout = QVBoxLayout(dialog)
     layout.addWidget(QLabel(label))
     edit = QLineEdit(str(text or ""))
-    edit.setPlaceholderText(placeholder)
+    edit.setPlaceholderText(placeholder or tr("e.g. A1f, B2 or Lane 1"))
     edit.setMaxLength(40)
     edit.selectAll()
     layout.addWidget(edit)

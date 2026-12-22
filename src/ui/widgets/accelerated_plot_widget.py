@@ -24,6 +24,7 @@ from src.backend.radio.frequency_axis import (
 from src.backend.space_weather.goes_overlay import GOES_OVERLAY_CHANNEL_ORDER, goes_class_ticks_for_limits, goes_flux_axis_limits
 from src.backend.radio.swaves import format_log_frequency, log_frequency_ticks
 from src.ui.common.font_utils import normalize_font_family
+from src.ui.common.i18n import tr
 from src.ui.widgets.responsive import fit_plot_title
 
 try:
@@ -371,7 +372,7 @@ class AcceleratedPlotWidget(QWidget):
         self._interaction_timer.timeout.connect(self._emit_interaction_finished)
 
         if not self._available:
-            label = QLabel("Hardware-accelerated plotting unavailable.")
+            label = QLabel(tr("Hardware-accelerated plotting unavailable."))
             label.setStyleSheet("padding: 6px;")
             layout.addWidget(label)
             return

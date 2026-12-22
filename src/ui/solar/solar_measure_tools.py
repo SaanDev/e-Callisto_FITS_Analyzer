@@ -16,13 +16,13 @@ All science math lives in the pure backends (``image_measure``, ``coronagraph``)
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Mapping, NamedTuple, Sequence
+from typing import Any, Callable, Mapping, NamedTuple, Sequence
 
 import numpy as np
 import pyqtgraph as pg
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, QT_TRANSLATE_NOOP, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -68,6 +68,7 @@ from src.backend.solar.image_measure import (
     spherical_bubble_height_rsun,
 )
 from src.backend.solar.solar_data_analysis import frame_observation_time
+from src.ui.common.i18n import english, tr
 from src.ui.solar.solar_surface_tools import SurfaceTool
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.widgets.responsive import scroll_page
@@ -77,13 +78,23 @@ from src.ui.widgets.responsive import scroll_page
 _FIT_ORDER_LABELS = {
     degree: label
     for degree, label in (
-        (1, "Linear (1st order)"),
-        (2, "Quadratic (2nd order)"),
-        (3, "Cubic (3rd order)"),
+        (1, QT_TRANSLATE_NOOP("", "Linear (1st order)")),
+        (2, QT_TRANSLATE_NOOP("", "Quadratic (2nd order)")),
+        (3, QT_TRANSLATE_NOOP("", "Cubic (3rd order)")),
     )
     if degree <= MAX_HEIGHT_TIME_ORDER
 }
-_FIT_ORDER_NAMES = {1: "linear", 2: "quadratic", 3: "cubic"}
+_FIT_ORDER_NAMES = {
+    1: QT_TRANSLATE_NOOP("", "linear"),
+    2: QT_TRANSLATE_NOOP("", "quadratic"),
+    3: QT_TRANSLATE_NOOP("", "cubic"),
+}
+#: What a fit is made from: clicks on the front, circle fits, or recorded models.
+_FIT_NOUNS = {
+    "picks": QT_TRANSLATE_NOOP("", "picks"),
+    "frames": QT_TRANSLATE_NOOP("", "frames"),
+    "commits": QT_TRANSLATE_NOOP("", "commits"),
+}
 
 
 class LineProfileDialog(QDialog):
@@ -91,7 +102,7 @@ class LineProfileDialog(QDialog):
 
     def __init__(self, distances_arcsec, intensities, *, title: str, unit: str = "DN", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Intensity Profile")
+        self.setWindowTitle(tr("Intensity Profile"))
         fit_window_to_screen(self, 720, 420)
         layout = QVBoxLayout(self)
         self._figure = Figure(figsize=(6.4, 3.6))
@@ -114,7 +125,7 @@ class JMapDialog(QDialog):
 
     def __init__(self, jmap_image, radii_arcsec, *, title: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("HI J-map (time–elongation)")
+        self.setWindowTitle(tr("HI J-map (time–elongation)"))
         fit_window_to_screen(self, 720, 460)
         layout = QVBoxLayout(self)
         self._figure = Figure(figsize=(6.4, 3.8))
@@ -151,17 +162,21 @@ class TrackingPanel(QWidget):
 
     # Column layout per tracking source.
     _HEADERS = {
-        "height_time": ["Time (UT)", "t (s)", "Height (R☉)", "PA (°)"],
+        "height_time": [QT_TRANSLATE_NOOP("", "Time (UT)"), "t (s)", QT_TRANSLATE_NOOP("", "Height (R☉)"),
+                        QT_TRANSLATE_NOOP("", "PA (°)")],
         # Height is the spherical-bubble 1 R☉ + 2r that is fitted; the radius it
         # comes from sits beside it, and the geometric lead rides in the tooltip.
-        "circle_fit": ["Time (UT)", "t (s)", "Height (R☉)", "Radius (R☉)", "PA (°)", "N"],
+        "circle_fit": [QT_TRANSLATE_NOOP("", "Time (UT)"), "t (s)", QT_TRANSLATE_NOOP("", "Height (R☉)"),
+                       QT_TRANSLATE_NOOP("", "Radius (R☉)"), QT_TRANSLATE_NOOP("", "PA (°)"), "N"],
         # Six visible columns is this panel's practical limit, so tilt, kappa,
         # the viewpoint count and every error bar ride in the row tooltip —
         # the same split refresh_circles already uses for rms and centre.
-        "gcs": ["Time (UT)", "t (s)", "Apex (R☉)", "Lon (°)", "Lat (°)", "α (°)"],
+        "gcs": [QT_TRANSLATE_NOOP("", "Time (UT)"), "t (s)", QT_TRANSLATE_NOOP("", "Apex (R☉)"),
+                QT_TRANSLATE_NOOP("", "Lon (°)"), QT_TRANSLATE_NOOP("", "Lat (°)"), "α (°)"],
         # The shock's shape parameters (ε, α, tilt), its semi-axes and error bars
         # ride in the row tooltip for the same reason.
-        "shock": ["Time (UT)", "t (s)", "Apex (R☉)", "Lon (°)", "Lat (°)", "κ"],
+        "shock": [QT_TRANSLATE_NOOP("", "Time (UT)"), "t (s)", QT_TRANSLATE_NOOP("", "Apex (R☉)"),
+                  QT_TRANSLATE_NOOP("", "Lon (°)"), QT_TRANSLATE_NOOP("", "Lat (°)"), "κ"],
     }
 
     def __init__(self, parent: Any = None, *, scrolling: bool = False):
@@ -190,24 +205,24 @@ class TrackingPanel(QWidget):
 
         # No section title here: the panel already reads as the CME tracking area
         # from the graph's own labels, and the map header carries the frame title.
-        self.auto_advance_check = QCheckBox("Auto-advance frame after each pick")
+        self.auto_advance_check = QCheckBox(tr("Auto-advance frame after each pick"))
         self.auto_advance_check.setChecked(True)
         self.auto_advance_check.setToolTip(
-            "After you click the CME front, jump straight to the next frame so a\n"
-            "whole sequence can be tracked with one click per frame."
+            tr("After you click the CME front, jump straight to the next frame so a\n"
+               "whole sequence can be tracked with one click per frame.")
         )
         layout.addWidget(self.auto_advance_check)
 
         # Circle-fit-only controls. They sit here rather than in the measure
         # toolbar because they pair with auto-advance and the bar is already full.
-        self.lock_center_check = QCheckBox("Lock centre")
+        self.lock_center_check = QCheckBox(tr("Lock centre"))
         self.lock_center_check.setToolTip(
-            "Freeze the circle centre at its current fitted value; later frames then\n"
-            "fit the radius only. Steadier once the dome centre has settled."
+            tr("Freeze the circle centre at its current fitted value; later frames then\n"
+               "fit the radius only. Steadier once the dome centre has settled.")
         )
-        self.commit_btn = QPushButton("Commit Circle")
+        self.commit_btn = QPushButton(tr("Commit Circle"))
         self.commit_btn.setToolTip(
-            "Record this frame's fitted circle in the table (Ctrl+Return)."
+            tr("Record this frame's fitted circle in the table (Ctrl+Return).")
         )
         # Ctrl+Return, never plain Return: a bare Return shortcut on this window
         # would swallow Enter from the sidebar's date and number editors.
@@ -220,7 +235,7 @@ class TrackingPanel(QWidget):
         for widget in (self.lock_center_check, self.commit_btn):
             widget.setVisible(False)  # circle-fit source only
 
-        headers = self._HEADERS[self._source]
+        headers = [tr(header) for header in self._HEADERS[self._source]]
         self.table = QTableWidget(0, len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -234,18 +249,18 @@ class TrackingPanel(QWidget):
         # catalogue default; the curved fits are what an accelerating eruption
         # actually needs, and they report the speed at both ends of the track.
         order_row = QHBoxLayout()
-        order_row.addWidget(QLabel("Fit:"))
+        order_row.addWidget(QLabel(tr("Fit:")))
         self.fit_order_combo = QComboBox()
         for degree, label in _FIT_ORDER_LABELS.items():
-            self.fit_order_combo.addItem(label, degree)
+            self.fit_order_combo.addItem(tr(label), degree)
         self.fit_order_combo.setToolTip(
-            "Degree of the height–time polynomial:\n"
-            "  Linear — constant speed; the acceleration comes from a companion\n"
-            "    quadratic fit, as in the CDAW CME catalogue.\n"
-            "  Quadratic — constant acceleration; speed reported at both ends.\n"
-            "  Cubic — constant jerk; speed and acceleration at both ends.\n"
-            "Every value carries a 1σ error from the fit covariance. A degree-n\n"
-            "fit needs n+1 points, and n+2 before an error bar can be estimated."
+            tr("Degree of the height–time polynomial:\n"
+               "  Linear — constant speed; the acceleration comes from a companion\n"
+               "    quadratic fit, as in the CDAW CME catalogue.\n"
+               "  Quadratic — constant acceleration; speed reported at both ends.\n"
+               "  Cubic — constant jerk; speed and acceleration at both ends.\n"
+               "Every value carries a 1σ error from the fit covariance. A degree-n\n"
+               "fit needs n+1 points, and n+2 before an error bar can be estimated.")
         )
         self.fit_order_combo.currentIndexChanged.connect(self._on_fit_order_changed)
         order_row.addWidget(self.fit_order_combo, 1)
@@ -280,31 +295,32 @@ class TrackingPanel(QWidget):
         layout.addWidget(self.plot, 1)
         self.apply_theme(dark=self._detect_dark())
 
-        self.speed_label = QLabel("Click the CME front on each frame.")
+        self.speed_label = QLabel()
+        self._say(lambda tr: tr("Click the CME front on each frame."))
         self.speed_label.setWordWrap(True)
         layout.addWidget(self.speed_label)
 
         buttons = QHBoxLayout()
-        self.fit_btn = QPushButton("Fit Height–Time")
+        self.fit_btn = QPushButton(tr("Fit Height–Time"))
         self.fit_btn.setEnabled(False)
         self.fit_btn.setToolTip(
-            "Fit the picks: the fitted line is drawn in the graph above and the\n"
-            "plane-of-sky speed and acceleration appear below it."
+            tr("Fit the picks: the fitted line is drawn in the graph above and the\n"
+               "plane-of-sky speed and acceleration appear below it.")
         )
-        self.clear_btn = QPushButton("Clear Picks")
+        self.clear_btn = QPushButton(tr("Clear Picks"))
         self.clear_btn.setEnabled(False)
         # One button, two exports: a fourth button in this row would widen the
         # panel and take the width from the image beside it.
-        self.export_btn = QPushButton("Export")
+        self.export_btn = QPushButton(tr("Export"))
         self.export_btn.setEnabled(False)
         self.export_btn.setToolTip(
-            "Save the tracking table as CSV, or the height–time graph with its fit as\n"
-            "PNG, PDF, EPS, SVG, TIFF or JPG (light mode, OriginPro style)."
+            tr("Save the tracking table as CSV, or the height–time graph with its fit as\n"
+               "PNG, PDF, EPS, SVG, TIFF or JPG (light mode, OriginPro style).")
         )
         export_menu = QMenu(self.export_btn)
-        self.export_csv_action = export_menu.addAction("Table as CSV…")
+        self.export_csv_action = export_menu.addAction(tr("Table as CSV…"))
         self.export_csv_action.triggered.connect(self.export_csv)
-        self.export_graph_action = export_menu.addAction("Graph (PNG, PDF, EPS, SVG, TIFF, JPG)…")
+        self.export_graph_action = export_menu.addAction(tr("Graph (PNG, PDF, EPS, SVG, TIFF, JPG)…"))
         self.export_graph_action.triggered.connect(self.export_graph)
         self.export_btn.setMenu(export_menu)
         buttons.addWidget(self.fit_btn)
@@ -341,6 +357,15 @@ class TrackingPanel(QWidget):
             axis.setPen(pg.mkPen(foreground))
             axis.setTextPen(pg.mkPen(foreground))
 
+    def _say(self, words: Callable[[Callable[..., str]], str]) -> None:
+        """Show the line under the graph. ``words`` writes it with the ``tr`` it is given.
+
+        The PDF report quotes this line and stays in English, so the English
+        text is kept beside it.
+        """
+        self.report_text = words(english)
+        self.speed_label.setText(words(tr))
+
     def refresh(self, picks: dict[int, tuple]) -> None:
         """Rebuild the table and the live plot from the controller's picks."""
         entries = sorted(picks.values(), key=lambda item: item[0])
@@ -372,7 +397,7 @@ class TrackingPanel(QWidget):
             seconds,
             heights,
             noun="picks",
-            single_text="1 pick — step to the next frame and click the front again.",
+            single_text=QT_TRANSLATE_NOOP("", "1 pick — step to the next frame and click the front again."),
         )
 
     def set_source(self, source: str) -> None:
@@ -385,7 +410,7 @@ class TrackingPanel(QWidget):
         if source not in self._HEADERS:
             raise ValueError(f"Unknown tracking source: {source}")
         self._source = source
-        headers = self._HEADERS[source]
+        headers = [tr(header) for header in self._HEADERS[source]]
         self.table.setRowCount(0)
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
@@ -400,22 +425,22 @@ class TrackingPanel(QWidget):
             # A model apex height is de-projected, so say 3-D: reporting it as a
             # plane-of-sky height would throw away the whole point of the model.
             self.plot.setLabel("left", "Shock apex height (R☉, 3-D)" if shock else "Apex height (R☉, 3-D)")
-            self.fit_btn.setText("Fit Height–Time (3-D)")
-            self.clear_btn.setText("Clear Shock Fits" if shock else "Clear GCS Fits")
+            self.fit_btn.setText(tr("Fit Height–Time (3-D)"))
+            self.clear_btn.setText(tr("Clear Shock Fits") if shock else tr("Clear GCS Fits"))
         else:
             self.plot.setLabel("left", "Height (R☉)")
-            self.fit_btn.setText("Fit Height–Time")
-            self.clear_btn.setText("Clear Circles" if circle else "Clear Picks")
+            self.fit_btn.setText(tr("Fit Height–Time"))
+            self.clear_btn.setText(tr("Clear Circles") if circle else tr("Clear Picks"))
         self._entries = []
         self.export_btn.setEnabled(False)
         if gcs:
-            message = "Match the wireframe to the front, then Commit GCS."
+            message = QT_TRANSLATE_NOOP("", "Match the wireframe to the front, then Commit GCS.")
         elif shock:
             message = SHOCK_EMPTY_MESSAGE
         elif circle:
-            message = "Click ≥3 points along the CME front, then Commit."
+            message = QT_TRANSLATE_NOOP("", "Click ≥3 points along the CME front, then Commit.")
         else:
-            message = "Click the CME front on each frame."
+            message = QT_TRANSLATE_NOOP("", "Click the CME front on each frame.")
         self._render_empty(message)
 
     def refresh_circles(self, circles: Mapping[int, Any]) -> None:
@@ -445,12 +470,12 @@ class TrackingPanel(QWidget):
             )
             # Fit quality, the centre and the geometric lead stay in the tooltip:
             # the panel is narrow and six visible columns is already its limit.
-            tip = (
-                f"h = 1 R☉ + 2R  ·  "
-                f"rms {float(entry.rms_arcsec):.2f}″  ·  "
-                f"centre ({float(entry.center_x_arc):+.1f}″, {float(entry.center_y_arc):+.1f}″)  ·  "
-                f"R {float(entry.radius_arcsec):,.1f}″  ·  "
-                f"lead {float(entry.leading_edge_rsun):.3f} R☉ from disk centre"
+            tip = tr(
+                "h = 1 R☉ + 2R  ·  rms {rms:.2f}″  ·  centre ({x:+.1f}″, {y:+.1f}″)  ·  "
+                "R {radius:,.1f}″  ·  lead {lead:.3f} R☉ from disk centre"
+            ).format(
+                rms=float(entry.rms_arcsec), x=float(entry.center_x_arc), y=float(entry.center_y_arc),
+                radius=float(entry.radius_arcsec), lead=float(entry.leading_edge_rsun),
             )
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
@@ -462,7 +487,7 @@ class TrackingPanel(QWidget):
             seconds,
             heights,
             noun="frames",
-            single_text="1 frame — step to the next frame and fit the front again.",
+            single_text=QT_TRANSLATE_NOOP("", "1 frame — step to the next frame and fit the front again."),
         )
 
     def refresh_gcs(self, fits: Mapping[int, Any]) -> None:
@@ -498,21 +523,21 @@ class TrackingPanel(QWidget):
             )
             rms = float(entry[7])
             tip_parts = [
-                f"tilt {float(entry[4]):+.1f}°",
+                tr("tilt {angle:+.1f}°").format(angle=float(entry[4])),
                 f"κ {float(entry[6]):.3f}",
-                f"{int(entry[9])} viewpoint(s), {float(entry[10]):.0f}° apart",
-                f"{int(entry[8])} clicked point(s)",
-                ("refined" if bool(entry[14]) else "manual"),
+                tr("{count} viewpoint(s), {angle:.0f}° apart").format(count=int(entry[9]), angle=float(entry[10])),
+                tr("{count} clicked point(s)").format(count=int(entry[8])),
+                (tr("refined") if bool(entry[14]) else tr("manual")),
             ]
             if np.isfinite(rms):
                 tip_parts.insert(0, f"rms {rms:.1f}″")
             errors = [
-                self._with_error(float(entry[2]), float(entry[11]), "+.1f") + " lon",
-                self._with_error(float(entry[3]), float(entry[12]), "+.1f") + " lat",
-                self._with_error(float(entry[1]), float(entry[13]), ".2f") + " R☉ apex",
+                self._with_error(float(entry[2]), float(entry[11]), "+.1f") + " " + tr("lon"),
+                self._with_error(float(entry[3]), float(entry[12]), "+.1f") + " " + tr("lat"),
+                self._with_error(float(entry[1]), float(entry[13]), ".2f") + " R☉ " + tr("apex"),
             ]
             tip_parts.append("  ·  ".join(errors))
-            tip_parts.append("errors are formal only — α and κ carry model bias")
+            tip_parts.append(tr("errors are formal only — α and κ carry model bias"))
             tip = "  ·  ".join(tip_parts)
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
@@ -524,7 +549,7 @@ class TrackingPanel(QWidget):
             seconds,
             heights,
             noun="frames",
-            single_text="1 frame — step on and fit the front again for a 3-D speed.",
+            single_text=QT_TRANSLATE_NOOP("", "1 frame — step on and fit the front again for a 3-D speed."),
         )
 
     def refresh_shock(self, fits: Mapping[int, Any]) -> None:
@@ -561,27 +586,29 @@ class TrackingPanel(QWidget):
             )
             axes = shock_entry_axes(entry)
             tip_parts = [
-                SHOCK_MODEL_LABELS.get(entry.model, str(entry.model)),
+                tr(SHOCK_MODEL_LABELS.get(entry.model, str(entry.model))),
                 f"ε {float(entry.epsilon):+.3f}",
             ]
             if entry.model == "ellipsoid":
-                tip_parts += [f"α {float(entry.alpha):.3f}", f"tilt {float(entry.tilt_deg):+.1f}°"]
+                tip_parts += [f"α {float(entry.alpha):.3f}", tr("tilt {angle:+.1f}°").format(angle=float(entry.tilt_deg))]
             tip_parts.append(
-                f"centre {axes.rcenter_rsun:.2f} R☉, a {axes.radaxis_rsun:.2f}, b {axes.orthoaxis1_rsun:.2f}"
+                tr("centre {centre:.2f} R☉").format(centre=axes.rcenter_rsun)
+                + f", a {axes.radaxis_rsun:.2f}, b {axes.orthoaxis1_rsun:.2f}"
                 + (f", c {axes.orthoaxis2_rsun:.2f}" if entry.model == "ellipsoid" else "")
             )
             if np.isfinite(float(entry.rms_arcsec)):
                 tip_parts.insert(0, f"rms {float(entry.rms_arcsec):.1f}″")
             tip_parts += [
-                f"{int(entry.n_viewpoints)} viewpoint(s), {float(entry.separation_deg):.0f}° apart",
-                f"{int(entry.n_points)} clicked point(s)",
-                "refined" if bool(entry.refined) else "manual",
+                tr("{count} viewpoint(s), {angle:.0f}° apart").format(
+                    count=int(entry.n_viewpoints), angle=float(entry.separation_deg)),
+                tr("{count} clicked point(s)").format(count=int(entry.n_points)),
+                tr("refined") if bool(entry.refined) else tr("manual"),
                 "  ·  ".join([
-                    self._with_error(float(entry.lon_deg), float(entry.lon_err_deg), "+.1f") + " lon",
-                    self._with_error(float(entry.lat_deg), float(entry.lat_err_deg), "+.1f") + " lat",
-                    self._with_error(float(entry.apex_height_rsun), float(entry.height_err_rsun), ".2f") + " R☉ apex",
+                    self._with_error(float(entry.lon_deg), float(entry.lon_err_deg), "+.1f") + " " + tr("lon"),
+                    self._with_error(float(entry.lat_deg), float(entry.lat_err_deg), "+.1f") + " " + tr("lat"),
+                    self._with_error(float(entry.apex_height_rsun), float(entry.height_err_rsun), ".2f") + " R☉ " + tr("apex"),
                 ]),
-                "errors are formal only — ε and tilt are weakly constrained",
+                tr("errors are formal only — ε and tilt are weakly constrained"),
             ]
             tip = "  ·  ".join(tip_parts)
             for col, text in enumerate(cells):
@@ -594,14 +621,14 @@ class TrackingPanel(QWidget):
             seconds,
             heights,
             noun="frames",
-            single_text="1 frame — step on and fit the shock again for a 3-D speed.",
+            single_text=QT_TRANSLATE_NOOP("", "1 frame — step on and fit the shock again for a 3-D speed."),
         )
 
     def _render_empty(self, text: str) -> None:
         self._series = None
         self._scatter.setData(x=[], y=[])
         self._fit_line.setData(x=[], y=[])
-        self.speed_label.setText(text)
+        self._say(lambda tr: tr(text))
 
     def _render_series(self, seconds, values, *, noun: str, single_text: str) -> None:
         """Scatter + live fit at the selected order, shared by both sources.
@@ -615,33 +642,29 @@ class TrackingPanel(QWidget):
         order = self.fit_order()
         if len(seconds) < 2:
             self._fit_line.setData(x=[], y=[])
-            self.speed_label.setText(single_text)
+            self._say(lambda tr: tr(single_text))
             self.plot.autoRange()
             return
         if max(seconds) <= min(seconds):
             # Frames that share one timestamp have no time baseline to fit, and
             # this runs straight off a click — so say so instead of raising.
             self._fit_line.setData(x=[], y=[])
-            self.speed_label.setText(
-                f"{len(seconds)} {noun} share one observation time — no speed to fit."
-            )
+            self._say(lambda tr: tr("{count} {noun} share one observation time — no speed to fit.").format(
+                count=len(seconds), noun=tr(noun)))
             self.plot.autoRange()
             return
         if len(seconds) < order + 1:
             self._fit_line.setData(x=[], y=[])
-            self.speed_label.setText(
-                f"{len(seconds)} {noun}  ·  a {_FIT_ORDER_NAMES.get(order, '')} fit needs "
-                f"{order + 1} — add more or drop the order."
-            )
+            self._say(lambda tr: tr("{count} {noun}  ·  a {fit} fit needs {needed} — add more or drop the order.").format(
+                count=len(seconds), noun=tr(noun), fit=tr(_FIT_ORDER_NAMES.get(order, "")), needed=order + 1))
             self.plot.autoRange()
             return
 
         fit = fit_height_time(seconds, [float(v) * RSUN_KM for v in values], order=order)
         self._draw_fit_curve(fit)
-        self.speed_label.setText(
-            f"{len(seconds)} {noun}  ·  live {self.fit_order_name(fit)} fit:  "
-            f"{self.fit_summary(fit, noun=noun)}"
-        )
+        self._say(lambda tr: tr("{count} {noun}  ·  live {fit} fit:  {summary}").format(
+            count=len(seconds), noun=tr(noun), fit=self.fit_order_name(fit, tr=tr),
+            summary=self.fit_summary(fit, noun=noun, tr=tr)))
         self.plot.autoRange()
 
     def fit_order(self) -> int:
@@ -672,10 +695,9 @@ class TrackingPanel(QWidget):
         """Render a full height–time fit into the embedded graph (no dialogs)."""
         self._draw_fit_curve(fit)
         noun = "frames" if self._source == "circle_fit" else "picks"
-        self.speed_label.setText(
-            f"Fit ({fit.times_s.size} {noun}, {self.fit_order_name(fit)}):  "
-            f"{self.fit_summary(fit, noun=noun)}"
-        )
+        self._say(lambda tr: tr("Fit ({count} {noun}, {fit}):  {summary}").format(
+            count=fit.times_s.size, noun=tr(noun), fit=self.fit_order_name(fit, tr=tr),
+            summary=self.fit_summary(fit, noun=noun, tr=tr)))
 
     def _draw_fit_curve(self, fit: HeightTimeFit) -> None:
         """Draw the fitted polynomial itself, so a curved fit reads as a curve."""
@@ -695,10 +717,10 @@ class TrackingPanel(QWidget):
         return text
 
     @staticmethod
-    def fit_order_name(fit: HeightTimeFit) -> str:
-        return _FIT_ORDER_NAMES.get(fit.order, f"order-{fit.order}")
+    def fit_order_name(fit: HeightTimeFit, *, tr: Callable[..., str] = tr) -> str:
+        return tr(_FIT_ORDER_NAMES.get(fit.order, f"order-{fit.order}"))
 
-    def fit_summary(self, fit: HeightTimeFit, *, noun: str = "picks") -> str:
+    def fit_summary(self, fit: HeightTimeFit, *, noun: str = "picks", tr: Callable[..., str] = tr) -> str:
         """One-line kinematics for ``fit``: speeds and accelerations with 1σ errors.
 
         A straight line has one speed; the curved fits change speed along the
@@ -737,10 +759,10 @@ class TrackingPanel(QWidget):
                     + " m/s²"
                 )
         else:
-            parts.append(f"a: needs ≥3 {noun}")
+            parts.append(tr("a: needs ≥3 {noun}").format(noun=tr(_FIT_NOUNS.get(noun, noun))))
         if fit.order >= 3 and np.isfinite(fit.jerk_km_s3):
             parts.append(
-                "jerk = "
+                tr("jerk") + " = "
                 + self._with_error(fit.jerk_km_s3 * 1000.0, fit.jerk_err_km_s3 * 1000.0, "+,.3f")
                 + " m/s³"
             )
@@ -806,7 +828,7 @@ class TrackingPanel(QWidget):
         }
         path, _ext = pick_export_path(
             self,
-            "Export Height–Time Graph",
+            tr("Export Height–Time Graph"),
             names.get(self._source, "cme_height_time.png"),
             FIGURE_EXPORT_FILTERS,
         )
@@ -815,7 +837,7 @@ class TrackingPanel(QWidget):
         try:
             self.write_graph(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Export failed", str(exc))
+            QMessageBox.warning(self, tr("Export failed"), str(exc))
 
     def export_csv(self) -> None:
         """Save the active tracking table to CSV."""
@@ -824,12 +846,12 @@ class TrackingPanel(QWidget):
         from PySide6.QtWidgets import QFileDialog
 
         titles = {
-            "gcs": ("Export CME GCS Fit CSV", "cme_gcs_fit.csv"),
-            "shock": ("Export CME Shock Fit CSV", "cme_shock_fit.csv"),
-            "circle_fit": ("Export CME Circle Fit CSV", "cme_circle_fit.csv"),
+            "gcs": (tr("Export CME GCS Fit CSV"), "cme_gcs_fit.csv"),
+            "shock": (tr("Export CME Shock Fit CSV"), "cme_shock_fit.csv"),
+            "circle_fit": (tr("Export CME Circle Fit CSV"), "cme_circle_fit.csv"),
         }
         title, suggested = titles.get(
-            self._source, ("Export CME Tracking CSV", "cme_tracking.csv")
+            self._source, (tr("Export CME Tracking CSV"), "cme_tracking.csv")
         )
         path, _ = QFileDialog.getSaveFileName(self, title, suggested, "CSV (*.csv)")
         if not path:
@@ -1114,10 +1136,10 @@ class GCSParameterPanel(QWidget):
 
     #: ``name -> (label, minimum, maximum, unit, decimals)``.
     _SPECS: tuple[tuple[str, str, float, float, str, int], ...] = (
-        ("lon_deg", "Lon", -180.0, 180.0, "°", 1),
-        ("lat_deg", "Lat", -89.0, 89.0, "°", 1),
-        ("tilt_deg", "Tilt", -90.0, 90.0, "°", 1),
-        ("height_rsun", "Height", 1.05, 30.0, " R☉", 2),
+        ("lon_deg", QT_TRANSLATE_NOOP("", "Lon"), -180.0, 180.0, "°", 1),
+        ("lat_deg", QT_TRANSLATE_NOOP("", "Lat"), -89.0, 89.0, "°", 1),
+        ("tilt_deg", QT_TRANSLATE_NOOP("", "Tilt"), -90.0, 90.0, "°", 1),
+        ("height_rsun", QT_TRANSLATE_NOOP("", "Height"), 1.05, 30.0, " R☉", 2),
         ("alpha_deg", "α", 1.0, 80.0, "°", 1),
         ("kappa", "κ", 0.05, 0.95, "", 3),
     )
@@ -1134,7 +1156,7 @@ class GCSParameterPanel(QWidget):
         self.sliders: dict[str, GCSParameterSlider] = {}
         for name, label, low, high, unit, decimals in self._SPECS:
             slider = GCSParameterSlider(
-                label, low, minimum=low, maximum=high, unit=unit, decimals=decimals
+                tr(label), low, minimum=low, maximum=high, unit=unit, decimals=decimals
             )
             slider.valueChanged.connect(
                 lambda value, key=name: self._on_slider_changed(key, value)
@@ -1144,23 +1166,23 @@ class GCSParameterPanel(QWidget):
 
         self.derived_label = QLabel("—")
         self.derived_label.setToolTip(
-            "Height is the leading edge's distance from Sun centre.\n"
-            "Intrinsic face-on width = 2[α + asin(κ)]; edge-on width = 2 asin(κ).\n"
-            "These model widths differ from the apparent width in a coronagraph image."
+            tr("Height is the leading edge's distance from Sun centre.\n"
+               "Intrinsic face-on width = 2[α + asin(κ)]; edge-on width = 2 asin(κ).\n"
+               "These model widths differ from the apparent width in a coronagraph image.")
         )
         layout.addWidget(self.derived_label)
 
-        self.refine_btn = QPushButton("Refine fit")
+        self.refine_btn = QPushButton(tr("Refine fit"))
         self.refine_btn.setToolTip(
-            "Least-squares polish of the current fit against the points you clicked\n"
-            "along the front. It fits as many parameters as the points support: 2 points\n"
-            "fit the height, 4 in two separated views add the direction, then tilt, α\n"
-            "and κ — 7 points for all six. It refines — it cannot find a fit from\n"
-            "scratch, because longitude, α and κ are ill-conditioned in GCS — so get\n"
-            "the wireframe roughly onto the CME first. Reported errors are formal only."
+            tr("Least-squares polish of the current fit against the points you clicked\n"
+               "along the front. It fits as many parameters as the points support: 2 points\n"
+               "fit the height, 4 in two separated views add the direction, then tilt, α\n"
+               "and κ — 7 points for all six. It refines — it cannot find a fit from\n"
+               "scratch, because longitude, α and κ are ill-conditioned in GCS — so get\n"
+               "the wireframe roughly onto the CME first. Reported errors are formal only.")
         )
-        self.commit_gcs_btn = QPushButton("Commit GCS")
-        self.commit_gcs_btn.setToolTip("Record this frame's GCS fit in the table.")
+        self.commit_gcs_btn = QPushButton(tr("Commit GCS"))
+        self.commit_gcs_btn.setToolTip(tr("Record this frame's GCS fit in the table."))
         buttons = QHBoxLayout()
         buttons.addWidget(self.refine_btn)
         buttons.addWidget(self.commit_gcs_btn)
@@ -1218,9 +1240,8 @@ class GCSParameterPanel(QWidget):
         # layout above it height-for-width, and a scroll area then sizes the whole
         # control row for the narrowest wrap it can imagine.
         self.derived_label.setText(
-            f"apex {params.height_rsun:.2f} R☉  ·  leg h {leg:.2f}  ·  r_apex {rapex:.2f}\n"
-            f"centre {centre:.2f} R☉\n"
-            f"widths: face-on {face_on:.1f}° / edge-on {edge_on:.1f}°"
+            tr("apex {height_rsun:.2f} R☉  ·  leg h {leg:.2f}  ·  r_apex {rapex:.2f}\ncentre {centre:.2f} R☉\n"
+               "widths: face-on {face_on:.1f}° / edge-on {edge_on:.1f}°").format(height_rsun=params.height_rsun, leg=leg, rapex=rapex, centre=centre, face_on=face_on, edge_on=edge_on)
         )
 
 
@@ -1306,7 +1327,7 @@ def shock_entry_axes(entry: ShockFitEntry) -> Any:
 
 
 #: What the shock kinematics table says while nothing is recorded.
-SHOCK_EMPTY_MESSAGE = "Match the shock model to the front, then Commit Shock."
+SHOCK_EMPTY_MESSAGE = QT_TRANSLATE_NOOP("", "Match the shock model to the front, then Commit Shock.")
 
 
 class MeasurementController(QObject):
@@ -1373,14 +1394,14 @@ class MeasurementController(QObject):
         self._pending = None
         if self.mode in self.SURFACE_MODES:
             self.surface.cancel()
-            self._status("Shape cancelled.")
+            self._status(tr("Shape cancelled."))
             return
         if self.mode == "circle_fit":
             # Only the arc being drawn goes; a committed circle survives, just
             # as Esc never removes a recorded height-time pick.
             self._circle_points.pop(self._frame_index(), None)
         self._refresh_overlay()
-        self._status("Measurement pick cancelled.")
+        self._status(tr("Measurement pick cancelled."))
 
     # ---------------------------------------------------------------- clicks
     def on_canvas_click(self, x_arc: float, y_arc: float, button: str) -> None:
@@ -1422,7 +1443,7 @@ class MeasurementController(QObject):
         if self._pending is None:
             self._pending = (x_arc, y_arc)
             self._overlay_points([(x_arc, y_arc)])
-            self._status("Ruler: click the second point.")
+            self._status(tr("Ruler: click the second point."))
             return
         p0, self._pending = self._pending, None
         frame = self._current_frame()
@@ -1430,13 +1451,13 @@ class MeasurementController(QObject):
         result = ruler_measurement(p0, (x_arc, y_arc), rsun_arcsec=rsun)
         self._overlay_points([p0, (x_arc, y_arc)], connect=True)
 
-        parts = [f"Distance: {result.distance_arcsec:,.1f}″"]
+        parts = [tr("Distance: {value:,.1f}″").format(value=result.distance_arcsec)]
         if result.distance_rsun is not None:
             parts.append(f"{result.distance_rsun:.3f} R☉")
         if result.distance_km is not None:
             parts.append(f"{result.distance_km / 1e3:,.0f} Mm")
-        parts.append(f"PA {result.position_angle_deg:.1f}° (N→E)")
-        text = "Ruler  ·  " + "  ·  ".join(parts)
+        parts.append(tr("PA {angle:.1f}° (N→E)").format(angle=result.position_angle_deg))
+        text = "  ·  ".join([tr("Ruler"), *parts])
         self._status(text)
         self._append_analysis(text)
 
@@ -1445,7 +1466,7 @@ class MeasurementController(QObject):
         if self._pending is None:
             self._pending = (x_arc, y_arc)
             self._overlay_points([(x_arc, y_arc)])
-            self._status("Profile: click the end of the cut.")
+            self._status(tr("Profile: click the end of the cut."))
             return
         p0, self._pending = self._pending, None
         self._overlay_points([p0, (x_arc, y_arc)], connect=True)
@@ -1464,7 +1485,7 @@ class MeasurementController(QObject):
         dialog = LineProfileDialog(distances_arcsec, intensity, title=title, unit=unit, parent=win)
         win._profile_dialog = dialog  # keep a reference so it is not GC'd
         dialog.show()
-        self._status("Intensity profile plotted.")
+        self._status(tr("Intensity profile plotted."))
 
     # ----------------------------------------------------------- height-time
     def _click_height_time(self, x_arc: float, y_arc: float) -> None:
@@ -1474,7 +1495,7 @@ class MeasurementController(QObject):
             return
         when = frame_observation_time(frame)
         if when is None:
-            self._status("This frame has no observation time — cannot use it for height–time.")
+            self._status(tr("This frame has no observation time — cannot use it for height–time."))
             return
         try:
             center = solar_center_from_meta(getattr(frame, "meta", None), data_shape=win._current_map_data.shape)
@@ -1497,8 +1518,8 @@ class MeasurementController(QObject):
         self._sync_ht_buttons()
         self._refresh_tracking_panel()
         self._status(
-            f"Height–time: frame {idx + 1} at {when:%H:%M:%S} → {height_rsun:.2f} R☉, "
-            f"PA {pa_deg:.0f}° ({len(self.picks)} pick(s))."
+            tr("Height–time: frame {idx} at {when:%H:%M:%S} → {height_rsun:.2f} R☉, PA {pa_deg:.0f}° ({count} "
+               "pick(s)).").format(idx=idx + 1, when=when, height_rsun=height_rsun, pa_deg=pa_deg, count=len(self.picks))
         )
 
         # Continuous tracking: one click per frame, the timeline advances itself.
@@ -1513,20 +1534,20 @@ class MeasurementController(QObject):
     def finish_height_time(self) -> None:
         """Fit the collected picks; the result renders inside the tracking panel."""
         if len(self.picks) < 2:
-            self._status("Height–time needs picks on at least two frames.")
+            self._status(tr("Height–time needs picks on at least two frames."))
             return
         entries = sorted(self.picks.values(), key=lambda item: item[0])
         times = [entry[0] for entry in entries]
         if not self._has_time_baseline(times):
-            self._status("Every pick shares one observation time — there is no speed to fit.")
+            self._status(tr("Every pick shares one observation time — there is no speed to fit."))
             return
         heights_km = [entry[1] * RSUN_KM for entry in entries]
         fit = self._fit_kinematics(times, heights_km, noun="picks")
         if fit is None:
             return
         text = (
-            f"CME height–time ({len(entries)} picks, {self._fit_order_name(fit)} fit): "
-            f"plane-of-sky speed {self._fit_text(fit, noun='picks')}"
+            tr("CME height–time ({count} picks, {fit} fit): plane-of-sky speed {summary}").format(
+                count=len(entries), fit=self._fit_order_name(fit), summary=self._fit_text(fit, noun="picks"))
         )
         self._status(text)
         self._append_analysis(text)
@@ -1536,7 +1557,7 @@ class MeasurementController(QObject):
         self._refresh_overlay()
         self._sync_ht_buttons()
         self._refresh_tracking_panel()
-        self._status("Height–time picks cleared.")
+        self._status(tr("Height–time picks cleared."))
 
     # ------------------------------------------------------------ circle fit
     def _min_points(self) -> int:
@@ -1556,7 +1577,7 @@ class MeasurementController(QObject):
             return fit_circle(points, center=self._locked_center)
         except ValueError as exc:
             if report:
-                self._status(f"Circle fit: {exc}")
+                self._status(tr("Circle fit: {error}").format(error=exc))
             return None
 
     def _click_circle(self, x_arc: float, y_arc: float) -> None:
@@ -1569,8 +1590,7 @@ class MeasurementController(QObject):
         fit = self._try_fit(idx)
         if fit is None:
             self._status(
-                f"Circle fit: {n_points} point(s) — click at least "
-                f"{self._min_points()} along the front."
+                tr("Circle fit: {n_points} point(s) — click at least {min_points} along the front.").format(n_points=n_points, min_points=self._min_points())
             )
             return
         frame = self._current_frame()
@@ -1579,14 +1599,14 @@ class MeasurementController(QObject):
         # A short arc constrains the radius very weakly; say so rather than let
         # the number look as confident as a well-sampled front.
         warn = (
-            f"  ·  arc only {fit.arc_span_deg:.0f}° — click wider"
+            "  ·  " + tr("arc only {angle:.0f}° — click wider").format(angle=fit.arc_span_deg)
             if fit.arc_span_deg < 30.0
             else ""
         )
         self._status(
-            f"Circle fit: {n_points} points  ·  R = {radius_rsun:.3f} R☉  ·  "
-            f"h = 1 + 2R = {spherical_bubble_height_rsun(radius_rsun):.3f} R☉  ·  "
-            f"rms {fit.rms_residual:.1f}″{warn}  —  Commit Circle records this frame."
+            tr("Circle fit: {n_points} points  ·  R = {radius_rsun:.3f} R☉  ·  h = 1 + 2R = "
+               "{spherical_bubble_height_rsun:.3f} R☉  ·  rms {rms_residual:.1f}″{warn}  —  Commit Circle "
+               "records this frame.").format(n_points=n_points, radius_rsun=radius_rsun, spherical_bubble_height_rsun=spherical_bubble_height_rsun(radius_rsun), rms_residual=fit.rms_residual, warn=warn)
         )
 
     def commit_circle(self) -> None:
@@ -1597,13 +1617,13 @@ class MeasurementController(QObject):
         if fit is None:
             if len(self._circle_points.get(idx) or []) < self._min_points():
                 self._status(
-                    f"Circle fit needs at least {self._min_points()} point(s) on this frame."
+                    tr("Circle fit needs at least {min_points} point(s) on this frame.").format(min_points=self._min_points())
                 )
             return
         frame = self._current_frame()
         when = frame_observation_time(frame) if frame is not None else None
         if when is None:
-            self._status("This frame has no observation time — cannot use it for height–time.")
+            self._status(tr("This frame has no observation time — cannot use it for height–time."))
             return
 
         rsun_arcsec = win._solar_radius_arcsec(frame)
@@ -1632,8 +1652,8 @@ class MeasurementController(QObject):
         self._refresh_tracking_panel()
         entry = self.circles[idx]
         self._status(
-            f"Circle fit: frame {idx + 1} at {when:%H:%M:%S} → h = {entry.height_rsun:.3f} R☉ "
-            f"(R = {entry.radius_rsun:.3f} R☉, {len(self.circles)} frame(s))."
+            tr("Circle fit: frame {idx} at {when:%H:%M:%S} → h = {height_rsun:.3f} R☉ (R = {radius_rsun:.3f} "
+               "R☉, {count} frame(s)).").format(idx=idx + 1, when=when, height_rsun=entry.height_rsun, radius_rsun=entry.radius_rsun, count=len(self.circles))
         )
 
         # Continuous tracking: commit, and the timeline moves itself on.
@@ -1649,7 +1669,7 @@ class MeasurementController(QObject):
         """Freeze the circle centre at the value on screen, or free it again."""
         if not on:
             self._locked_center = None
-            self._status("Circle centre unlocked — full three-parameter fit per frame.")
+            self._status(tr("Circle centre unlocked — full three-parameter fit per frame."))
             self._refresh_overlay()
             return
         idx = self._frame_index()
@@ -1662,12 +1682,11 @@ class MeasurementController(QObject):
         else:
             self._locked_center = None
         if self._locked_center is None:
-            self._status("Circle centre will lock to the next fit you commit.")
+            self._status(tr("Circle centre will lock to the next fit you commit."))
         else:
             cx_arc, cy_arc = self._locked_center
             self._status(
-                f"Circle centre locked at ({cx_arc:+.1f}″, {cy_arc:+.1f}″) — "
-                "later frames fit the radius only."
+                tr("Circle centre locked at ({cx_arc:+.1f}″, {cy_arc:+.1f}″) — later frames fit the radius only.").format(cx_arc=cx_arc, cy_arc=cy_arc)
             )
         self._refresh_overlay()
 
@@ -1678,19 +1697,19 @@ class MeasurementController(QObject):
             key=lambda item: item[0],
         )
         if len(entries) < 2:
-            self._status("Height–time needs committed circles on at least two frames.")
+            self._status(tr("Height–time needs committed circles on at least two frames."))
             return
         times = [entry[0] for entry in entries]
         if not self._has_time_baseline(times):
-            self._status("Every circle shares one observation time — there is no speed to fit.")
+            self._status(tr("Every circle shares one observation time — there is no speed to fit."))
             return
         heights_km = [float(entry[1]) * RSUN_KM for entry in entries]
         fit = self._fit_kinematics(times, heights_km, noun="frames")
         if fit is None:
             return
         text = (
-            f"CME circle fit ({len(entries)} frames, {self._fit_order_name(fit)} fit): "
-            f"leading-edge speed, h = 1 R☉ + 2r, {self._fit_text(fit, noun='frames')}"
+            tr("CME circle fit ({count} frames, {fit} fit): leading-edge speed, h = 1 R☉ + 2r, {summary}").format(
+                count=len(entries), fit=self._fit_order_name(fit), summary=self._fit_text(fit, noun="frames"))
         )
         self._status(text)
         self._append_analysis(text)
@@ -1702,7 +1721,7 @@ class MeasurementController(QObject):
         self._refresh_overlay()
         self._sync_ht_buttons()
         self._refresh_tracking_panel()
-        self._status("Circle fits cleared.")
+        self._status(tr("Circle fits cleared."))
 
     def restore_circle_fits(
         self,
@@ -1753,7 +1772,7 @@ class MeasurementController(QObject):
         try:
             fit = fit_height_time(times, heights_km, order=self.fit_order())
         except ValueError as exc:
-            self._status(f"Fit: {exc}")
+            self._status(tr("Fit: {error}").format(error=exc))
             return None
         panel = getattr(self.window, "tracking_panel", None)
         if panel is not None:
@@ -1787,7 +1806,7 @@ class MeasurementController(QObject):
         canvas = getattr(self.window, "pyqt_canvas", None)
         if canvas is not None:
             canvas.clear_measurement_overlay()
-        self._status("All measurements cleared.")
+        self._status(tr("All measurements cleared."))
 
     def restore_picks(self, picks: Mapping[int, Any]) -> None:
         """Replace the current height-time picks with a saved set (session open).
@@ -1816,22 +1835,24 @@ class MeasurementController(QObject):
         win = self.window
         image = getattr(win, "_current_map_data", None)
         if image is None:
-            self._status("Load and plot frames first.")
+            self._status(tr("Load and plot frames first."))
             return
         try:
             bounds = win._crop_bounds_from_axis_fields(image.shape)
         except Exception:
-            self._status("Set the crop rectangle (enable Rectangle crop) to choose the region.")
+            self._status(tr("Set the crop rectangle (enable Rectangle crop) to choose the region."))
             return
         stats = region_stats(image, bounds)
         cx_arc, cy_arc = win.pyqt_canvas.map_arcsec_from_pixel(stats.centroid_x_pix, stats.centroid_y_pix)
         unit = "DN/s" if getattr(win, "_exposure_varies", False) else "DN"
-        text = (
-            f"Region stats ({stats.n_pixels} px)  ·  mean {stats.mean:,.2f} {unit}  ·  "
-            f"median {stats.median:,.2f}  ·  min {stats.min:,.2f}  ·  max {stats.max:,.2f}  ·  "
-            f"σ {stats.std:,.2f}  ·  centroid X={cx_arc:+.1f}″ Y={cy_arc:+.1f}″"
+        text = tr(
+            "Region stats ({pixels} px)  ·  mean {mean:,.2f} {unit}  ·  median {median:,.2f}  ·  "
+            "min {low:,.2f}  ·  max {high:,.2f}  ·  σ {std:,.2f}  ·  centroid X={x:+.1f}″ Y={y:+.1f}″"
+        ).format(
+            pixels=stats.n_pixels, mean=stats.mean, unit=unit, median=stats.median,
+            low=stats.min, high=stats.max, std=stats.std, x=cx_arc, y=cy_arc,
         )
-        self._status("Region statistics written to the analysis panel.")
+        self._status(tr("Region statistics written to the analysis panel."))
         self._append_analysis(text)
 
     # ------------------------------------------------------------------ utils

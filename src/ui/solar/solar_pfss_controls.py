@@ -82,6 +82,8 @@ from src.backend.solar.pfss_model import (
     solve_pfss,
     trace_field_lines,
 )
+from src.ui.common.backend_texts import backend_parts
+from src.ui.common.i18n import tr
 
 
 # --------------------------------------------------------------------------- #
@@ -148,15 +150,16 @@ class PfssSolveWorker(QObject):
         if self._source == SOURCE_LOCAL:
             row = MagnetogramRow(source=SOURCE_LOCAL, path=self._local_path)
         else:
-            self.progress.emit(None, "Searching for a synoptic magnetogram...")
+            self.progress.emit(None, tr("Searching for a synoptic magnetogram..."))
             rows = search_magnetograms(self._source, self._frame_time, email=self._email)
             if not rows:
                 raise MagnetogramError(
-                    f"No {SOURCE_LABELS.get(self._source, self._source)} magnetogram was found "
-                    "near this observation. Try another source, or a different date."
+                    tr("No {source} magnetogram was found near this observation. "
+                       "Try another source, or a different date.")
+                    .format(source=tr(SOURCE_LABELS.get(self._source, self._source)))
                 )
             row = rows[0]
-        self.progress.emit(None, "Downloading the magnetogram...")
+        self.progress.emit(None, tr("Downloading the magnetogram..."))
         return str(
             fetch_magnetogram(
                 row, self._cache_dir, email=self._email, cancel_cb=self._cancel.is_set
@@ -176,7 +179,7 @@ class PfssSolveWorker(QObject):
             # Load the solver before searching and downloading, not after: the
             # window only checks that the stack is installed, so a stack that is
             # installed but broken should fail here, not after a download.
-            self.progress.emit(None, "Loading the PFSS solver...")
+            self.progress.emit(None, tr("Loading the PFSS solver..."))
             import_pfss()
             if self._cancel.is_set():
                 self.cancelled.emit()
@@ -187,7 +190,7 @@ class PfssSolveWorker(QObject):
                 self.cancelled.emit()
                 return
 
-            self.progress.emit(88, "Reading the magnetogram...")
+            self.progress.emit(88, tr("Reading the magnetogram..."))
             magnetogram, provenance = load_magnetogram(
                 path,
                 source=self._source,
@@ -199,14 +202,14 @@ class PfssSolveWorker(QObject):
                 self.cancelled.emit()
                 return
 
-            self.progress.emit(90, "Solving the potential field…")
+            self.progress.emit(90, tr("Solving the potential field…"))
             solution = solve_pfss(magnetogram, self._params, provenance=provenance)
 
             if self._cancel.is_set():
                 self.cancelled.emit()
                 return
 
-            self.progress.emit(94, "Tracing field lines…")
+            self.progress.emit(94, tr("Tracing field lines…"))
             seeds = build_seeds(
                 solution,
                 frame=self._frame,
@@ -220,7 +223,7 @@ class PfssSolveWorker(QObject):
                 self.cancelled.emit()
                 return
 
-            self.progress.emit(99, "Projecting field lines...")
+            self.progress.emit(99, tr("Projecting field lines..."))
             provenance = dict(provenance)
             provenance["path"] = path
             self.finished.emit(solution, traced, provenance)
@@ -248,7 +251,7 @@ class PfssControlsMixin:
         Shown for disk imagers and magnetographs: these are the views where
         footpoints and loop topology can be compared against the model.
         """
-        group = QGroupBox("Potential Field (PFSS)")
+        group = QGroupBox(tr("Potential Field (PFSS)"))
         self.pfss_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -266,47 +269,48 @@ class PfssControlsMixin:
         row = 0
         self.pfss_source_combo = QComboBox()
         for source in MAGNETOGRAM_SOURCES:
-            self.pfss_source_combo.addItem(SOURCE_LABELS[source], source)
+            self.pfss_source_combo.addItem(tr(SOURCE_LABELS[source]), source)
         self.pfss_source_combo.setToolTip(
-            "Photospheric boundary condition for the extrapolation.\n\n"
+            tr("Photospheric boundary condition for the extrapolation.") + "\n\n"
             + "\n\n".join(
-                f"{SOURCE_LABELS[s]}:\n{SOURCE_DESCRIPTIONS[s]}" for s in MAGNETOGRAM_SOURCES
+                f"{tr(SOURCE_LABELS[s])}:\n{tr(SOURCE_DESCRIPTIONS[s])}" for s in MAGNETOGRAM_SOURCES
             )
         )
-        self.pfss_browse_btn = QPushButton("Browse…")
-        self.pfss_browse_btn.setToolTip("Choose a synoptic magnetogram FITS file from disk.")
+        self.pfss_browse_btn = QPushButton(tr("Browse…"))
+        self.pfss_browse_btn.setToolTip(tr("Choose a synoptic magnetogram FITS file from disk."))
         self.pfss_browse_btn.setVisible(False)
-        layout.addWidget(self._field_label("Magnetogram"), row, 0)
-        layout.addWidget(self.pfss_source_combo, row, 1)
-        layout.addWidget(self.pfss_browse_btn, row, 2)
+        layout.addWidget(self._field_label(tr("Magnetogram")), row, 0)
+        layout.addWidget(self.pfss_source_combo, row, 1, 1, 2)
+        row += 1
+        layout.addWidget(self.pfss_browse_btn, row, 1, 1, 2)
 
         row += 1
         self.pfss_realization_spin = QSpinBox()
         self.pfss_realization_spin.setRange(0, 11)
         self.pfss_realization_spin.setToolTip(
-            "Which of ADAPT's 12 flux-transport realizations to use. They differ\n"
-            "mostly on the far side, which no instrument observed directly."
+            tr("Which of ADAPT's 12 flux-transport realizations to use. They differ\n"
+               "mostly on the far side, which no instrument observed directly.")
         )
-        self.pfss_realization_label = self._field_label("Realization")
+        self.pfss_realization_label = self._field_label(tr("Realization"))
         layout.addWidget(self.pfss_realization_label, row, 0)
         layout.addWidget(self.pfss_realization_spin, row, 1, 1, 2)
         self.pfss_realization_label.setVisible(False)
         self.pfss_realization_spin.setVisible(False)
 
         row += 1
-        self.pfss_magnetogram_label = QLabel("No magnetogram loaded.")
+        self.pfss_magnetogram_label = QLabel(tr("No magnetogram loaded."))
         self.pfss_magnetogram_label.setObjectName("SolarHintLabel")
         self.pfss_magnetogram_label.setWordWrap(True)
         self.pfss_magnetogram_label.setToolTip(
-            "A synoptic map is assembled over a whole Carrington rotation, so the\n"
-            "model describes the global field around this observation rather than\n"
-            "the instantaneous field. The offset from the displayed frame is the\n"
-            "number to judge it by."
+            tr("A synoptic map is assembled over a whole Carrington rotation, so the\n"
+               "model describes the global field around this observation rather than\n"
+               "the instantaneous field. The offset from the displayed frame is the\n"
+               "number to judge it by.")
         )
         layout.addWidget(self.pfss_magnetogram_label, row, 0, 1, 3)
 
         row += 1
-        layout.addWidget(self._subheading("Model"), row, 0, 1, 3)
+        layout.addWidget(self._subheading(tr("Model")), row, 0, 1, 3)
 
         row += 1
         self.pfss_rss_spin = QDoubleSpinBox()
@@ -317,11 +321,11 @@ class PfssControlsMixin:
         self.pfss_rss_spin.setSuffix(" R☉")
         self.pfss_rss_spin.setKeyboardTracking(False)
         self.pfss_rss_spin.setToolTip(
-            "Source surface height: the radius at which the field is forced\n"
-            "radial, standing in for the solar wind dragging it open. 2.5 R☉ is\n"
-            "the long-standing convention; lowering it opens more field."
+            tr("Source surface height: the radius at which the field is forced\n"
+               "radial, standing in for the solar wind dragging it open. 2.5 R☉ is\n"
+               "the long-standing convention; lowering it opens more field.")
         )
-        layout.addWidget(self._field_label("Source surface"), row, 0)
+        layout.addWidget(self._field_label(tr("Source surface")), row, 0)
         layout.addWidget(self.pfss_rss_spin, row, 1, 1, 2)
 
         row += 1
@@ -330,25 +334,25 @@ class PfssControlsMixin:
         self.pfss_nrho_spin.setValue(DEFAULT_NRHO)
         self.pfss_nrho_spin.setKeyboardTracking(False)
         self.pfss_nrho_spin.setToolTip(
-            "Number of radial grid cells between the photosphere and the source\n"
-            "surface. More is smoother and slower; 35 is the usual choice."
+            tr("Number of radial grid cells between the photosphere and the source\n"
+               "surface. More is smoother and slower; 35 is the usual choice.")
         )
-        layout.addWidget(self._field_label("Radial cells"), row, 0)
+        layout.addWidget(self._field_label(tr("Radial cells")), row, 0)
         layout.addWidget(self.pfss_nrho_spin, row, 1, 1, 2)
 
         row += 1
         self.pfss_seed_combo = QComboBox()
         for mode in SEED_MODES:
-            self.pfss_seed_combo.addItem(SEED_MODE_LABELS[mode], mode)
+            self.pfss_seed_combo.addItem(tr(SEED_MODE_LABELS[mode]), mode)
         self.pfss_seed_combo.setToolTip(
-            "Where field lines start.\n\n"
-            "Uniform grid: an equal-area sample over the visible hemisphere.\n"
-            "Open-field regions: only footpoints that reach the source surface,\n"
-            "  which is the clean way to show coronal-hole connectivity.\n"
-            "Current crop: concentrate lines inside the crop rectangle.\n"
-            "Clicked points: trace one line per click on the disk."
+            tr("Where field lines start.\n\n"
+               "Uniform grid: an equal-area sample over the visible hemisphere.\n"
+               "Open-field regions: only footpoints that reach the source surface,\n"
+               "  which is the clean way to show coronal-hole connectivity.\n"
+               "Current crop: concentrate lines inside the crop rectangle.\n"
+               "Clicked points: trace one line per click on the disk.")
         )
-        layout.addWidget(self._field_label("Seeds"), row, 0)
+        layout.addWidget(self._field_label(tr("Seeds")), row, 0)
         layout.addWidget(self.pfss_seed_combo, row, 1, 1, 2)
 
         row += 1
@@ -357,66 +361,70 @@ class PfssControlsMixin:
         self.pfss_density_spin.setValue(DEFAULT_SEED_DENSITY)
         self.pfss_density_spin.setKeyboardTracking(False)
         self.pfss_density_spin.setToolTip(
-            "Seed grid density. Tracing costs roughly 1.6 ms per field line, so\n"
-            "this is also the speed control."
+            tr("Seed grid density. Tracing costs roughly 1.6 ms per field line, so\n"
+               "this is also the speed control.")
         )
         self.pfss_density_hint = QLabel("")
         self.pfss_density_hint.setObjectName("SolarHintLabel")
-        layout.addWidget(self._field_label("Density"), row, 0)
+        layout.addWidget(self._field_label(tr("Density")), row, 0)
         layout.addWidget(self.pfss_density_spin, row, 1)
         layout.addWidget(self.pfss_density_hint, row, 2)
 
         row += 1
-        self.pfss_compute_btn = QPushButton("Compute PFSS")
+        self.pfss_compute_btn = QPushButton(tr("Compute PFSS"))
         self.pfss_compute_btn.setObjectName("SolarPrimaryAction")
         self.pfss_compute_btn.setToolTip(
-            "Download the magnetogram if needed, solve the potential field and\n"
-            "trace field lines. Runs in the background; typically a few seconds."
+            tr("Download the magnetogram if needed, solve the potential field and\n"
+               "trace field lines. Runs in the background; typically a few seconds.")
         )
-        self.pfss_clear_btn = QPushButton("Clear")
-        self.pfss_clear_btn.setToolTip("Remove the PFSS overlay and drop the solution.")
+        self.pfss_clear_btn = QPushButton(tr("Clear"))
+        self.pfss_clear_btn.setToolTip(tr("Remove the PFSS overlay and drop the solution."))
         layout.addWidget(self.pfss_compute_btn, row, 0, 1, 2)
         layout.addWidget(self.pfss_clear_btn, row, 2)
 
         row += 1
-        layout.addWidget(self._subheading("Show"), row, 0, 1, 3)
+        layout.addWidget(self._subheading(tr("Show")), row, 0, 1, 3)
 
         row += 1
-        self.pfss_open_check = QCheckBox("Open field")
+        self.pfss_open_check = QCheckBox(tr("Open field"))
         self.pfss_open_check.setChecked(True)
         self.pfss_open_check.setToolTip(
-            "Field lines reaching the source surface, coloured by the sign of Br\n"
-            "at the footpoint: red outward, blue inward."
+            tr("Field lines reaching the source surface, coloured by the sign of Br\n"
+               "at the footpoint: red outward, blue inward.")
         )
-        self.pfss_closed_check = QCheckBox("Closed loops")
+        self.pfss_closed_check = QCheckBox(tr("Closed loops"))
         self.pfss_closed_check.setChecked(True)
-        self.pfss_closed_check.setToolTip("Field lines returning to the photosphere (grey).")
-        layout.addWidget(self.pfss_open_check, row, 0, 1, 2)
-        layout.addWidget(self.pfss_closed_check, row, 2)
-
-        row += 1
-        self.pfss_regions_check = QCheckBox("Open-field boundaries")
+        self.pfss_closed_check.setToolTip(tr("Field lines returning to the photosphere (grey)."))
+        self.pfss_regions_check = QCheckBox(tr("Open-field boundaries"))
         self.pfss_regions_check.setChecked(True)
         self.pfss_regions_check.setToolTip(
-            "Outline the footpoint regions whose field is open — the model's\n"
-            "coronal holes, to compare against the dark areas in 193/211 Å."
+            tr("Outline the footpoint regions whose field is open — the model's\n"
+               "coronal holes, to compare against the dark areas in 193/211 Å.")
         )
-        self.pfss_near_side_check = QCheckBox("Near side only")
+        self.pfss_near_side_check = QCheckBox(tr("Near side only"))
         self.pfss_near_side_check.setChecked(True)
         self.pfss_near_side_check.setToolTip(
-            "Hide field lines rooted on the hemisphere facing away from us.\n\n"
-            "They are not occulted once they rise above the limb, so they would\n"
-            "otherwise be drawn as arcs outside the disk with no visible\n"
-            "footpoint. Clear this for the geometrically complete picture."
+            tr("Hide field lines rooted on the hemisphere facing away from us.\n\n"
+               "They are not occulted once they rise above the limb, so they would\n"
+               "otherwise be drawn as arcs outside the disk with no visible\n"
+               "footpoint. Clear this for the geometrically complete picture.")
         )
-        layout.addWidget(self.pfss_regions_check, row, 0, 1, 2)
-        layout.addWidget(self.pfss_near_side_check, row, 2)
+        # A grid of their own: their width would otherwise set that of the columns above.
+        shown = QGridLayout()
+        shown.setHorizontalSpacing(8)
+        shown.setVerticalSpacing(8)
+        shown.setColumnStretch(0, 1)
+        shown.addWidget(self.pfss_open_check, 0, 0)
+        shown.addWidget(self.pfss_closed_check, 0, 1)
+        shown.addWidget(self.pfss_regions_check, 1, 0)
+        shown.addWidget(self.pfss_near_side_check, 1, 1)
+        layout.addLayout(shown, row, 0, 1, 3)
 
         row += 1
-        self.pfss_diagnostics_btn = QPushButton("Diagnostics…")
+        self.pfss_diagnostics_btn = QPushButton(tr("Diagnostics…"))
         self.pfss_diagnostics_btn.setToolTip(
-            "Open the input magnetogram, the source-surface field with its\n"
-            "neutral line, the open/closed map and the solution statistics."
+            tr("Open the input magnetogram, the source-surface field with its\n"
+               "neutral line, the open/closed map and the solution statistics.")
         )
         self.pfss_status_label = QLabel("")
         self.pfss_status_label.setObjectName("SolarHintLabel")
@@ -478,8 +486,8 @@ class PfssControlsMixin:
         if not available:
             self.pfss_status_label.setText(
                 pfss_unavailable_reason()
-                or "PFSS modelling needs the optional 'sunkit-magex' package.\n"
-                "Install it with: python3 -m pip install sunkit-magex"
+                or tr("PFSS modelling needs the optional 'sunkit-magex' package.\n"
+                   "Install it with: python3 -m pip install sunkit-magex")
             )
 
     def _on_pfss_failed(self, _message: str) -> None:
@@ -510,13 +518,13 @@ class PfssControlsMixin:
         density = int(self.pfss_density_spin.value())
         mode = self._pfss_seed_mode()
         if mode == SEED_CLICK:
-            self.pfss_density_hint.setText(f"{len(self._pfss_clicked)} clicked")
+            self.pfss_density_hint.setText(tr("{count} clicked").format(count=len(self._pfss_clicked)))
             self.pfss_density_spin.setEnabled(bool(self._pfss_available))
             return
         # The grid is 2*density in longitude by density in latitude, and roughly
         # half of it sits on the far side and is dropped before tracing.
         seeds = max(1, 2 * density * density)
-        self.pfss_density_hint.setText(f"≈{seeds // 2} lines")
+        self.pfss_density_hint.setText(tr("≈{seeds} lines").format(seeds=seeds // 2))
 
     def _on_pfss_source_changed(self) -> None:
         source = self._pfss_source()
@@ -531,7 +539,7 @@ class PfssControlsMixin:
         # Never overwrite the install hint: when the optional stack is missing
         # that message is the only thing telling the user why the card is inert.
         if getattr(self, "_pfss_available", False):
-            self.pfss_status_label.setText(SOURCE_DESCRIPTIONS.get(source, ""))
+            self.pfss_status_label.setText(tr(SOURCE_DESCRIPTIONS[source]) if source in SOURCE_DESCRIPTIONS else "")
 
     def _pfss_group_expanded(self) -> bool:
         try:
@@ -543,12 +551,12 @@ class PfssControlsMixin:
 
     def _on_pfss_browse(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, "Choose a synoptic magnetogram", "", "FITS files (*.fits *.fts *.fits.gz *.fts.gz);;All files (*)"
+            self, tr("Choose a synoptic magnetogram"), "", "FITS files (*.fits *.fts *.fits.gz *.fts.gz);;All files (*)"
         )
         if not path:
             return
         self._pfss_local_path = path
-        self.pfss_status_label.setText(f"Selected {Path(path).name}")
+        self.pfss_status_label.setText(tr("Selected {name}").format(name=Path(path).name))
 
     # -------------------------------------------------------------- compute
     def _on_pfss_compute(self) -> None:
@@ -556,34 +564,34 @@ class PfssControlsMixin:
             self._apply_pfss_availability()
             return
         if not self._map_frames:
-            self.pfss_status_label.setText("Load solar frames first.")
+            self.pfss_status_label.setText(tr("Load solar frames first."))
             return
         # Checked here as well as in _start_worker: that one refuses with a modal
         # dialog, which is the wrong way to say "busy" for a button press.
         if self.is_operation_running():
-            self.pfss_status_label.setText("Another operation is still running.")
+            self.pfss_status_label.setText(tr("Another operation is still running."))
             return
 
         frame = self._pfss_current_frame()
         if frame is None or getattr(frame, "coordinate_frame", None) is None:
             self.pfss_status_label.setText(
-                "This frame has no usable solar coordinate system, so field lines "
-                "cannot be projected onto it."
+                tr("This frame has no usable solar coordinate system, so field lines "
+                   "cannot be projected onto it.")
             )
             return
 
         source = self._pfss_source()
         if source == SOURCE_LOCAL and not self._pfss_local_path:
-            self.pfss_status_label.setText("Choose a magnetogram file first.")
+            self.pfss_status_label.setText(tr("Choose a magnetogram file first."))
             return
 
         mode = self._pfss_seed_mode()
         if mode == SEED_CLICK and not self._pfss_clicked:
-            self.pfss_status_label.setText("Click the solar disk to place seed points first.")
+            self.pfss_status_label.setText(tr("Click the solar disk to place seed points first."))
             return
         roi = self._pfss_roi_bounds() if mode == SEED_ROI else None
         if mode == SEED_ROI and roi is None:
-            self.pfss_status_label.setText("Set a crop rectangle first, or pick another seed mode.")
+            self.pfss_status_label.setText(tr("Set a crop rectangle first, or pick another seed mode."))
             return
 
         frame_time = self._pfss_frame_time(frame)
@@ -601,8 +609,8 @@ class PfssControlsMixin:
             roi_bounds_arcsec=roi,
         )
         self.pfss_status_label.setText(
-            "Working... Stop takes effect between stages; the solve itself cannot "
-            "be interrupted."
+            tr("Working... Stop takes effect between stages; the solve itself cannot "
+               "be interrupted.")
         )
         self._start_worker(worker)
 
@@ -614,15 +622,14 @@ class PfssControlsMixin:
             # Keep the resolved path so changing a model parameter and re-solving
             # does not go back to the network for the same magnetogram.
             self._pfss_magnetogram_path = str(self._pfss_provenance.get("path", "") or "")
-            self.pfss_magnetogram_label.setText(describe_magnetogram(self._pfss_provenance))
+            self.pfss_magnetogram_label.setText(backend_parts(describe_magnetogram(self._pfss_provenance), " - "))
         self._pfss_overlay_cache = {}
 
         lines = int(getattr(traced, "line_count", 0))
         open_count = int(np.count_nonzero(getattr(traced, "open_mask", np.zeros(0, bool))))
         seconds = float(getattr(solution, "solve_seconds", 0.0))
         self.pfss_status_label.setText(
-            f"{lines} field lines ({open_count} open, {lines - open_count} closed); "
-            f"solve {seconds:.1f} s."
+            tr("{lines} field lines ({open_count} open, {lines2} closed); solve {seconds:.1f} s.").format(lines=lines, open_count=open_count, lines2=lines - open_count, seconds=seconds)
         )
         self._warn_if_pfss_overlay_exceeds_view()
         self._refresh_pfss_overlay()
@@ -723,9 +730,10 @@ class PfssControlsMixin:
         if half_width > 0 and reach > half_width * 1.5:
             self.pfss_status_label.setText(
                 self.pfss_status_label.text()
-                + f"\nThe {self.pfss_rss_spin.value():.1f} R☉ source surface reaches "
-                f"{reach:.0f}″, beyond this view (±{half_width:.0f}″); outer field "
-                "lines run off-screen."
+                + "\n"
+                + tr("The {radius:.1f} R☉ source surface reaches {reach:.0f}″, beyond this view "
+                     "(±{half_width:.0f}″); outer field lines run off-screen.").format(
+                    radius=self.pfss_rss_spin.value(), reach=reach, half_width=half_width)
             )
 
     # ----------------------------------------------------------------- misc
@@ -782,7 +790,7 @@ class PfssControlsMixin:
         self._pfss_clicked.append((float(x_arcsec), float(y_arcsec)))
         self._sync_pfss_density_hint()
         self.pfss_status_label.setText(
-            f"{len(self._pfss_clicked)} seed point(s) placed. Compute to trace them."
+            tr("{count} seed point(s) placed. Compute to trace them.").format(count=len(self._pfss_clicked))
         )
 
     def _sync_pfss_seed_modes(self) -> None:
@@ -803,7 +811,7 @@ class PfssControlsMixin:
         if not clickable and self._pfss_seed_mode() == SEED_CLICK:
             self.pfss_seed_combo.setCurrentIndex(self.pfss_seed_combo.findData(SEED_MODES[0]))
             self.pfss_status_label.setText(
-                "Click-to-seed needs the interactive renderer; switched to a uniform grid."
+                tr("Click-to-seed needs the interactive renderer; switched to a uniform grid.")
             )
 
     # ---------------------------------------------------------- session I/O
@@ -887,22 +895,22 @@ class PfssControlsMixin:
 
         label = str(state.get("magnetogram_label") or "")
         if label:
-            self.pfss_magnetogram_label.setText(label)
+            self.pfss_magnetogram_label.setText(backend_parts(label, " - "))
         self._on_pfss_source_changed()
         self._sync_pfss_density_hint()
         self.pfss_status_label.setText(
-            "Saved PFSS settings restored — click Compute PFSS to reproduce the overlay."
+            tr("Saved PFSS settings restored — click Compute PFSS to reproduce the overlay.")
         )
 
     def _on_pfss_diagnostics(self) -> None:
         """Open the detached diagnostics window for the current solution."""
         if self._pfss_solution is None:
-            self.pfss_status_label.setText("Compute a PFSS solution first.")
+            self.pfss_status_label.setText(tr("Compute a PFSS solution first."))
             return
         try:
             from src.ui.solar.pfss_diagnostics_window import PfssDiagnosticsWindow
         except Exception as exc:
-            self.pfss_status_label.setText(f"The diagnostics window is unavailable: {exc}")
+            self.pfss_status_label.setText(tr("The diagnostics window is unavailable: {error}").format(error=exc))
             return
         # Reuse an open window rather than stacking a new one on every click,
         # matching how the GCS window is reopened with fresh state.

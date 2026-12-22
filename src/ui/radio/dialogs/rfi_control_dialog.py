@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 class RFIControlDialog(QDialog):
     previewRequested = Signal(object)
@@ -28,7 +29,7 @@ class RFIControlDialog(QDialog):
 
     def __init__(self, initial: dict | None = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("RFI Cleaning")
+        self.setWindowTitle(tr("RFI Cleaning"))
         self.setModal(False)
         fit_window_to_screen(self, 420, 280)
 
@@ -37,7 +38,7 @@ class RFIControlDialog(QDialog):
         layout = QVBoxLayout(self)
         form = QFormLayout()
 
-        self.enabled_chk = QCheckBox("Enable RFI cleaning")
+        self.enabled_chk = QCheckBox(tr("Enable RFI cleaning"))
         self.enabled_chk.setChecked(bool(cfg.get("enabled", True)))
 
         self.kernel_time_spin = QSpinBox()
@@ -62,22 +63,22 @@ class RFIControlDialog(QDialog):
         self.percentile_spin.setDecimals(2)
         self.percentile_spin.setValue(float(cfg.get("percentile_clip", 99.5)))
 
-        self.masked_label = QLabel("Masked channels: 0")
+        self.masked_label = QLabel(tr("Masked channels: 0"))
         self.masked_label.setWordWrap(True)
 
         form.addRow(self.enabled_chk)
-        form.addRow("Kernel (time)", self.kernel_time_spin)
-        form.addRow("Kernel (freq)", self.kernel_freq_spin)
-        form.addRow("Channel Z threshold", self.z_thresh_spin)
-        form.addRow("Percentile clip", self.percentile_spin)
+        form.addRow(tr("Kernel (time)"), self.kernel_time_spin)
+        form.addRow(tr("Kernel (freq)"), self.kernel_freq_spin)
+        form.addRow(tr("Channel Z threshold"), self.z_thresh_spin)
+        form.addRow(tr("Percentile clip"), self.percentile_spin)
         form.addRow(self.masked_label)
         layout.addLayout(form)
 
         buttons = QHBoxLayout()
-        self.preview_btn = QPushButton("Preview")
-        self.apply_btn = QPushButton("Apply")
-        self.reset_btn = QPushButton("Reset")
-        self.close_btn = QPushButton("Close")
+        self.preview_btn = QPushButton(tr("Preview"))
+        self.apply_btn = QPushButton(tr("Apply"))
+        self.reset_btn = QPushButton(tr("Reset"))
+        self.close_btn = QPushButton(tr("Close"))
         buttons.addWidget(self.preview_btn)
         buttons.addWidget(self.apply_btn)
         buttons.addWidget(self.reset_btn)
@@ -102,12 +103,12 @@ class RFIControlDialog(QDialog):
     def set_masked_channels(self, indices: list[int] | None) -> None:
         count = len(indices or [])
         if count == 0:
-            self.masked_label.setText("Masked channels: 0")
+            self.masked_label.setText(tr("Masked channels: 0"))
         else:
             show = ", ".join(str(i) for i in (indices or [])[:8])
             if count > 8:
                 show += ", ..."
-            self.masked_label.setText(f"Masked channels: {count} ({show})")
+            self.masked_label.setText(tr("Masked channels: {count} ({show})").format(count=count, show=show))
 
     def _emit_preview(self):
         self.previewRequested.emit(self.values())

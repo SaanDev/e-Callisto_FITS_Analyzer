@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from src.ui.common.i18n import tr
 from src.ui.help.user_guide_content import USER_GUIDE_HTML, build_default_stylesheet
 from src.version import APP_NAME
 from src.ui.common.gui_shared import fit_window_to_screen
@@ -42,7 +43,7 @@ class UserGuideDialog(QDialog):
 
     def __init__(self, parent=None, anchor: str = ""):
         super().__init__(parent)
-        self.setWindowTitle(f"{APP_NAME} User Guide")
+        self.setWindowTitle(tr("{app} User Guide").format(app=APP_NAME))
         fit_window_to_screen(self, 880, 720)
 
         self._theme = _get_theme()
@@ -64,12 +65,12 @@ class UserGuideDialog(QDialog):
         root.setSpacing(8)
 
         toolbar = QHBoxLayout()
-        self.home_btn = QPushButton("Home")
-        self.back_btn = QPushButton("Back")
+        self.home_btn = QPushButton(tr("Home"))
+        self.back_btn = QPushButton(tr("Back"))
         self.find_edit = QLineEdit()
-        self.find_edit.setPlaceholderText("Find in guide...")
+        self.find_edit.setPlaceholderText(tr("Find in guide..."))
         self.find_edit.setClearButtonEnabled(True)
-        self.find_btn = QPushButton("Find Next")
+        self.find_btn = QPushButton(tr("Find Next"))
 
         toolbar.addWidget(self.home_btn)
         toolbar.addWidget(self.back_btn)
@@ -85,7 +86,7 @@ class UserGuideDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        self.close_btn = QPushButton("Close")
+        self.close_btn = QPushButton(tr("Close"))
         buttons.addWidget(self.close_btn)
         root.addLayout(buttons)
 
@@ -122,7 +123,7 @@ class UserGuideDialog(QDialog):
             cursor.movePosition(QTextCursor.Start)
             self.browser.setTextCursor(cursor)
             if not self.browser.find(text):
-                QMessageBox.information(self, "Find", f'"{text}" was not found.')
+                QMessageBox.information(self, tr("Find"), tr("\"{text}\" was not found.").format(text=text))
 
     # ------------------------------------------------------------ lifecycle
     def show_anchor(self, anchor: str):

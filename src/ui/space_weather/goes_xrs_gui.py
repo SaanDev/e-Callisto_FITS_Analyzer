@@ -33,7 +33,9 @@ from PySide6.QtWidgets import (
 
 import tempfile, atexit, shutil
 from src.backend.space_weather.goes_overlay import fetch_goes_overlay, preferred_goes_satellite_numbers_for_time
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 CACHE_DIR = tempfile.mkdtemp(prefix="goes_xrs_cache_")
 @atexit.register
@@ -62,17 +64,17 @@ def get_local_path(filename: str) -> str:
 def download_file(goes_num: int, year: int, month: int, day: int, progress_cb=None) -> str:
     last_err = None
     if progress_cb:
-        progress_cb(None, f"Locating file for GOES-{goes_num}…")
+        progress_cb(None, tr("Locating file for GOES-{goes_num}…").format(goes_num=goes_num))
 
     for ver in CANDIDATE_VERSIONS:
         fname = build_filename(goes_num, year, month, day, ver)
         url = build_url(goes_num, year, month, day, ver)
         local = get_local_path(fname)
         if os.path.exists(local):
-            if progress_cb: progress_cb(20, f"Using cached file: {fname}")
+            if progress_cb: progress_cb(20, tr("Using cached file: {fname}").format(fname=fname))
             return local
         try:
-            if progress_cb: progress_cb(None, f"Downloading {fname}…")
+            if progress_cb: progress_cb(None, tr("Downloading {fname}…").format(fname=fname))
             resp = requests.get(url, stream=True, timeout=60)
             resp.raise_for_status()
             total = int(resp.headers.get("content-length", 0))
@@ -83,8 +85,8 @@ def download_file(goes_num: int, year: int, month: int, day: int, progress_cb=No
                     f.write(chunk); downloaded += len(chunk)
                     if total and progress_cb:
                         pct = 5 + int(65 * downloaded / total)
-                        progress_cb(pct, f"Downloading… {downloaded//1024} KB")
-            if progress_cb: progress_cb(75, "Download complete.")
+                        progress_cb(pct, tr("Downloading… {downloaded} KB").format(downloaded=downloaded//1024))
+            if progress_cb: progress_cb(75, tr("Download complete."))
             return local
         except Exception as e:
             last_err = e
@@ -97,7 +99,7 @@ def download_file(goes_num: int, year: int, month: int, day: int, progress_cb=No
 
 
 def load_and_slice(local_nc_path: str, start_dt: datetime, end_dt: datetime, progress_cb=None):
-    if progress_cb: progress_cb(80, "Reading NetCDF…")
+    if progress_cb: progress_cb(80, tr("Reading NetCDF…"))
     with nc.Dataset(local_nc_path) as ds:
         time_var = ds.variables["time"]
         times = cftime.num2pydate(time_var[:], time_var.units)
@@ -108,7 +110,7 @@ def load_and_slice(local_nc_path: str, start_dt: datetime, end_dt: datetime, pro
             raise KeyError("Cannot find XRS variables (xrsa/xrsb) in file.")
         xrsa = ds.variables[possible_short[0]][:]
         xrsb = ds.variables[possible_long[0]][:]
-    if progress_cb: progress_cb(88, "Slicing data…")
+    if progress_cb: progress_cb(88, tr("Slicing data…"))
     times_np = np.array(times, dtype=object)
     mask = (times_np >= start_dt) & (times_np <= end_dt)
     return times_np[mask], xrsa[mask], xrsb[mask]
@@ -247,7 +249,7 @@ class DataWorker(QObject):
                 self.end_dt,
                 progress_cb=lambda v, t: self.progress.emit(v, t),
             )
-            self.progress.emit(95, "Preparing plot…")
+            self.progress.emit(95, tr("Preparing plot…"))
             self.finished.emit(times, xrsa, xrsb, local_path, self.goes_num)
         except Exception:
             self.failed.emit(traceback.format_exc())
@@ -417,7 +419,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("GOES XRS Plotter")
+        self.setWindowTitle(tr("GOES XRS Plotter"))
         fit_window_to_screen(self, 1250, 760)
 
         self.theme = _get_theme()
@@ -439,22 +441,22 @@ class MainWindow(QMainWindow):
         top_panel_layout.setSpacing(16)
 
         controls_col = QVBoxLayout(); controls_col.setSpacing(8)
-        title_lbl = QLabel("Select the time range to plot")
+        title_lbl = QLabel(tr("Select the time range to plot"))
         title_lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
         controls_col.addWidget(title_lbl)
 
         grid = QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(6)
         grid.addWidget(QLabel(""), 0, 0)
-        grid.addWidget(QLabel("Date"), 0, 1)
-        grid.addWidget(QLabel("Hour"), 0, 2)
-        grid.addWidget(QLabel("Minute"), 0, 3)
-        grid.addWidget(QLabel("Spacecraft"), 0, 4)
+        grid.addWidget(QLabel(tr("Date")), 0, 1)
+        grid.addWidget(QLabel(tr("Hour")), 0, 2)
+        grid.addWidget(QLabel(tr("Minute")), 0, 3)
+        grid.addWidget(QLabel(tr("Spacecraft")), 0, 4)
 
-        start_hdr = QLabel("Start:"); start_hdr.setStyleSheet("font-weight: 600;")
+        start_hdr = QLabel(tr("Start:")); start_hdr.setStyleSheet("font-weight: 600;")
         self.start_date = QDateEdit(); self.start_date.setCalendarPopup(True); self.start_date.setDisplayFormat("yyyy-MM-dd")
         self.start_hour, self.start_min = _build_time_combo(1)
 
-        end_hdr = QLabel("End:"); end_hdr.setStyleSheet("font-weight: 600;")
+        end_hdr = QLabel(tr("End:")); end_hdr.setStyleSheet("font-weight: 600;")
         self.end_date = QDateEdit(); self.end_date.setCalendarPopup(True); self.end_date.setDisplayFormat("yyyy-MM-dd")
         self.end_hour, self.end_min = _build_time_combo(1)
 
@@ -470,26 +472,26 @@ class MainWindow(QMainWindow):
 
         grid.addWidget(start_hdr, 1, 0); grid.addWidget(self.start_date, 1, 1); grid.addWidget(self.start_hour, 1, 2); grid.addWidget(self.start_min, 1, 3)
         grid.addWidget(end_hdr,   2, 0); grid.addWidget(self.end_date,   2, 1); grid.addWidget(self.end_hour,   2, 2); grid.addWidget(self.end_min,   2, 3)
-        grid.addWidget(QLabel("Use:"), 1, 4, alignment=Qt.AlignRight); grid.addWidget(self.spacecraft_cb, 1, 5)
+        grid.addWidget(QLabel(tr("Use:")), 1, 4, alignment=Qt.AlignRight); grid.addWidget(self.spacecraft_cb, 1, 5)
 
         preset_row = QHBoxLayout()
-        preset_lbl = QLabel("Preset:")
-        self.preset_cb = QComboBox(); self.preset_cb.addItem("Whole day (00:00–23:59)")
-        apply_preset_btn = QPushButton("Apply"); apply_preset_btn.clicked.connect(self.apply_preset)
+        preset_lbl = QLabel(tr("Preset:"))
+        self.preset_cb = QComboBox(); self.preset_cb.addItem(tr("Whole day (00:00–23:59)"))
+        apply_preset_btn = QPushButton(tr("Apply")); apply_preset_btn.clicked.connect(self.apply_preset)
         preset_row.addWidget(preset_lbl); preset_row.addWidget(self.preset_cb, 1); preset_row.addWidget(apply_preset_btn)
 
         btn_row = QHBoxLayout()
-        self.plot_btn = QPushButton("Plot XRS Data"); self.plot_btn.setFixedHeight(32); self.plot_btn.clicked.connect(self.on_plot_clicked)
-        self.save_plot_btn = QPushButton("Save Plot"); self.save_plot_btn.setFixedHeight(32); self.save_plot_btn.clicked.connect(self.on_save_plot)
-        self.save_data_btn = QPushButton("Save Data"); self.save_data_btn.setFixedHeight(32); self.save_data_btn.clicked.connect(self.on_save_data)
-        self.reset_btn = QPushButton("Reset"); self.reset_btn.setFixedHeight(32); self.reset_btn.clicked.connect(self.on_reset)
+        self.plot_btn = QPushButton(tr("Plot XRS Data")); self.plot_btn.setFixedHeight(32); self.plot_btn.clicked.connect(self.on_plot_clicked)
+        self.save_plot_btn = QPushButton(tr("Save Plot")); self.save_plot_btn.setFixedHeight(32); self.save_plot_btn.clicked.connect(self.on_save_plot)
+        self.save_data_btn = QPushButton(tr("Save Data")); self.save_data_btn.setFixedHeight(32); self.save_data_btn.clicked.connect(self.on_save_data)
+        self.reset_btn = QPushButton(tr("Reset")); self.reset_btn.setFixedHeight(32); self.reset_btn.clicked.connect(self.on_reset)
         btn_row.addWidget(self.plot_btn); btn_row.addSpacing(8)
         btn_row.addWidget(self.save_plot_btn); btn_row.addWidget(self.save_data_btn); btn_row.addWidget(self.reset_btn)
         btn_row.addStretch(1)
 
         controls_col.addLayout(grid); controls_col.addLayout(preset_row); controls_col.addLayout(btn_row)
 
-        info_group = QGroupBox("Flare Information")
+        info_group = QGroupBox(tr("Flare Information"))
         info_form = QFormLayout(); info_form.setLabelAlignment(Qt.AlignLeft)
         self.info_selection = QLabel("—")
         self.info_peak_flux = QLabel("—")
@@ -498,13 +500,13 @@ class MainWindow(QMainWindow):
         self.info_decay_time = QLabel("—")
         self.info_flare_time = QLabel("—")
         self.info_class = QLabel("—")
-        info_form.addRow("Selection window:", self.info_selection)
-        info_form.addRow("Peak X-ray Flux (W/m²):", self.info_peak_flux)
-        info_form.addRow("Peak Time (UTC):", self.info_peak_time)
-        info_form.addRow("Rise Time:", self.info_rise_time)
-        info_form.addRow("Decay Time:", self.info_decay_time)
-        info_form.addRow("Flare Duration:", self.info_flare_time)
-        info_form.addRow("GOES Class:", self.info_class)
+        info_form.addRow(tr("Selection window:"), self.info_selection)
+        info_form.addRow(tr("Peak X-ray Flux (W/m²):"), self.info_peak_flux)
+        info_form.addRow(tr("Peak Time (UTC):"), self.info_peak_time)
+        info_form.addRow(tr("Rise Time:"), self.info_rise_time)
+        info_form.addRow(tr("Decay Time:"), self.info_decay_time)
+        info_form.addRow(tr("Flare Duration:"), self.info_flare_time)
+        info_form.addRow(tr("GOES Class:"), self.info_class)
         info_group.setLayout(info_form)
 
         top_panel_layout.addLayout(controls_col, 3)
@@ -524,7 +526,7 @@ class MainWindow(QMainWindow):
         root.addWidget(bottom, 1)
 
         self.sb = self.statusBar()
-        self.sb.showMessage("Ready")
+        self.sb.showMessage(tr("Ready"))
         self.progress = QProgressBar()
         self.progress.setTextVisible(True); self.progress.setFormat("%p%")
         self.progress.setMinimumWidth(200); self.progress.setVisible(False)
@@ -566,15 +568,15 @@ class MainWindow(QMainWindow):
 
     @Slot(object, object)
     def progress_report(self, value, text):
-        if text: self.sb.showMessage(text)
+        if text: self.sb.showMessage(backend_text(text))
         if value is not None:
             if self.progress.maximum() == 0:
                 self.progress.setRange(0, 100)
             self.progress.setValue(max(0, min(100, int(value))))
 
-    def finish_progress(self, text: str = "Done."):
+    def finish_progress(self, text: str = ""):
         self.progress.setValue(100)
-        self.sb.showMessage(text)
+        self.sb.showMessage(text or tr("Done."))
         QTimer.singleShot(600, lambda: self.progress.setVisible(False))
 
     def apply_preset(self):
@@ -582,7 +584,7 @@ class MainWindow(QMainWindow):
         self.end_date.setDate(date)
         self.start_hour.setCurrentIndex(0); self.start_min.setCurrentIndex(0)
         self.end_hour.setCurrentIndex(23);  self.end_min.setCurrentIndex(59)
-        self.sb.showMessage("Preset applied: Whole day 00:00–23:59")
+        self.sb.showMessage(tr("Preset applied: Whole day 00:00–23:59"))
 
     def _set_preferred_spacecraft_for_time(self, dt: datetime) -> None:
         preferred = preferred_goes_satellite_numbers_for_time(dt)
@@ -601,10 +603,10 @@ class MainWindow(QMainWindow):
         """Programmatically set the GOES time range from an external caller."""
         try:
             if end_dt <= start_dt:
-                self.sb.showMessage("Sync skipped: End time must be after start time.")
+                self.sb.showMessage(tr("Sync skipped: End time must be after start time."))
                 return False
             if (start_dt.year, start_dt.month, start_dt.day) != (end_dt.year, end_dt.month, end_dt.day):
-                self.sb.showMessage("Sync skipped: GOES view currently supports same-day windows only.")
+                self.sb.showMessage(tr("Sync skipped: GOES view currently supports same-day windows only."))
                 return False
 
             self.start_date.setDate(QDate(start_dt.year, start_dt.month, start_dt.day))
@@ -628,14 +630,14 @@ class MainWindow(QMainWindow):
             self.current_end_dt = end_dt
             self._set_preferred_spacecraft_for_time(start_dt)
             self.sb.showMessage(
-                f"Synced time window: {start_dt:%Y-%m-%d %H:%M} - {end_dt:%H:%M} UTC"
+                tr("Synced time window: {start_dt:%Y-%m-%d %H:%M} - {end_dt:%H:%M} UTC").format(start_dt=start_dt, end_dt=end_dt)
             )
 
             if auto_plot:
                 self.on_plot_clicked()
             return True
         except Exception as e:
-            self.sb.showMessage(f"Sync failed: {e}")
+            self.sb.showMessage(tr("Sync failed: {error}").format(error=e))
             return False
 
     def on_plot_clicked(self):
@@ -655,7 +657,7 @@ class MainWindow(QMainWindow):
             for b in (self.plot_btn, self.save_plot_btn, self.save_data_btn, self.reset_btn):
                 b.setEnabled(False)
 
-            self.start_progress(f"Preparing (GOES-{goes_num})…", indeterminate=True)
+            self.start_progress(tr("Preparing (GOES-{goes_num})…").format(goes_num=goes_num), indeterminate=True)
             self.thread = QThread()
             self.worker = DataWorker(goes_num, y1, m1, d1, start_dt, end_dt)
             self.worker.moveToThread(self.thread)
@@ -672,9 +674,9 @@ class MainWindow(QMainWindow):
             self.thread.start()
 
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e))
+            QMessageBox.critical(self, tr("Error"), str(e))
             self.progress.setVisible(False)
-            self.sb.showMessage("Error.")
+            self.sb.showMessage(tr("Error."))
 
     @Slot()
     def _re_enable_buttons(self):
@@ -684,11 +686,11 @@ class MainWindow(QMainWindow):
     @Slot(object, object, object, str, int)
     def _on_worker_finished(self, times, xrsa, xrsb, local_path, goes_num):
         if len(times) == 0:
-            QMessageBox.information(self, "No Data", "No samples found in the selected time range.")
+            QMessageBox.information(self, tr("No Data"), tr("No samples found in the selected time range."))
             self.canvas.clear_plot()
-            self.finish_progress("No data in range.")
+            self.finish_progress(tr("No data in range."))
             return
-        self.progress_report(98, "Rendering plot…")
+        self.progress_report(98, tr("Rendering plot…"))
         self.canvas.plot_xrs(times, xrsa, xrsb, self.current_start_dt, self.current_end_dt, goes_num)
         self.canvas.reset_selector()
         # Clear flare info after new plot
@@ -696,7 +698,7 @@ class MainWindow(QMainWindow):
                                 "peak_flux": None, "peak_time": None,
                                 "rise_time": None, "decay_time": None, "flare_time": None,
                                 "class_label": None})
-        self.finish_progress(f"Plotted {len(times)} points (GOES-{goes_num}). Source: {os.path.basename(local_path)}")
+        self.finish_progress(tr("Plotted {count} points (GOES-{goes_num}). Source: {file_name}").format(count=len(times), goes_num=goes_num, file_name=os.path.basename(local_path)))
 
     @Slot(str)
     @Slot(str)
@@ -705,30 +707,30 @@ class MainWindow(QMainWindow):
         if "FileNotFoundError" in tb_str:
             QMessageBox.warning(
                 self,
-                "Data Not Available",
-                "The requested GOES XRS file could not be found on the NOAA archive.\n\n"
-                "Please check the selected date/time and spacecraft.\n\n"
-                "Details:\n" + tb_str.splitlines()[-1]
+                tr("Data Not Available"),
+                tr("The requested GOES XRS file could not be found on the NOAA archive.\n\n"
+                   "Please check the selected date/time and spacecraft.\n\n"
+                   "Details:\n{details}").format(details=tb_str.splitlines()[-1])
             )
-            self.sb.showMessage("File not available.")
+            self.sb.showMessage(tr("File not available."))
         else:
-            QMessageBox.critical(self, "Error", tb_str)
-            self.sb.showMessage("Error.")
+            QMessageBox.critical(self, tr("Error"), tb_str)
+            self.sb.showMessage(tr("Error."))
         self.progress.setVisible(False)
 
     def on_save_plot(self):
         if self.canvas.fig is None or self.canvas._times is None or len(self.canvas._times) == 0:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some data first."); return
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some data first.")); return
         start = self.current_start_dt or self.canvas._times[0]
         end = self.current_end_dt or self.canvas._times[-1]
         default_name = f"GOES{self.current_goes_num}_XRS_{start:%Y%m%d_%H%M}-{end:%H%M}.png"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Plot as PNG", default_name, "PNG Image (*.png)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Plot as PNG"), default_name, "PNG Image (*.png)")
         if not path: return
         try:
             self.canvas.fig.savefig(path, dpi=150, bbox_inches="tight")
-            self.sb.showMessage(f"Plot saved: {path}")
+            self.sb.showMessage(tr("Plot saved: {path}").format(path=path))
         except Exception as e:
-            QMessageBox.critical(self, "Save Error", str(e))
+            QMessageBox.critical(self, tr("Save Error"), str(e))
 
         theme = QApplication.instance().property("theme_manager")
         if theme:
@@ -739,10 +741,10 @@ class MainWindow(QMainWindow):
     def on_save_data(self):
         t = self.canvas._times; a = self.canvas._xrsa; b = self.canvas._xrsb
         if t is None or a is None or b is None or len(t) == 0:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some data first."); return
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some data first.")); return
         start = self.current_start_dt or t[0]; end = self.current_end_dt or t[-1]
         default_name = f"GOES{self.current_goes_num}_XRS_{start:%Y%m%d_%H%M}-{end:%H%M}.csv"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Data as CSV", default_name, "CSV File (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Data as CSV"), default_name, "CSV File (*.csv)")
         if not path: return
         try:
             with open(path, "w", newline="") as f:
@@ -750,9 +752,9 @@ class MainWindow(QMainWindow):
                 writer.writerow(["time_utc", "xrsa_Wm2", "xrsb_Wm2"])
                 for ti, ai, bi in zip(t, a, b):
                     writer.writerow([ti.strftime("%Y-%m-%d %H:%M:%S"), f"{ai:.6e}", f"{bi:.6e}"])
-            self.sb.showMessage(f"Data saved: {path}")
+            self.sb.showMessage(tr("Data saved: {path}").format(path=path))
         except Exception as e:
-            QMessageBox.critical(self, "Save Error", str(e))
+            QMessageBox.critical(self, tr("Save Error"), str(e))
 
     def on_reset(self):
         self.canvas.reset_selector()
@@ -760,7 +762,7 @@ class MainWindow(QMainWindow):
                                 "peak_flux": None, "peak_time": None,
                                 "rise_time": None, "decay_time": None, "flare_time": None,
                                 "class_label": None})
-        self.sb.showMessage("Selection cleared.")
+        self.sb.showMessage(tr("Selection cleared."))
 
     def update_flare_info(self, info: dict):
         if info.get("status") != "OK":

@@ -57,6 +57,15 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 - **Solar Image Analysis, GCS and the event figure composer.** The CME tracking tab scrolls on short windows, the GCS controls move beside the images when that shows the images larger, and the composer's tables show their rows.
 - **Geomagnetic Response** shortens long download errors; the full text is in the tooltip.
 
+## Spanish and German (beta)
+
+**View → Language** shows the windows in **Español** or **Deutsch** from the next start of the app. English stays the default.
+
+- **Translated:** the menus, buttons, tooltips, status messages and dialogs of every window.
+- **In English in every language:** plot titles and axis labels, exported files and saved figures, project reports, project files, this software's citation, the User Guide, and the technical detail under an error message. Lite is in English only.
+- **Same results.** Measurements, exports and projects do not depend on the language, and a project saved in one language opens in the others.
+- **Beta** means that no fluent speaker with a solar physics background has checked the wording yet, so some terms may be unusual or wrong. **View → Language → Report Wrong Wording…** opens a report. The [glossary](../translation_glossary.md) lists the main terms and marks the ones that could not be confirmed in a published text.
+
 ## Exports and report
 
 - The Summary table gives the shock speed, V<sub>A</sub> and B for both the initial and the average speed, in columns ending in `_initial` and `_average` (these replace `alfven_speed_VA`, `magnetic_field_B`, `shock_speed_used` and `shock_speed_mode`); `BvR_shock_speed` says which one the B-versus-R curve used. It also has new columns for the errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.
@@ -65,10 +74,12 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 ## Also new
 
 - **Help → Solar Observer (Live Spectra)** opens [solarobserver.org](https://solarobserver.org/), which shows live e-CALLISTO spectra.
+- For developers: `python scripts/update_translations.py` collects new window text and compiles the translations, and the tests fail when text is left untranslated.
 - For developers: the full app's tests run on GitHub for Windows, macOS and Linux with every change to the code, and `python tests/run_ui_tests.py` runs the window tests side by side.
 
 ## Fixes
 
+- In narrow panels, the last line of a longer note or result could be hidden, for example a warning in the surface measurements of Solar Image Analysis. Sections now make room for the whole text.
 - Refitting a session left the results of band-splitting events not on show as they were, while the export wrote the new shock speed beside them. Every event that uses the session is now recalculated.
 - The height axis of the B-versus-R graph on screen showed clock times when the spectrum was in UT.
 

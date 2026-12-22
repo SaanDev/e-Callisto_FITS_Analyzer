@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QStandardPaths, Signal, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QObject, QStandardPaths, Signal, Slot
 
 from src.backend.session.project_session import (
     PART_KEYS,
@@ -49,6 +49,8 @@ from src.backend.session.project_session import (
     project_parts,
     write_project,
 )
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.version import APP_VERSION
 
 
@@ -293,12 +295,12 @@ _LOG = logging.getLogger(__name__)
 
 #: How each part is named when one cannot be restored.
 PART_LABELS = {
-    "radio": "Radio spectrum",
-    "solar": "Solar Image Analysis",
-    "gcs": "GCS CME Fitting",
-    "geomagnetic": "Geomagnetic response",
-    "event_context": "Event context strip",
-    "composer": "Event figure",
+    "radio": QT_TRANSLATE_NOOP("", "Radio spectrum"),
+    "solar": QT_TRANSLATE_NOOP("", "Solar Image Analysis"),
+    "gcs": QT_TRANSLATE_NOOP("", "GCS CME Fitting"),
+    "geomagnetic": QT_TRANSLATE_NOOP("", "Geomagnetic response"),
+    "event_context": QT_TRANSLATE_NOOP("", "Event context strip"),
+    "composer": QT_TRANSLATE_NOOP("", "Event figure"),
 }
 
 
@@ -489,7 +491,7 @@ class ProjectCoordinator(QObject):
     def failure_report(self) -> str:
         """The parts the last :meth:`apply` skipped, one line each (empty if none)."""
         return "\n".join(
-            f"\u2022 {PART_LABELS.get(key, key)}: {message}" for key, message in self.failed_parts
+            f"\u2022 {tr(PART_LABELS.get(key, key))}: {message}" for key, message in self.failed_parts
         )
 
 
@@ -565,7 +567,7 @@ class ProjectSaveListener(QObject):
         self.dialog.setMaximum(int(maximum))
         self.dialog.setValue(int(value))
         if text:
-            self.dialog.setLabelText(f"Embedding images in the project...\n{text}")
+            self.dialog.setLabelText(tr("Embedding images in the project...\n{text}").format(text=backend_text(text)))
 
     @Slot(str)
     def on_finished(self, _path: str) -> None:
@@ -585,11 +587,11 @@ class ProjectSaveListener(QObject):
 
 def describe_storage_choice(link_bytes_hint: int, embed_bytes: int) -> str:
     return (
-        "This project contains solar or GCS images.\n\n"
-        f"Link data (small): the project references the image files on this computer "
-        f"(a few hundred KB). If they are moved or the cache is cleared, they are fetched again.\n\n"
-        f"Embed data (portable): the images are stored inside the project "
-        f"(about {human_size(embed_bytes)}), so it opens anywhere, even offline."
+        tr("This project contains solar or GCS images.\n\n"
+           "Link data (small): the project references the image files on this computer (a few hundred "
+           "KB). If they are moved or the cache is cleared, they are fetched again.\n\n"
+           "Embed data (portable): the images are stored inside the project (about {human_size}), so it "
+           "opens anywhere, even offline.").format(human_size=human_size(embed_bytes))
     )
 
 

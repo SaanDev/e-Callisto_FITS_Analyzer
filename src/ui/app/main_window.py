@@ -13,6 +13,7 @@ import re
 import sys
 import math
 import json
+import weakref
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import unquote, urlparse
 
@@ -25,7 +26,7 @@ from matplotlib.path import Path
 from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullFormatter, ScalarFormatter
 from matplotlib.widgets import LassoSelector, RectangleSelector
 from mpl_toolkits.axes_grid1 import make_axes_locatable
-from PySide6.QtCore import QByteArray, QBuffer, QEasingCurve, QIODevice, QPropertyAnimation, QSettings, QSize, QStandardPaths, Qt, QThread, QThreadPool, QTimer, QUrl, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QByteArray, QBuffer, QEasingCurve, QIODevice, QPropertyAnimation, QSettings, QSize, QStandardPaths, Qt, QThread, QThreadPool, QTimer, QUrl, Slot
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -48,6 +49,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QFormLayout,
     QGraphicsView,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
@@ -87,6 +89,8 @@ from src.backend.session.analysis_session import (
     validate_session_for_source,
 )
 from src.backend.session import analysis_workspace
+from src.ui.common.i18n import LANGUAGES, active_language, plural, save_language, saved_language, tr
+from src.ui.radio.dialogs.type_ii_model_card import speed_mode_text
 from src.ui.radio.dialogs.session_header import ask_name, session_icon
 from src.backend.session.annotations import (
     DEFAULT_ANNOTATION_COLOR,
@@ -179,7 +183,6 @@ from src.ui.app.event_figure_composer import ComposerState
 from src.backend.space_weather.event_catalogs import SOURCE_LABELS as EVENT_SOURCE_LABELS, SOURCES as EVENT_SOURCES
 from src.backend.radio.radio_figures import draw_event_strip
 from src.ui.space_weather.geomagnetic_controller import (
-    SOURCE_BURST_LIST,
     SOURCE_DOWNLOADER,
     GeomagneticController,
     autofetch_preference,
@@ -262,6 +265,7 @@ from src.ui.radio.dialogs.rfi_control_dialog import RFIControlDialog
 from src.ui.radio.dialogs.type_ii_band_splitting_dialog import TypeIIBandSplittingDialog
 from src.ui.space_weather.dst_index_gui import MainWindow as DstIndexWindow
 from src.ui.radio.fits_header_viewer import FitsHeaderViewerDialog
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.font_utils import normalize_font_family
 from src.ui.space_weather.goes_sgps_gui import MainWindow as SepProtonWindow
 from src.ui.space_weather.goes_xrs_gui import MainWindow as GoesXrsWindow
@@ -291,7 +295,7 @@ from src.ui.common.mpl_style import style_axes
 from src.ui.common.url_opener import open_url_robust
 from src.ui.cme.cme_helper_client import CMEHelperClient
 from src.version import APP_NAME, APP_ORG, APP_SPONSOR_URL, APP_VERSION, APP_WEBSITE, SOLAR_OBSERVER_URL
-from src.ui.widgets.collapsible_sections import make_groups_collapsible
+from src.ui.widgets.collapsible_sections import make_groups_collapsible, set_state_key
 
 SIDEBAR_SECTIONS_SETTINGS_KEY = "ui/sidebar_sections_main"
 FREQ_AXIS_SETTINGS_KEY = "ui/frequency_axis_scale"
@@ -332,9 +336,9 @@ class MainWindow(QMainWindow):
     #: Background subtraction methods offered in the sidebar, in menu order.
     #: Median (dB) is the Plotutil recipe, so its product is already in dB.
     BACKGROUND_METHODS = (
-        (BACKGROUND_METHOD_MEAN, "Mean"),
-        (BACKGROUND_METHOD_MEDIAN, "Median"),
-        (BACKGROUND_METHOD_PLOTUTIL, "Median (dB)"),
+        (BACKGROUND_METHOD_MEAN, QT_TRANSLATE_NOOP("", "Mean")),
+        (BACKGROUND_METHOD_MEDIAN, QT_TRANSLATE_NOOP("", "Median")),
+        (BACKGROUND_METHOD_PLOTUTIL, QT_TRANSLATE_NOOP("", "Median (dB)")),
     )
     DEFAULT_BACKGROUND_METHOD = BACKGROUND_METHOD_MEAN
     RAW_FITS_PRESET_NAME = "Raw FITS Percentile (5-98%)"
@@ -627,7 +631,7 @@ class MainWindow(QMainWindow):
 
         # Statusbar
         self.setStatusBar(QStatusBar())
-        self.update_status_label = QLabel("Updates: not checked")
+        self.update_status_label = QLabel(tr("Updates: not checked"))
         self.update_status_label.setStyleSheet("padding-right: 12px;")
         self.statusBar().addPermanentWidget(self.update_status_label)
         # Permanent label on right side for cursor coordinates
@@ -660,11 +664,12 @@ class MainWindow(QMainWindow):
         self.upper_slider.setValue(self._noise_threshold_to_slider(self.noise_clip_high))
         for slider in (self.lower_slider, self.upper_slider):
             slider.setToolTip(
-                "Sets the color-scale limits only. The data are never modified; "
-                "use Background Subtraction above to change them."
+                tr("Sets the color-scale limits only. The data are never modified; "
+                   "use Background Subtraction above to change them.")
             )
 
-        slider_group = QGroupBox("Noise Clipping Thresholds")
+        slider_group = QGroupBox(tr("Noise Clipping Thresholds"))
+        set_state_key(slider_group, "Noise Clipping Thresholds")
         self.slider_group = slider_group
         slider_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
@@ -674,7 +679,7 @@ class MainWindow(QMainWindow):
 
         low_row = QHBoxLayout()
         low_row.setSpacing(8)
-        lbl_low = QLabel("Lower Threshold")
+        lbl_low = QLabel(tr("Lower Threshold"))
         lbl_low.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         lbl_low.setSizePolicy(QSizePolicy.MinimumExpanding, QSizePolicy.Preferred)
         low_value_card = QFrame()
@@ -702,7 +707,7 @@ class MainWindow(QMainWindow):
 
         high_row = QHBoxLayout()
         high_row.setSpacing(8)
-        lbl_high = QLabel("Upper Threshold")
+        lbl_high = QLabel(tr("Upper Threshold"))
         lbl_high.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         lbl_high.setSizePolicy(QSizePolicy.MinimumExpanding, QSizePolicy.Preferred)
         high_value_card = QFrame()
@@ -728,7 +733,7 @@ class MainWindow(QMainWindow):
         slider_layout.addLayout(high_row)
         slider_layout.addWidget(self.upper_slider)
 
-        self.noise_log_scale_chk = QCheckBox("Logarithmic Threshold Scale")
+        self.noise_log_scale_chk = QCheckBox(tr("Logarithmic Threshold Scale"))
         self.noise_log_scale_chk.setChecked(False)
         slider_layout.addWidget(self.noise_log_scale_chk)
         self._update_noise_clip_value_labels()
@@ -736,7 +741,8 @@ class MainWindow(QMainWindow):
         # -------------------------
         # Units Group (Intensity + Time in one row)
         # -------------------------
-        self.units_group_box = QGroupBox("Units")
+        self.units_group_box = QGroupBox(tr("Units"))
+        set_state_key(self.units_group_box, "Units")
         self.units_group_box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
         units_layout = QVBoxLayout(self.units_group_box)
@@ -751,10 +757,10 @@ class MainWindow(QMainWindow):
         intensity_col = QVBoxLayout()
         intensity_col.setSpacing(6)
 
-        intensity_label = QLabel("Intensity")
+        intensity_label = QLabel(tr("Intensity"))
         intensity_label.setProperty("section", True)
 
-        self.units_digits_radio = QRadioButton("Digits")
+        self.units_digits_radio = QRadioButton(tr("Digits"))
         self.units_db_radio = QRadioButton("dB")
         self.units_digits_radio.setChecked(True)
 
@@ -771,10 +777,10 @@ class MainWindow(QMainWindow):
         time_col = QVBoxLayout()
         time_col.setSpacing(6)
 
-        time_label = QLabel("Time")
+        time_label = QLabel(tr("Time"))
         time_label.setProperty("section", True)
 
-        self.time_sec_radio = QRadioButton("Seconds")
+        self.time_sec_radio = QRadioButton(tr("Seconds"))
         self.time_ut_radio = QRadioButton("UT")
         self.time_sec_radio.setChecked(True)
 
@@ -795,20 +801,21 @@ class MainWindow(QMainWindow):
         units_layout.addLayout(units_row)
         units_layout.addStretch(1)
 
-        self.axis_group_box = QGroupBox("Axis")
+        self.axis_group_box = QGroupBox(tr("Axis"))
+        set_state_key(self.axis_group_box, "Axis")
         self.axis_group_box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
         axis_layout = QVBoxLayout(self.axis_group_box)
         axis_layout.setContentsMargins(12, 12, 12, 12)
         axis_layout.setSpacing(6)
 
-        axis_label = QLabel("Frequency scale")
+        axis_label = QLabel(tr("Frequency scale"))
         axis_label.setProperty("section", True)
 
-        self.axis_linear_radio = QRadioButton("Linear")
-        self.axis_log_radio = QRadioButton("Log")
-        self.axis_linear_radio.setToolTip("Frequency axis proportional to MHz")
-        self.axis_log_radio.setToolTip("Frequency axis proportional to log10(MHz)")
+        self.axis_linear_radio = QRadioButton(tr("Linear"))
+        self.axis_log_radio = QRadioButton(tr("Log"))
+        self.axis_linear_radio.setToolTip(tr("Frequency axis proportional to MHz"))
+        self.axis_log_radio.setToolTip(tr("Frequency axis proportional to log10(MHz)"))
         self.axis_linear_radio.setChecked(self._freq_axis_scale != FREQ_AXIS_LOG)
         self.axis_log_radio.setChecked(self._freq_axis_scale == FREQ_AXIS_LOG)
 
@@ -861,7 +868,8 @@ class MainWindow(QMainWindow):
             row.addWidget(cb_italic, 0)
             return w
 
-        self.graph_group = QGroupBox("Graph Properties")
+        self.graph_group = QGroupBox(tr("Graph Properties"))
+        set_state_key(self.graph_group, "Graph Properties")
         self.graph_group.setEnabled(False)
         self.graph_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
@@ -870,14 +878,14 @@ class MainWindow(QMainWindow):
         graph_layout.setSpacing(8)
 
         # Appearance
-        graph_layout.addWidget(_section_label("Appearance"))
+        graph_layout.addWidget(_section_label(tr("Appearance")))
 
         self.cmap_combo = QComboBox()
         self.cmap_combo.addItems([
             "Custom", "viridis", "plasma", "inferno", "magma",
             "cividis", "turbo", "RdYlBu", "jet", "cubehelix", "bone_r",
         ])
-        graph_layout.addWidget(QLabel("Colormap"))
+        graph_layout.addWidget(QLabel(tr("Colormap")))
         graph_layout.addWidget(self.cmap_combo)
 
         self.font_combo = QComboBox()
@@ -885,63 +893,64 @@ class MainWindow(QMainWindow):
         for f in sorted(QFontDatabase.families()):
             self.font_combo.addItem(f)
 
-        graph_layout.addWidget(QLabel("Font family"))
+        graph_layout.addWidget(QLabel(tr("Font family")))
         graph_layout.addWidget(self.font_combo)
 
         graph_layout.addSpacing(8)
 
         # Text
-        graph_layout.addWidget(_section_label("Text"))
+        graph_layout.addWidget(_section_label(tr("Text")))
 
         self.title_edit = QLineEdit()
-        self.title_edit.setPlaceholderText("Custom title (leave empty for default)")
+        self.title_edit.setPlaceholderText(tr("Custom title (leave empty for default)"))
         self.title_edit.setMinimumHeight(20)
-        graph_layout.addWidget(QLabel("Graph title"))
+        graph_layout.addWidget(QLabel(tr("Graph title")))
         graph_layout.addWidget(self.title_edit)
 
-        self.remove_titles_chk = QCheckBox("Remove Titles")
+        self.remove_titles_chk = QCheckBox(tr("Remove Titles"))
         graph_layout.addWidget(self.remove_titles_chk)
 
         graph_layout.addSpacing(8)
 
         # Font sizes
-        graph_layout.addWidget(_section_label("Font sizes"))
+        graph_layout.addWidget(_section_label(tr("Font sizes")))
 
         self.tick_font_spin = QSpinBox()
         self.tick_font_spin.setRange(6, 60)
         self.tick_font_spin.setValue(self.tick_font_px)
-        graph_layout.addWidget(_spin_row("Tick labels (px)", self.tick_font_spin))
+        graph_layout.addWidget(_spin_row(tr("Tick labels (px)"), self.tick_font_spin))
 
         self.axis_font_spin = QSpinBox()
         self.axis_font_spin.setRange(6, 60)
         self.axis_font_spin.setValue(self.axis_label_font_px)
-        graph_layout.addWidget(_spin_row("Axis labels (px)", self.axis_font_spin))
+        graph_layout.addWidget(_spin_row(tr("Axis labels (px)"), self.axis_font_spin))
 
         self.title_font_spin = QSpinBox()
         self.title_font_spin.setRange(6, 80)
         self.title_font_spin.setValue(self.title_font_px)
-        graph_layout.addWidget(_spin_row("Title (px)", self.title_font_spin))
+        graph_layout.addWidget(_spin_row(tr("Title (px)"), self.title_font_spin))
 
         graph_layout.addSpacing(8)
 
         # Text style
-        graph_layout.addWidget(_section_label("Text style"))
+        graph_layout.addWidget(_section_label(tr("Text style")))
 
-        self.title_bold_chk = QCheckBox("Bold")
-        self.title_italic_chk = QCheckBox("Italic")
-        graph_layout.addWidget(_style_row("Title", self.title_bold_chk, self.title_italic_chk))
+        self.title_bold_chk = QCheckBox(tr("Bold"))
+        self.title_italic_chk = QCheckBox(tr("Italic"))
+        graph_layout.addWidget(_style_row(tr("Title"), self.title_bold_chk, self.title_italic_chk))
 
-        self.axis_bold_chk = QCheckBox("Bold")
-        self.axis_italic_chk = QCheckBox("Italic")
-        graph_layout.addWidget(_style_row("Axis labels", self.axis_bold_chk, self.axis_italic_chk))
+        self.axis_bold_chk = QCheckBox(tr("Bold"))
+        self.axis_italic_chk = QCheckBox(tr("Italic"))
+        graph_layout.addWidget(_style_row(tr("Axis labels"), self.axis_bold_chk, self.axis_italic_chk))
 
-        self.ticks_bold_chk = QCheckBox("Bold")
-        self.ticks_italic_chk = QCheckBox("Italic")
-        graph_layout.addWidget(_style_row("Tick labels", self.ticks_bold_chk, self.ticks_italic_chk))
+        self.ticks_bold_chk = QCheckBox(tr("Bold"))
+        self.ticks_italic_chk = QCheckBox(tr("Italic"))
+        graph_layout.addWidget(_style_row(tr("Tick labels"), self.ticks_bold_chk, self.ticks_italic_chk))
 
         graph_layout.addStretch(1)
 
-        self.analysis_summary_group = QGroupBox("Analysis Sessions")
+        self.analysis_summary_group = QGroupBox(tr("Analysis Sessions"))
+        set_state_key(self.analysis_summary_group, "Analysis Sessions")
         self.analysis_summary_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         analysis_summary_layout = QVBoxLayout(self.analysis_summary_group)
         analysis_summary_layout.setContentsMargins(12, 12, 12, 12)
@@ -951,40 +960,43 @@ class MainWindow(QMainWindow):
         self.analysis_session_list = QListWidget()
         self.analysis_session_list.setMaximumHeight(110)
         self.analysis_session_list.setToolTip(
-            "Named analysis sessions on this spectrum. Lasso a lane, then New makes a session from it. "
-            "Select one to show it in the Maximum-Intensity and Analyzer windows; double-click opens it."
+            tr("Named analysis sessions on this spectrum. Lasso a lane, then New makes a session from it. "
+               "Select one to show it in the Maximum-Intensity and Analyzer windows; double-click opens it.")
         )
         self.analysis_session_list.currentRowChanged.connect(self._on_analysis_session_row_changed)
         self.analysis_session_list.itemDoubleClicked.connect(lambda _item: self._open_or_focus_max_dialog(self._analysis_session))
         analysis_summary_layout.addWidget(self.analysis_session_list)
-        session_buttons = QHBoxLayout()
+        session_buttons = QGridLayout()
         session_buttons.setSpacing(4)
-        self.new_analysis_session_btn = QPushButton("New")
-        self.new_analysis_session_btn.setToolTip("A new named session from the plot on show (lasso a lane first).")
+        self.new_analysis_session_btn = QPushButton(tr("New"))
+        self.new_analysis_session_btn.setToolTip(tr("A new named session from the plot on show (lasso a lane first)."))
         self.new_analysis_session_btn.clicked.connect(lambda: self.new_analysis_session())
-        self.rename_analysis_session_btn = QPushButton("Rename")
+        self.rename_analysis_session_btn = QPushButton(tr("Rename"))
         self.rename_analysis_session_btn.clicked.connect(lambda: self.rename_analysis_session())
-        self.duplicate_analysis_session_btn = QPushButton("Copy")
-        self.duplicate_analysis_session_btn.setToolTip("Duplicate the selected session.")
+        self.duplicate_analysis_session_btn = QPushButton(tr("Copy"))
+        self.duplicate_analysis_session_btn.setToolTip(tr("Duplicate the selected session."))
         self.duplicate_analysis_session_btn.clicked.connect(lambda: self.duplicate_analysis_session())
-        self.delete_analysis_session_btn = QPushButton("Delete")
+        self.delete_analysis_session_btn = QPushButton(tr("Delete"))
         self.delete_analysis_session_btn.clicked.connect(lambda: self.delete_analysis_session())
-        for button in (
+        buttons = (
             self.new_analysis_session_btn,
             self.rename_analysis_session_btn,
             self.duplicate_analysis_session_btn,
             self.delete_analysis_session_btn,
-        ):
-            session_buttons.addWidget(button)
+        )
+        # The English names fit beside each other; longer ones take two rows.
+        columns = 4 if sum(len(button.text()) for button in buttons) <= 20 else 2
+        for index, button in enumerate(buttons):
+            session_buttons.addWidget(button, index // columns, index % columns)
         analysis_summary_layout.addLayout(session_buttons)
-        self.analysis_summary_label = QLabel("No analysis session loaded.")
+        self.analysis_summary_label = QLabel(tr("No analysis session loaded."))
         self.analysis_summary_label.setWordWrap(True)
         analysis_summary_layout.addWidget(self.analysis_summary_label)
 
         self.timeline_group = self._build_timeline_section()
         self.background_group = self._build_background_section()
 
-        self.measurement_readout = MeasurementReadout("Ruler Measurement", self)
+        self.measurement_readout = MeasurementReadout(tr("Ruler Measurement"), self)
         self.measurement_readout.clearRequested.connect(self.clear_ruler_measurement)
 
         # Geomagnetic response to the selected event: a summary card here and
@@ -1063,7 +1075,7 @@ class MainWindow(QMainWindow):
         self.sidebar_toggle_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         self.sidebar_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.sidebar_toggle_btn.setFocusPolicy(Qt.NoFocus)
-        self.sidebar_toggle_btn.setToolTip("Hide the controls sidebar")
+        self.sidebar_toggle_btn.setToolTip(tr("Hide the controls sidebar"))
         self.sidebar_toggle_btn.clicked.connect(self.toggle_left_sidebar)
 
         # -------------------------
@@ -1127,123 +1139,123 @@ class MainWindow(QMainWindow):
         menubar = self.menuBar()
 
         # File Menu
-        file_menu = menubar.addMenu("File")
+        file_menu = menubar.addMenu(tr("File"))
 
         # --- Open ---
-        self.open_action = QAction("Open", self)
+        self.open_action = QAction(tr("Open"), self)
         file_menu.addAction(self.open_action)
 
-        self.recent_files_menu = QMenu("Recent Files", self)
+        self.recent_files_menu = QMenu(tr("Recent Files"), self)
         file_menu.addMenu(self.recent_files_menu)
 
-        self.combine_fits_action = QAction("Combine FITS Files...", self)
+        self.combine_fits_action = QAction(tr("Combine FITS Files..."), self)
         file_menu.addAction(self.combine_fits_action)
 
         file_menu.addSeparator()
 
         # --- Project (session) ---
-        self.open_project_action = QAction("Open Project...", self)
+        self.open_project_action = QAction(tr("Open Project..."), self)
         self.open_project_action.setShortcut("Ctrl+Shift+O")
         file_menu.addAction(self.open_project_action)
 
-        self.recent_projects_menu = QMenu("Recent Projects", self)
+        self.recent_projects_menu = QMenu(tr("Recent Projects"), self)
         file_menu.addMenu(self.recent_projects_menu)
         self._rebuild_recent_menu()
 
-        self.save_project_action = QAction("Save Project", self)
+        self.save_project_action = QAction(tr("Save Project"), self)
         self.save_project_action.setShortcut("Ctrl+S")
         file_menu.addAction(self.save_project_action)
 
-        self.save_project_as_action = QAction("Save Project As...", self)
+        self.save_project_as_action = QAction(tr("Save Project As..."), self)
         self.save_project_as_action.setShortcut("Ctrl+Shift+S")
         file_menu.addAction(self.save_project_as_action)
 
-        self.recover_last_session_action = QAction("Recover Last Session...", self)
+        self.recover_last_session_action = QAction(tr("Recover Last Session..."), self)
         file_menu.addAction(self.recover_last_session_action)
 
-        self.generate_project_report_action = QAction("Generate Project Report...", self)
+        self.generate_project_report_action = QAction(tr("Generate Project Report..."), self)
         file_menu.addAction(self.generate_project_report_action)
 
         file_menu.addSeparator()
 
         # --- Save As (disabled for main window) ---
-        self.save_action = QAction("Save As", self)
+        self.save_action = QAction(tr("Save As"), self)
         self.save_action.setEnabled(False)
         file_menu.addAction(self.save_action)
 
         # --- Export As submenu ---
-        export_menu = QMenu("Export As", self)
+        export_menu = QMenu(tr("Export As"), self)
         file_menu.addMenu(export_menu)
 
-        self.export_figure_action = QAction("Export Figure", self)
+        self.export_figure_action = QAction(tr("Export Figure"), self)
         export_menu.addAction(self.export_figure_action)
         self.export_figure_action.triggered.connect(self.export_figure)
 
-        self.export_fits_action = QAction("Export to FIT", self)
+        self.export_fits_action = QAction(tr("Export to FIT"), self)
         export_menu.addAction(self.export_fits_action)
         self.export_fits_action.triggered.connect(self.export_to_fits)
 
-        self.export_provenance_action = QAction("Export Provenance Report...", self)
+        self.export_provenance_action = QAction(tr("Export Provenance Report..."), self)
         export_menu.addAction(self.export_provenance_action)
         self.export_provenance_action.triggered.connect(self.export_provenance_report)
 
-        self.export_analysis_log_action = QAction("Export Analysis Log...", self)
+        self.export_analysis_log_action = QAction(tr("Export Analysis Log..."), self)
         export_menu.addAction(self.export_analysis_log_action)
         self.export_analysis_log_action.triggered.connect(self.export_analysis_log)
 
         export_menu.addSeparator()
-        self.event_figure_action = QAction("Event Figure…", self)
+        self.event_figure_action = QAction(tr("Event Figure…"), self)
         self.event_figure_action.setToolTip(
-            "Compose one publication figure of the event: thumbnails, the spectrum, SWAVES, GOES, "
-            "protons, the event catalogs and the geomagnetic response."
+            tr("Compose one publication figure of the event: thumbnails, the spectrum, SWAVES, GOES, "
+               "protons, the event catalogs and the geomagnetic response.")
         )
         self.event_figure_action.triggered.connect(self.open_event_figure_composer)
         export_menu.addAction(self.event_figure_action)
 
         # Edit Menu
-        edit_menu = menubar.addMenu("Edit")
+        edit_menu = menubar.addMenu(tr("Edit"))
 
-        self.undo_action = QAction("Undo", self)
+        self.undo_action = QAction(tr("Undo"), self)
         self.undo_action.setShortcut("Ctrl+Z")
         edit_menu.addAction(self.undo_action)
 
-        self.redo_action = QAction("Redo", self)
+        self.redo_action = QAction(tr("Redo"), self)
         self.redo_action.setShortcut("Ctrl+Shift+Z")
         edit_menu.addAction(self.redo_action)
 
         edit_menu.addSeparator()
 
-        self.timeline_prev_action = QAction("Add Previous Observation", self)
+        self.timeline_prev_action = QAction(tr("Add Previous Observation"), self)
         self.timeline_prev_action.setShortcut("Ctrl+Shift+Left")
         self.timeline_prev_action.setEnabled(False)
         self.timeline_prev_action.triggered.connect(lambda: self.extend_timeline("previous"))
         edit_menu.addAction(self.timeline_prev_action)
 
-        self.timeline_next_action = QAction("Add Next Observation", self)
+        self.timeline_next_action = QAction(tr("Add Next Observation"), self)
         self.timeline_next_action.setShortcut("Ctrl+Shift+Right")
         self.timeline_next_action.setEnabled(False)
         self.timeline_next_action.triggered.connect(lambda: self.extend_timeline("next"))
         edit_menu.addAction(self.timeline_next_action)
 
-        self.timeline_prefetch_action = QAction("Prefetch Adjacent Observations", self)
+        self.timeline_prefetch_action = QAction(tr("Prefetch Adjacent Observations"), self)
         self.timeline_prefetch_action.setCheckable(True)
         self.timeline_prefetch_action.setChecked(True)
         self.timeline_prefetch_action.setToolTip(
-            "Download the neighbouring observations in the background so the next "
-            "step is instant. Turn off to avoid unrequested archive traffic."
+            tr("Download the neighbouring observations in the background so the next "
+               "step is instant. Turn off to avoid unrequested archive traffic.")
         )
         edit_menu.addAction(self.timeline_prefetch_action)
 
         edit_menu.addSeparator()
 
-        self.reset_to_raw_action = QAction("Reset to Raw", self)
+        self.reset_to_raw_action = QAction(tr("Reset to Raw"), self)
         self.reset_to_raw_action.setEnabled(False)
         edit_menu.addAction(self.reset_to_raw_action)
         self.reset_to_raw_action.triggered.connect(self.reset_to_raw)
 
         edit_menu.addSeparator()
 
-        reset_action = QAction("Reset All", self)
+        reset_action = QAction(tr("Reset All"), self)
         edit_menu.addAction(reset_action)
         reset_action.triggered.connect(self.reset_all)
 
@@ -1251,61 +1263,61 @@ class MainWindow(QMainWindow):
         self.redo_action.triggered.connect(self.redo)
 
         # Download Menu
-        download_menu = menubar.addMenu("Download")
+        download_menu = menubar.addMenu(tr("Download"))
 
         # --- Launch Downloader ---
-        launch_downloader_action = QAction("Launch FITS Downloader", self)
+        launch_downloader_action = QAction(tr("Launch FITS Downloader"), self)
         download_menu.addAction(launch_downloader_action)
         launch_downloader_action.triggered.connect(self.launch_downloader)
 
         # Solar Events Menu
-        solar_events_menu = menubar.addMenu("Solar Events")
+        solar_events_menu = menubar.addMenu(tr("Solar Events"))
 
         # CMEs submenu
-        cmes_submenu = solar_events_menu.addMenu("CMEs")
-        soho_lasco_action = QAction("SOHO/LASCO CME Catalog", self)
+        cmes_submenu = solar_events_menu.addMenu(tr("CMEs"))
+        soho_lasco_action = QAction(tr("SOHO/LASCO CME Catalog"), self)
         soho_lasco_action.triggered.connect(self.open_cme_viewer)
         cmes_submenu.addAction(soho_lasco_action)
 
         # Flares submenu
-        flares_submenu = solar_events_menu.addMenu("Flares")
-        goes_flux_action = QAction("GOES X-Ray Flux", self)
+        flares_submenu = solar_events_menu.addMenu(tr("Flares"))
+        goes_flux_action = QAction(tr("GOES X-Ray Flux"), self)
         goes_flux_action.triggered.connect(self.open_goes_xrs_window)
         flares_submenu.addAction(goes_flux_action)
 
-        energetic_particles_submenu = solar_events_menu.addMenu("Energetic Particles")
-        self.open_sep_action = QAction("GOES SEP Proton Flux", self)
+        energetic_particles_submenu = solar_events_menu.addMenu(tr("Energetic Particles"))
+        self.open_sep_action = QAction(tr("GOES SEP Proton Flux"), self)
         self.open_sep_action.triggered.connect(self.open_sep_window)
         energetic_particles_submenu.addAction(self.open_sep_action)
 
         # Geomagnetic submenu
-        geomagnetic_submenu = solar_events_menu.addMenu("Geomagnetic")
-        self.open_dst_action = QAction("Kyoto Dst Index", self)
+        geomagnetic_submenu = solar_events_menu.addMenu(tr("Geomagnetic"))
+        self.open_dst_action = QAction(tr("Kyoto Dst Index"), self)
         self.open_dst_action.triggered.connect(self.open_dst_window)
         geomagnetic_submenu.addAction(self.open_dst_action)
-        self.open_kp_action = QAction("GFZ Kp Index", self)
+        self.open_kp_action = QAction(tr("GFZ Kp Index"), self)
         self.open_kp_action.triggered.connect(self.open_kp_window)
         geomagnetic_submenu.addAction(self.open_kp_action)
         geomagnetic_submenu.addSeparator()
-        self.open_geomagnetic_action = QAction("Geomagnetic Response…", self)
+        self.open_geomagnetic_action = QAction(tr("Geomagnetic Response…"), self)
         self.open_geomagnetic_action.setToolTip(
-            "Dst, Kp, IMF, solar wind and SYM-H/AE from 1 day before to 7 days after the selected event."
+            tr("Dst, Kp, IMF, solar wind and SYM-H/AE from 1 day before to 7 days after the selected event.")
         )
         self.open_geomagnetic_action.triggered.connect(self.open_geomagnetic_window)
         geomagnetic_submenu.addAction(self.open_geomagnetic_action)
 
         # Archives submenu
-        archives_submenu = solar_events_menu.addMenu("Archives")
-        self.open_sunpy_action = QAction("SunPy Multi-Mission Explorer", self)
+        archives_submenu = solar_events_menu.addMenu(tr("Archives"))
+        self.open_sunpy_action = QAction(tr("SunPy Multi-Mission Explorer"), self)
         self.open_sunpy_action.triggered.connect(self.open_sunpy_window)
         archives_submenu.addAction(self.open_sunpy_action)
 
         # Radio submenu
-        radio_submenu = solar_events_menu.addMenu("Radio Bursts")
+        radio_submenu = solar_events_menu.addMenu(tr("Radio Bursts"))
         radio_action = QAction("e-CALLISTO", self)
         radio_action.triggered.connect(self.launch_downloader)
         radio_submenu.addAction(radio_action)
-        learmonth_action = QAction("Learmonth", self)
+        learmonth_action = QAction(tr("Learmonth"), self)
         learmonth_action.triggered.connect(self.launch_learmonth_downloader)
         radio_submenu.addAction(learmonth_action)
         swaves_action = QAction("SWAVES", self)
@@ -1313,46 +1325,46 @@ class MainWindow(QMainWindow):
         radio_submenu.addAction(swaves_action)
 
         solar_events_menu.addSeparator()
-        self.sync_time_window_action = QAction("Sync Current Time Window", self)
+        self.sync_time_window_action = QAction(tr("Sync Current Time Window"), self)
         self.sync_time_window_action.triggered.connect(self.sync_current_time_window_to_solar_events)
         solar_events_menu.addAction(self.sync_time_window_action)
-        self.goes_overlay_menu = solar_events_menu.addMenu("GOES Overlay")
-        self.goes_overlay_long_action = QAction(GOES_OVERLAY_CHANNEL_LABELS["xrsa"], self, checkable=True)
-        self.goes_overlay_short_action = QAction(GOES_OVERLAY_CHANNEL_LABELS["xrsb"], self, checkable=True)
+        self.goes_overlay_menu = solar_events_menu.addMenu(tr("GOES Overlay"))
+        self.goes_overlay_long_action = QAction(tr(GOES_OVERLAY_CHANNEL_LABELS["xrsa"]), self, checkable=True)
+        self.goes_overlay_short_action = QAction(tr(GOES_OVERLAY_CHANNEL_LABELS["xrsb"]), self, checkable=True)
         self.goes_overlay_menu.addAction(self.goes_overlay_long_action)
         self.goes_overlay_menu.addAction(self.goes_overlay_short_action)
-        self.swaves_panel_action = QAction("SWAVES Panel", self, checkable=True)
+        self.swaves_panel_action = QAction(tr("SWAVES Panel"), self, checkable=True)
         self.swaves_panel_action.setChecked(True)
         self.swaves_panel_action.setEnabled(False)
         self.swaves_panel_action.toggled.connect(self._on_swaves_panel_toggled)
         solar_events_menu.addAction(self.swaves_panel_action)
 
         solar_events_menu.addSeparator()
-        self.autofetch_action = QAction("Fetch Event Context Automatically", self, checkable=True)
+        self.autofetch_action = QAction(tr("Fetch Event Context Automatically"), self, checkable=True)
         self.autofetch_action.setChecked(autofetch_preference())
         self.autofetch_action.setToolTip(
-            "Load the geomagnetic response and the event catalogs on their own when data is loaded "
-            "or an event is selected. Off, nothing is downloaded until you press Refresh or generate a report."
+            tr("Load the geomagnetic response and the event catalogs on their own when data is loaded "
+               "or an event is selected. Off, nothing is downloaded until you press Refresh or generate a report.")
         )
         self.autofetch_action.toggled.connect(self._on_autofetch_toggled)
         solar_events_menu.addAction(self.autofetch_action)
 
         # View Menu
-        view_menu = menubar.addMenu("View")
-        self.view_fits_header_action = QAction("View FITS Header", self)
+        view_menu = menubar.addMenu(tr("View"))
+        self.view_fits_header_action = QAction(tr("View FITS Header"), self)
         self.view_fits_header_action.setEnabled(False)
         view_menu.addAction(self.view_fits_header_action)
         self.view_fits_header_action.triggered.connect(self.open_fits_header_viewer)
-        self.set_display_range_action = QAction("Set Display Range...", self)
+        self.set_display_range_action = QAction(tr("Set Display Range..."), self)
         self.set_display_range_action.setEnabled(False)
         view_menu.addAction(self.set_display_range_action)
         self.set_display_range_action.triggered.connect(self.open_display_range_dialog)
         view_menu.addSeparator()
-        self.save_display_range_preset_action = QAction("Save Display Range Preset...", self)
+        self.save_display_range_preset_action = QAction(tr("Save Display Range Preset..."), self)
         self.save_display_range_preset_action.setEnabled(False)
-        self.apply_display_range_preset_action = QAction("Apply Display Range Preset...", self)
+        self.apply_display_range_preset_action = QAction(tr("Apply Display Range Preset..."), self)
         self.apply_display_range_preset_action.setEnabled(False)
-        self.delete_display_range_preset_action = QAction("Delete Display Range Preset...", self)
+        self.delete_display_range_preset_action = QAction(tr("Delete Display Range Preset..."), self)
         self.delete_display_range_preset_action.setEnabled(False)
         view_menu.addAction(self.save_display_range_preset_action)
         view_menu.addAction(self.apply_display_range_preset_action)
@@ -1361,47 +1373,47 @@ class MainWindow(QMainWindow):
         self.apply_display_range_preset_action.triggered.connect(self.apply_display_range_preset)
         self.delete_display_range_preset_action.triggered.connect(self.delete_display_range_preset)
         view_menu.addSeparator()
-        self.export_view_config_action = QAction("Export View Config...", self)
+        self.export_view_config_action = QAction(tr("Export View Config..."), self)
         self.export_view_config_action.setEnabled(False)
-        self.import_view_config_action = QAction("Import View Config...", self)
+        self.import_view_config_action = QAction(tr("Import View Config..."), self)
         self.import_view_config_action.setEnabled(False)
         view_menu.addAction(self.export_view_config_action)
         view_menu.addAction(self.import_view_config_action)
         self.export_view_config_action.triggered.connect(self.export_view_config)
         self.import_view_config_action.triggered.connect(self.import_view_config)
         view_menu.addSeparator()
-        self.multi_station_comparison_action = QAction("Multi-Station Comparison...", self)
+        self.multi_station_comparison_action = QAction(tr("Multi-Station Comparison..."), self)
         view_menu.addAction(self.multi_station_comparison_action)
         self.multi_station_comparison_action.triggered.connect(self.open_multi_station_comparison_dialog)
         view_menu.addSeparator()
-        self.event_strip_action = QAction("Event Context Strip", self, checkable=True)
+        self.event_strip_action = QAction(tr("Event Context Strip"), self, checkable=True)
         self.event_strip_action.setChecked(self._event_context.enabled)
         self.event_strip_action.setToolTip(
-            "Show GOES flares, CDAW CMEs, NASA DONKI events and e-CALLISTO bursts as lanes above the spectrum."
+            tr("Show GOES flares, CDAW CMEs, NASA DONKI events and e-CALLISTO bursts as lanes above the spectrum.")
         )
         self.event_strip_action.toggled.connect(self._event_context.set_enabled)
         view_menu.addAction(self.event_strip_action)
-        self.event_strip_sources_menu = view_menu.addMenu("Event Context Sources")
+        self.event_strip_sources_menu = view_menu.addMenu(tr("Event Context Sources"))
         self.event_strip_source_actions = {}
         for source in EVENT_SOURCES:
-            act = QAction(EVENT_SOURCE_LABELS[source], self, checkable=True)
+            act = QAction(tr(EVENT_SOURCE_LABELS[source]), self, checkable=True)
             act.setChecked(source in self._event_context.sources)
             act.toggled.connect(self._on_event_strip_sources_changed)
             self.event_strip_sources_menu.addAction(act)
             self.event_strip_source_actions[source] = act
         self.event_strip_sources_menu.addSeparator()
-        self.event_strip_refresh_action = QAction("Refresh Event Context", self)
+        self.event_strip_refresh_action = QAction(tr("Refresh Event Context"), self)
         self.event_strip_refresh_action.triggered.connect(self._event_context.refresh)
         self.event_strip_sources_menu.addAction(self.event_strip_refresh_action)
         view_menu.addSeparator()
-        theme_menu = view_menu.addMenu("Theme")
-        mode_menu = view_menu.addMenu("Mode")
+        theme_menu = view_menu.addMenu(tr("Theme"))
+        mode_menu = view_menu.addMenu(tr("Mode"))
 
-        self.theme_action_system = QAction("System", self, checkable=True)
-        self.theme_action_light = QAction("Light", self, checkable=True)
-        self.theme_action_dark = QAction("Dark", self, checkable=True)
-        self.mode_action_classic = QAction("Classic", self, checkable=True)
-        self.mode_action_modern = QAction("Modern", self, checkable=True)
+        self.theme_action_system = QAction(tr("System"), self, checkable=True)
+        self.theme_action_light = QAction(tr("Light"), self, checkable=True)
+        self.theme_action_dark = QAction(tr("Dark"), self, checkable=True)
+        self.mode_action_classic = QAction(tr("Classic"), self, checkable=True)
+        self.mode_action_modern = QAction(tr("Modern"), self, checkable=True)
 
         theme_group = QActionGroup(self)
         theme_group.setExclusive(True)
@@ -1414,73 +1426,96 @@ class MainWindow(QMainWindow):
             view_mode_group.addAction(a)
             mode_menu.addAction(a)
 
-        analysis_menu = menubar.addMenu("Analysis")
-        self.open_solar_data_analysis_action = QAction("Solar Image Analysis", self)
+        # The English word stays beside the translated one, so that somebody who
+        # picked the wrong language can find the way back.
+        language_title = tr("Language")
+        self.language_menu = view_menu.addMenu(
+            language_title if active_language() == "en" else f"{language_title} (Language)"
+        )
+        self.language_actions = {}
+        language_group = QActionGroup(self)
+        language_group.setExclusive(True)
+        for language in LANGUAGES:
+            act = QAction(language.name, self, checkable=True)
+            act.setChecked(language.code == saved_language())
+            act.setData(language.code)
+            language_group.addAction(act)
+            self.language_menu.addAction(act)
+            self.language_actions[language.code] = act
+        language_group.triggered.connect(self._on_language_chosen)
+        self.language_menu.addSeparator()
+        self.report_wording_action = QAction(tr("Report Wrong Wording…"), self)
+        self.report_wording_action.setToolTip(tr("Tell us about a wrong or unclear translation."))
+        self.report_wording_action.triggered.connect(self.report_wrong_wording)
+        self.language_menu.addAction(self.report_wording_action)
+
+        analysis_menu = menubar.addMenu(tr("Analysis"))
+        self.open_solar_data_analysis_action = QAction(tr("Solar Image Analysis"), self)
         self.open_solar_data_analysis_action.triggered.connect(self.open_solar_data_analysis_window)
         analysis_menu.addAction(self.open_solar_data_analysis_action)
         # GCS fitting is fully standalone — it fetches its own three viewpoints —
         # so it is reachable straight from here without first opening the Solar
         # Image Analysis window or loading anything into it.
-        self.open_gcs_fitting_action = QAction("GCS CME Fitting…", self)
+        self.open_gcs_fitting_action = QAction(tr("GCS CME Fitting…"), self)
         self.open_gcs_fitting_action.triggered.connect(self.open_gcs_fitting_window)
         analysis_menu.addAction(self.open_gcs_fitting_action)
-        self.open_shock_cme_action = QAction("Shock and CME Heights", self)
+        self.open_shock_cme_action = QAction(tr("Shock and CME Heights"), self)
         self.open_shock_cme_action.triggered.connect(self.open_shock_cme_window)
         analysis_menu.addAction(self.open_shock_cme_action)
         analysis_menu.addSeparator()
-        self.maximum_intensities_menu = analysis_menu.addMenu("Maximum Intensities")
-        self.open_maximum_intensities_action = QAction("Open Maximum Intensities", self)
+        self.maximum_intensities_menu = analysis_menu.addMenu(tr("Maximum Intensities"))
+        self.open_maximum_intensities_action = QAction(tr("Open Maximum Intensities"), self)
         self.open_maximum_intensities_action.setEnabled(False)
         self.maximum_intensities_menu.addAction(self.open_maximum_intensities_action)
-        self.type_ii_band_splitting_menu = analysis_menu.addMenu("Type II Band-splitting")
-        self.open_type_ii_band_splitting_action = QAction("Open Type II Band-splitting", self)
+        self.type_ii_band_splitting_menu = analysis_menu.addMenu(tr("Type II Band-splitting"))
+        self.open_type_ii_band_splitting_action = QAction(tr("Open Type II Band-splitting"), self)
         self.open_type_ii_band_splitting_action.setEnabled(False)
         self.type_ii_band_splitting_menu.addAction(self.open_type_ii_band_splitting_action)
-        self.light_curves_menu = analysis_menu.addMenu("Plot Light Curves")
-        self.enter_light_curve_frequency_action = QAction("Enter frequency", self)
+        self.light_curves_menu = analysis_menu.addMenu(tr("Plot Light Curves"))
+        self.enter_light_curve_frequency_action = QAction(tr("Enter frequency"), self)
         self.enter_light_curve_frequency_action.setEnabled(False)
         self.light_curves_menu.addAction(self.enter_light_curve_frequency_action)
-        self.click_light_curve_frequency_action = QAction("Click on a frequency", self, checkable=True)
+        self.click_light_curve_frequency_action = QAction(tr("Click on a frequency"), self, checkable=True)
         self.click_light_curve_frequency_action.setEnabled(False)
         self.light_curves_menu.addAction(self.click_light_curve_frequency_action)
-        self.light_curve_settings_action = QAction("Settings...", self)
+        self.light_curve_settings_action = QAction(tr("Settings..."), self)
         self.light_curves_menu.addAction(self.light_curve_settings_action)
         self.light_curves_menu.addSeparator()
-        self.clear_light_curve_action = QAction("Clear light curve(s)", self)
+        self.clear_light_curve_action = QAction(tr("Clear light curve(s)"), self)
         self.clear_light_curve_action.setEnabled(False)
         self.light_curves_menu.addAction(self.clear_light_curve_action)
         analysis_menu.addSeparator()
-        self.ruler_measurement_action = QAction("Ruler Measurement", self)
+        self.ruler_measurement_action = QAction(tr("Ruler Measurement"), self)
         self.ruler_measurement_action.setEnabled(False)
-        self.clear_ruler_measurement_action = QAction("Clear Ruler Measurement", self)
+        self.clear_ruler_measurement_action = QAction(tr("Clear Ruler Measurement"), self)
         self.clear_ruler_measurement_action.setEnabled(False)
         analysis_menu.addAction(self.ruler_measurement_action)
         analysis_menu.addAction(self.clear_ruler_measurement_action)
 
-        processing_menu = menubar.addMenu("Processing")
-        hw_menu = processing_menu.addMenu("Hardware Acceleration")
-        self.hw_live_preview_action = QAction("Enable", self, checkable=True)
+        processing_menu = menubar.addMenu(tr("Processing"))
+        hw_menu = processing_menu.addMenu(tr("Hardware Acceleration"))
+        self.hw_live_preview_action = QAction(tr("Enable"), self, checkable=True)
         self.hw_live_preview_action.setChecked(self.use_hw_live_preview)
         self.hw_live_preview_action.setEnabled(bool(self.accel_canvas.is_available))
         hw_menu.addAction(self.hw_live_preview_action)
 
-        rfi_menu = processing_menu.addMenu("RFI Cleaning")
-        self.rfi_open_action = QAction("Open RFI Panel", self)
-        self.rfi_apply_action = QAction("Apply RFI", self)
-        self.rfi_reset_action = QAction("Reset RFI", self)
+        rfi_menu = processing_menu.addMenu(tr("RFI Cleaning"))
+        self.rfi_open_action = QAction(tr("Open RFI Panel"), self)
+        self.rfi_apply_action = QAction(tr("Apply RFI"), self)
+        self.rfi_reset_action = QAction(tr("Reset RFI"), self)
         rfi_menu.addAction(self.rfi_open_action)
         rfi_menu.addAction(self.rfi_apply_action)
         rfi_menu.addAction(self.rfi_reset_action)
 
-        ann_menu = processing_menu.addMenu("Annotations")
-        self.ann_add_polygon_action = QAction("Add Polygon", self)
-        self.ann_add_line_action = QAction("Add Line", self)
-        self.ann_add_text_action = QAction("Add Text", self)
-        self.ann_edit_text_action = QAction("Edit Text Label...", self)
-        self.ann_move_text_action = QAction("Move Text Label...", self)
-        self.ann_toggle_visibility_action = QAction("Toggle Visibility", self)
-        self.ann_delete_last_action = QAction("Delete Last", self)
-        self.ann_clear_action = QAction("Clear All", self)
+        ann_menu = processing_menu.addMenu(tr("Annotations"))
+        self.ann_add_polygon_action = QAction(tr("Add Polygon"), self)
+        self.ann_add_line_action = QAction(tr("Add Line"), self)
+        self.ann_add_text_action = QAction(tr("Add Text"), self)
+        self.ann_edit_text_action = QAction(tr("Edit Text Label..."), self)
+        self.ann_move_text_action = QAction(tr("Move Text Label..."), self)
+        self.ann_toggle_visibility_action = QAction(tr("Toggle Visibility"), self)
+        self.ann_delete_last_action = QAction(tr("Delete Last"), self)
+        self.ann_clear_action = QAction(tr("Clear All"), self)
         ann_menu.addAction(self.ann_add_polygon_action)
         ann_menu.addAction(self.ann_add_line_action)
         ann_menu.addAction(self.ann_add_text_action)
@@ -1491,14 +1526,14 @@ class MainWindow(QMainWindow):
         ann_menu.addAction(self.ann_delete_last_action)
         ann_menu.addAction(self.ann_clear_action)
 
-        presets_menu = processing_menu.addMenu("Presets")
+        presets_menu = processing_menu.addMenu(tr("Presets"))
         self.preset_raw_fits_percentile_action = QAction(self.RAW_FITS_PRESET_NAME, self)
         self.preset_raw_fits_percentile_action.setEnabled(False)
-        self.preset_save_action = QAction("Save Current as Preset...", self)
-        self.preset_apply_action = QAction("Apply Preset...", self)
-        self.preset_set_default_action = QAction("Set Default Preset...", self)
-        self.preset_clear_default_action = QAction("Clear Default Preset", self)
-        self.preset_delete_action = QAction("Delete Preset...", self)
+        self.preset_save_action = QAction(tr("Save Current as Preset..."), self)
+        self.preset_apply_action = QAction(tr("Apply Preset..."), self)
+        self.preset_set_default_action = QAction(tr("Set Default Preset..."), self)
+        self.preset_clear_default_action = QAction(tr("Clear Default Preset"), self)
+        self.preset_delete_action = QAction(tr("Delete Preset..."), self)
         presets_menu.addAction(self.preset_raw_fits_percentile_action)
         presets_menu.addSeparator()
         presets_menu.addAction(self.preset_save_action)
@@ -1507,17 +1542,17 @@ class MainWindow(QMainWindow):
         presets_menu.addAction(self.preset_clear_default_action)
         presets_menu.addAction(self.preset_delete_action)
 
-        max_menu = processing_menu.addMenu("Maximum Intensity")
-        self.max_auto_clean_isolated_action = QAction("Auto-Clean Isolated Burst Outliers", self, checkable=True)
+        max_menu = processing_menu.addMenu(tr("Maximum Intensity"))
+        self.max_auto_clean_isolated_action = QAction(tr("Auto-Clean Isolated Burst Outliers"), self, checkable=True)
         self.max_auto_clean_isolated_action.setChecked(bool(getattr(self, "_max_auto_clean_isolated", True)))
         max_menu.addAction(self.max_auto_clean_isolated_action)
 
-        analysis_menu = processing_menu.addMenu("Analysis Session")
-        self.open_restored_analysis_action = QAction("Open Restored Analysis", self)
+        analysis_menu = processing_menu.addMenu(tr("Analysis Session"))
+        self.open_restored_analysis_action = QAction(tr("Open Restored Analysis"), self)
         analysis_menu.addAction(self.open_restored_analysis_action)
 
-        batch_menu = processing_menu.addMenu("Batch Processing")
-        self.open_batch_processing_action = QAction("Open Batch Processor", self)
+        batch_menu = processing_menu.addMenu(tr("Batch Processing"))
+        self.open_batch_processing_action = QAction(tr("Open Batch Processor"), self)
         batch_menu.addAction(self.open_batch_processing_action)
 
         # Set initial checks from saved mode
@@ -1541,18 +1576,18 @@ class MainWindow(QMainWindow):
         self.hw_live_preview_action.toggled.connect(self.set_hardware_live_preview_enabled)
 
         # About Menu
-        about_menu = menubar.addMenu("About")
-        self.check_updates_action = QAction("Check for Updates...", self)
+        about_menu = menubar.addMenu(tr("About"))
+        self.check_updates_action = QAction(tr("Check for Updates..."), self)
         self.check_updates_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(self.check_updates_action)
-        self.report_bug_action = QAction("Report a Bug...", self)
+        self.report_bug_action = QAction(tr("Report a Bug..."), self)
         self.report_bug_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(self.report_bug_action)
-        self.donate_action = QAction("Donate...", self)
+        self.donate_action = QAction(tr("Donate..."), self)
         self.donate_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(self.donate_action)
         about_menu.addSeparator()
-        about_action = QAction("About", self)
+        about_action = QAction(tr("About"), self)
         about_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(about_action)
         self.check_updates_action.triggered.connect(self.check_for_app_updates)
@@ -1560,17 +1595,17 @@ class MainWindow(QMainWindow):
         self.donate_action.triggered.connect(self.open_donate_page)
         about_action.triggered.connect(self.show_about_dialog)
 
-        help_menu = menubar.addMenu("Help")
-        self.user_guide_action = QAction("User Guide", self)
+        help_menu = menubar.addMenu(tr("Help"))
+        self.user_guide_action = QAction(tr("User Guide"), self)
         self.user_guide_action.setMenuRole(QAction.NoRole)
         self.user_guide_action.setShortcut("F1")
         help_menu.addAction(self.user_guide_action)
         self.user_guide_action.triggered.connect(self.open_user_guide)
-        self.official_website_action = QAction("Official Website", self)
+        self.official_website_action = QAction(tr("Official Website"), self)
         self.official_website_action.setMenuRole(QAction.NoRole)
         help_menu.addAction(self.official_website_action)
         self.official_website_action.triggered.connect(self.open_official_website)
-        self.solar_observer_action = QAction("Solar Observer (Live Spectra)", self)
+        self.solar_observer_action = QAction(tr("Solar Observer (Live Spectra)"), self)
         self.solar_observer_action.setMenuRole(QAction.NoRole)
         help_menu.addAction(self.solar_observer_action)
         self.solar_observer_action.triggered.connect(self.open_solar_observer)
@@ -1737,7 +1772,12 @@ class MainWindow(QMainWindow):
         self.set_hardware_live_preview_enabled(self.use_hw_live_preview)
         self._refresh_analysis_summary_panel()
         self._enable_file_drops()
-        QTimer.singleShot(300, self._prompt_recovery_if_needed)
+        # A timer the window owns. QTimer.singleShot() makes one without a parent,
+        # which stays connected to a window that is closed before it fires.
+        self._recovery_prompt_timer = QTimer(self)
+        self._recovery_prompt_timer.setSingleShot(True)
+        self._recovery_prompt_timer.timeout.connect(self._prompt_recovery_if_needed)
+        self._recovery_prompt_timer.start(300)
 
     # =========================
     # Drag and drop, recent files
@@ -1784,7 +1824,7 @@ class MainWindow(QMainWindow):
         """Open dropped files: one project, or FITS files (several are combined)."""
         kind, value = classify_dropped_paths(paths)
         if kind is None:
-            QMessageBox.information(self, "Open Files", str(value))
+            QMessageBox.information(self, tr("Open Files"), str(value))
             return False
         if not self._maybe_prompt_save_dirty():
             return False
@@ -1796,7 +1836,7 @@ class MainWindow(QMainWindow):
         try:
             return bool(self.open_fits_paths(paths))
         except Exception as exc:
-            QMessageBox.critical(self, "Open FITS Failed", f"Could not open the FITS file(s):\n{exc}")
+            QMessageBox.critical(self, tr("Open FITS Failed"), tr("Could not open the FITS file(s):\n{error}").format(error=exc))
             return False
 
     def _rebuild_recent_menu(self) -> None:
@@ -1811,9 +1851,9 @@ class MainWindow(QMainWindow):
                 action.triggered.connect(lambda _checked=False, p=list(paths): self.open_recent_fits(p))
             if fits_entries:
                 files_menu.addSeparator()
-                files_menu.addAction("Clear Recent Files").triggered.connect(self.clear_recent_files)
+                files_menu.addAction(tr("Clear Recent Files")).triggered.connect(self.clear_recent_files)
             else:
-                files_menu.addAction("No Recent Files").setEnabled(False)
+                files_menu.addAction(tr("No Recent Files")).setEnabled(False)
 
         projects_menu = getattr(self, "recent_projects_menu", None)
         if projects_menu is not None:
@@ -1825,9 +1865,9 @@ class MainWindow(QMainWindow):
                 action.triggered.connect(lambda _checked=False, p=path: self.open_recent_project(p))
             if projects:
                 projects_menu.addSeparator()
-                projects_menu.addAction("Clear Recent Projects").triggered.connect(self.clear_recent_projects)
+                projects_menu.addAction(tr("Clear Recent Projects")).triggered.connect(self.clear_recent_projects)
             else:
-                projects_menu.addAction("No Recent Projects").setEnabled(False)
+                projects_menu.addAction(tr("No Recent Projects")).setEnabled(False)
 
     def _remember_recent_fits(self, paths) -> None:
         add_recent_fits(self._ui_settings, paths)
@@ -1844,9 +1884,10 @@ class MainWindow(QMainWindow):
             self._rebuild_recent_menu()
             QMessageBox.warning(
                 self,
-                "Open Recent",
-                "These files are no longer available and were removed from the recent list:\n"
-                + "\n".join(missing),
+                tr("Open Recent"),
+                tr("These files are no longer available and were removed from the recent list:\n{files}").format(
+                    files="\n".join(missing)
+                ),
             )
             return False
         if not self._maybe_prompt_save_dirty():
@@ -1859,8 +1900,8 @@ class MainWindow(QMainWindow):
             self._rebuild_recent_menu()
             QMessageBox.warning(
                 self,
-                "Open Recent",
-                f"This project is no longer available and was removed from the recent list:\n{path}",
+                tr("Open Recent"),
+                tr("This project is no longer available and was removed from the recent list:\n{path}").format(path=path),
             )
             return False
         if not self._maybe_prompt_save_dirty():
@@ -1921,7 +1962,7 @@ class MainWindow(QMainWindow):
 
         if normalized == FREQ_AXIS_LOG and not self._frequency_axis_log_usable():
             self.statusBar().showMessage(
-                "This dataset has no positive frequency range, so a log axis is not available.",
+                tr("This dataset has no positive frequency range, so a log axis is not available."),
                 6000,
             )
             return
@@ -2053,7 +2094,7 @@ class MainWindow(QMainWindow):
 
         status = self.statusBar()
         if status is not None:
-            status.showMessage(f"UI mode: {self._view_mode.capitalize()}", 2500)
+            status.showMessage(tr("UI mode: Classic") if self._view_mode == "classic" else tr("UI mode: Modern"), 2500)
 
     def _apply_view_mode_styling(self):
         mode = getattr(self, "_view_mode", "modern")
@@ -2885,83 +2926,83 @@ class MainWindow(QMainWindow):
             return QIcon()
 
     def _build_toolbar(self):
-        tb = QToolBar("Main Toolbar", self)
+        tb = QToolBar(tr("Main Toolbar"), self)
         tb.setMovable(False)
         tb.setIconSize(QSize(36, 36))
         self.addToolBar(tb)
         self.main_toolbar = tb
 
         # --- Actions (toolbar) ---
-        self.tb_open = QAction(self._icon("open.svg"), "Open / Load", self)
+        self.tb_open = QAction(self._icon("open.svg"), tr("Open / Load"), self)
         self.tb_open.setShortcut("Ctrl+O")
         self.tb_open.triggered.connect(self.load_file)
         tb.addAction(self.tb_open)
 
-        self.tb_download = QAction(self._icon("download.svg"), "Download", self)
+        self.tb_download = QAction(self._icon("download.svg"), tr("Download"), self)
         self.tb_download.triggered.connect(self.launch_downloader)
         tb.addAction(self.tb_download)
 
-        self.tb_export = QAction(self._icon("export.svg"), "Export", self)
+        self.tb_export = QAction(self._icon("export.svg"), tr("Export"), self)
         self.tb_export.setShortcut("Ctrl+E")
         self.tb_export.triggered.connect(self.export_figure)
         tb.addAction(self.tb_export)
 
-        self.tb_export_fits = QAction(self._icon("export_fits.svg"), "Export as FITS", self)
+        self.tb_export_fits = QAction(self._icon("export_fits.svg"), tr("Export as FITS"), self)
         self.tb_export_fits.setShortcut("Ctrl+F")
         self.tb_export_fits.triggered.connect(self.export_to_fits)
         tb.addAction(self.tb_export_fits)
 
-        self.tb_save_project = QAction(self._icon("export_proj.svg"), "Save Project", self)
+        self.tb_save_project = QAction(self._icon("export_proj.svg"), tr("Save Project"), self)
         self.tb_save_project.triggered.connect(self.save_project)
         tb.addAction(self.tb_save_project)
 
         tb.addSeparator()
 
-        self.tb_undo = QAction(self._icon("undo.svg"), "Undo", self)
+        self.tb_undo = QAction(self._icon("undo.svg"), tr("Undo"), self)
         self.tb_undo.triggered.connect(self.undo)
         tb.addAction(self.tb_undo)
 
-        self.tb_redo = QAction(self._icon("redo.svg"), "Redo", self)
+        self.tb_redo = QAction(self._icon("redo.svg"), tr("Redo"), self)
         self.tb_redo.triggered.connect(self.redo)
         tb.addAction(self.tb_redo)
 
         tb.addSeparator()
 
-        self.tb_drift = QAction(self._icon("drift.svg"), "Estimate Drift Rate", self)
+        self.tb_drift = QAction(self._icon("drift.svg"), tr("Estimate Drift Rate"), self)
         self.tb_drift.triggered.connect(self.activate_drift_tool)
         tb.addAction(self.tb_drift)
 
-        self.tb_isolate = QAction(self._icon("isolate.svg"), "Isolate Burst", self)
+        self.tb_isolate = QAction(self._icon("isolate.svg"), tr("Isolate Burst"), self)
         self.tb_isolate.triggered.connect(self.activate_lasso)
         tb.addAction(self.tb_isolate)
 
-        self.tb_max = QAction(self._icon("max.svg"), "Plot Maximum Intensities", self)
+        self.tb_max = QAction(self._icon("max.svg"), tr("Plot Maximum Intensities"), self)
         self.tb_max.triggered.connect(self.plot_max_intensities)
         tb.addAction(self.tb_max)
 
-        self.tb_zoom = QAction(self._icon("zoom.svg"), "Rectangular Zooming", self)
+        self.tb_zoom = QAction(self._icon("zoom.svg"), tr("Rectangular Zooming"), self)
         self.tb_zoom.triggered.connect(self.rectangular_zoom)
         tb.addAction(self.tb_zoom)
 
-        self.tb_lock = QAction(self._icon("lock.svg"), "Lock zooming and panning", self)
+        self.tb_lock = QAction(self._icon("lock.svg"), tr("Lock zooming and panning"), self)
         self.tb_lock.triggered.connect(self.lock)
         tb.addAction(self.tb_lock)
 
-        self.tb_unlock = QAction(self._icon("unlock.svg"), "Unlock zooming and panning", self)
+        self.tb_unlock = QAction(self._icon("unlock.svg"), tr("Unlock zooming and panning"), self)
         self.tb_unlock.triggered.connect(self.unlock)
         tb.addAction(self.tb_unlock)
 
         tb.addSeparator()
 
-        self.tb_reset_sel = QAction(self._icon("reset_selection.svg"), "Reset Selection", self)
+        self.tb_reset_sel = QAction(self._icon("reset_selection.svg"), tr("Reset Selection"), self)
         self.tb_reset_sel.triggered.connect(self.reset_selection)
         tb.addAction(self.tb_reset_sel)
 
-        self.tb_reset_to_raw = QAction(self._icon("reset_to_raw.svg"), "Reset to Raw", self)
+        self.tb_reset_to_raw = QAction(self._icon("reset_to_raw.svg"), tr("Reset to Raw"), self)
         self.tb_reset_to_raw.triggered.connect(self.reset_to_raw)
         tb.addAction(self.tb_reset_to_raw)
 
-        self.tb_reset_all = QAction(self._icon("reset_all.svg"), "Reset All", self)
+        self.tb_reset_all = QAction(self._icon("reset_all.svg"), tr("Reset All"), self)
         self.tb_reset_all.triggered.connect(self.reset_all)
         tb.addAction(self.tb_reset_all)
 
@@ -2970,16 +3011,16 @@ class MainWindow(QMainWindow):
         tb.addWidget(toolbar_spacer)
         self.toolbar_spacer = toolbar_spacer
 
-        self.donate_button = QPushButton("Donate", tb)
+        self.donate_button = QPushButton(tr("Donate"), tb)
         self.donate_button.setObjectName("ToolbarDonateButton")
         self.donate_button.setIcon(self._icon("heart.svg"))
-        self.donate_button.setToolTip("Support this software on GitHub Sponsors")
+        self.donate_button.setToolTip(tr("Support this software on GitHub Sponsors"))
         self.donate_button.clicked.connect(self.open_donate_page)
         tb.addWidget(self.donate_button)
 
-        self.cite_software_button = QPushButton("Cite this Software", tb)
+        self.cite_software_button = QPushButton(tr("Cite this Software"), tb)
         self.cite_software_button.setObjectName("ToolbarCiteButton")
-        self.cite_software_button.setToolTip("Open the citation window for this software")
+        self.cite_software_button.setToolTip(tr("Open the citation window for this software"))
         self.cite_software_button.clicked.connect(self.open_citation_dialog)
         tb.addWidget(self.cite_software_button)
         # Smaller icons on narrow windows, so no button hides behind the overflow arrow.
@@ -3382,7 +3423,7 @@ class MainWindow(QMainWindow):
 
         self.sidebar_toggle_btn.setArrowType(Qt.RightArrow if collapsed else Qt.LeftArrow)
         self.sidebar_toggle_btn.setToolTip(
-            "Show the controls sidebar" if collapsed else "Hide the controls sidebar"
+            tr("Show the controls sidebar") if collapsed else tr("Hide the controls sidebar")
         )
         if collapsed:
             self.side_scroll.setMinimumWidth(0)
@@ -3451,8 +3492,12 @@ class MainWindow(QMainWindow):
             self._ui_settings.setValue("processing/max_auto_clean_isolated", self._max_auto_clean_isolated)
         except Exception:
             pass
-        state = "enabled" if self._max_auto_clean_isolated else "disabled"
-        self.statusBar().showMessage(f"Isolated max-intensity auto-clean {state}.", 3000)
+        self.statusBar().showMessage(
+            tr("Isolated max-intensity auto-clean enabled.")
+            if self._max_auto_clean_isolated
+            else tr("Isolated max-intensity auto-clean disabled."),
+            3000,
+        )
 
     def _default_graph_title(self, plot_type: str | None = None) -> str:
         normalized = self._normalize_plot_type(plot_type if plot_type is not None else self.current_plot_type)
@@ -3718,7 +3763,7 @@ class MainWindow(QMainWindow):
         self._refresh_analysis_session_list()
         session = normalize_analysis_session(getattr(self, "_analysis_session", None))
         if session is None:
-            lbl.setText("No analysis session loaded.")
+            lbl.setText(tr("No analysis session loaded."))
             return
 
         analyzer = dict(session.get("analyzer") or {})
@@ -3729,7 +3774,7 @@ class MainWindow(QMainWindow):
         type_ii_results = dict(type_ii.get("results") or {})
 
         active = analysis_workspace.active_entry(getattr(self, "_analysis_workspace", {}) or {})
-        lines = [f"Session {active['name']} restored and synced." if active else "Session restored and synced."]
+        lines = [tr("Session {name} restored and synced.").format(name=active['name']) if active else tr("Session restored and synced.")]
         t0_s = float(analyzer.get("t0_s") or 0.0)
         if fit.get("a") is not None and fit.get("b") is not None:
             try:
@@ -3744,35 +3789,35 @@ class MainWindow(QMainWindow):
                 pass
         density_model = normalize_density_model(analyzer.get("density_model"))
         if density_model != DEFAULT_DENSITY_MODEL:
-            lines.append(f"Density model: {density_model_label(density_model)}")
-        lines.append(f"Fold: {fold}")
+            lines.append(tr("Density model: {model}").format(model=tr(density_model_label(density_model))))
+        lines.append(tr("Fold: {fold}").format(fold=fold))
         if shock.get("avg_shock_speed_km_s") is not None:
             try:
-                lines.append(f"Avg shock speed: {float(shock['avg_shock_speed_km_s']):.2f} km/s")
+                lines.append(tr("Avg shock speed: {avg_shock_speed_km_s:.2f} km/s").format(avg_shock_speed_km_s=float(shock['avg_shock_speed_km_s'])))
             except Exception:
                 pass
         if shock.get("avg_shock_height_rs") is not None:
             try:
-                lines.append(f"Avg shock height: {float(shock['avg_shock_height_rs']):.3f} Rs")
+                lines.append(tr("Avg shock height: {avg_shock_height_rs:.3f} Rs").format(avg_shock_height_rs=float(shock['avg_shock_height_rs'])))
             except Exception:
                 pass
         if type_ii_results.get("compression_ratio") is not None:
             try:
-                lines.append(f"Type II X: {float(type_ii_results['compression_ratio']):.4f}")
+                lines.append(tr("Type II X: {compression_ratio:.4f}").format(compression_ratio=float(type_ii_results['compression_ratio'])))
             except Exception:
                 pass
         if type_ii_results.get("alfven_mach_number") is not None:
             try:
-                lines.append(f"Type II M_A: {float(type_ii_results['alfven_mach_number']):.4f}")
+                lines.append(tr("Type II M_A: {alfven_mach_number:.4f}").format(alfven_mach_number=float(type_ii_results['alfven_mach_number'])))
             except Exception:
                 pass
         by_speed = speed_values(type_ii_results, type_ii.get("analysis_inputs"))
         for mode, values in by_speed.items():
             if values["alfven_speed_km_s"] is not None:
-                lines.append(f"Type II V_A ({mode}): {values['alfven_speed_km_s']:.2f} km/s")
+                lines.append(f"Type II V_A ({speed_mode_text(mode)}): {values['alfven_speed_km_s']:.2f} km/s")
         for mode, values in by_speed.items():
             if values["magnetic_field_g"] is not None:
-                lines.append(f"Type II B ({mode}): {values['magnetic_field_g']:.4f} G")
+                lines.append(f"Type II B ({speed_mode_text(mode)}): {values['magnetic_field_g']:.4f} G")
         lbl.setText("\n".join(lines))
 
     def _close_analysis_windows(self):
@@ -4012,14 +4057,14 @@ class MainWindow(QMainWindow):
             candidate = self._build_analysis_seed_from_current_data()
 
         if candidate is None:
-            self.statusBar().showMessage("Analysis window requires a plotted dynamic spectrum.", 4000)
+            self.statusBar().showMessage(tr("Analysis window requires a plotted dynamic spectrum."), 4000)
             return None
 
         max_block = dict(candidate.get("max_intensity") or {})
         if max_block.get("time_channels") is None or max_block.get("freqs") is None:
             candidate = self._merge_seed_with_existing_analysis(self._build_analysis_seed_from_current_data(), candidate)
             if candidate is None:
-                self.statusBar().showMessage("Analysis window requires a plotted dynamic spectrum.", 4000)
+                self.statusBar().showMessage(tr("Analysis window requires a plotted dynamic spectrum."), 4000)
                 return None
 
         ui_block = dict(candidate.get("ui") or {})
@@ -4032,7 +4077,7 @@ class MainWindow(QMainWindow):
         time_channels = max_block.get("time_channels")
         freqs = max_block.get("freqs")
         if time_channels is None or freqs is None:
-            self.statusBar().showMessage("Analysis session has no max-intensity vectors.", 4000)
+            self.statusBar().showMessage(tr("Analysis session has no max-intensity vectors."), 4000)
             return None
 
         if self._max_intensity_dialog is None:
@@ -4075,11 +4120,11 @@ class MainWindow(QMainWindow):
             removed = int((ui_block.get("auto_removed_count", 0) or 0))
             if removed > 0:
                 self.statusBar().showMessage(
-                    f"Auto-cleaned isolated burst maxima: removed {removed} outlier columns.",
+                    tr("Auto-cleaned isolated burst maxima: removed {removed} outlier columns.").format(removed=removed),
                     4500,
                 )
             else:
-                self.statusBar().showMessage("Auto-cleaned isolated burst maxima.", 3000)
+                self.statusBar().showMessage(tr("Auto-cleaned isolated burst maxima."), 3000)
 
         if auto_open_analyzer:
             QTimer.singleShot(0, lambda: self._open_or_focus_analyzer_dialog(candidate))
@@ -4097,7 +4142,7 @@ class MainWindow(QMainWindow):
         elif dict(candidate.get("max_intensity") or {}).get("time_channels") is None:
             candidate = self._merge_seed_with_existing_analysis(self._build_analysis_seed_from_current_data(), candidate)
         if candidate is None:
-            self.statusBar().showMessage("Analyzer requires max-intensity data first.", 4000)
+            self.statusBar().showMessage(tr("Analyzer requires max-intensity data first."), 4000)
             return None
 
         max_block = dict(candidate.get("max_intensity") or {})
@@ -4106,7 +4151,7 @@ class MainWindow(QMainWindow):
         time_channels = max_block.get("time_channels")
         freqs = max_block.get("freqs")
         if time_channels is None or freqs is None:
-            self.statusBar().showMessage("Analyzer requires max-intensity vectors.", 4000)
+            self.statusBar().showMessage(tr("Analyzer requires max-intensity vectors."), 4000)
             return None
 
         if self._analyze_dialog is None:
@@ -4148,7 +4193,7 @@ class MainWindow(QMainWindow):
 
     def _open_or_focus_type_ii_dialog(self, session: dict | None = None):
         if self.noise_reduced_data is None or self.time is None or self.freqs is None:
-            self.statusBar().showMessage("Type II band-splitting requires noise-reduced data.", 4000)
+            self.statusBar().showMessage(tr("Type II band-splitting requires noise-reduced data."), 4000)
             return None
 
         if not self._dialog_alive(getattr(self, "_type_ii_dialog", None)):
@@ -4307,7 +4352,7 @@ class MainWindow(QMainWindow):
                     except (TypeError, ValueError):
                         pass
                 elif (flat.get("max_intensity") or {}).get("time_channels") is None:
-                    text += "  ·  no maxima"
+                    text += "  ·  " + tr("no maxima")
                 item = QListWidgetItem(session_icon(entry.get("color")), text)
                 item.setData(Qt.ItemDataRole.UserRole, entry["id"])
                 widget.addItem(item)
@@ -4341,22 +4386,22 @@ class MainWindow(QMainWindow):
             self._push_analysis_session_choices()
             return
         self._set_analysis_workspace(analysis_workspace.set_active_session(ws, session_id), mark_dirty=False)
-        self.statusBar().showMessage(f"Analysis session {entry['name']}.", 3000)
+        self.statusBar().showMessage(tr("Analysis session {name}.").format(name=entry['name']), 3000)
         self._log_operation(f"Switched to analysis session {entry['name']}.")
 
     def _ask_session_name(self, title: str, current: str = "") -> str | None:
         """The name the user types for a session (any text); None when cancelled."""
-        return ask_name(self, title, "Name of the analysis session (any text, for example A1f or B2):", text=current)
+        return ask_name(self, title, tr("Name of the analysis session (any text, for example A1f or B2):"), text=current)
 
     def new_analysis_session(self, name: str | None = None, *, open_window: bool = True) -> str:
         """A new named session from the plot on show (a lassoed lane); returns its id."""
         seed = self._build_analysis_seed_from_current_data()
         if seed is None:
-            self.statusBar().showMessage("Plot a dynamic spectrum (and lasso a lane) first.", 4000)
+            self.statusBar().showMessage(tr("Plot a dynamic spectrum (and lasso a lane) first."), 4000)
             return ""
         ws = self._workspace()
         if name is None:
-            name = self._ask_session_name("New Analysis Session")
+            name = self._ask_session_name(tr("New Analysis Session"))
             if name is None:
                 return ""
         ws, session_id = analysis_workspace.add_session(ws, seed, name=name)
@@ -4374,7 +4419,7 @@ class MainWindow(QMainWindow):
         if entry is None:
             return False
         if name is None:
-            name = self._ask_session_name("Rename Analysis Session", str(entry.get("name") or ""))
+            name = self._ask_session_name(tr("Rename Analysis Session"), str(entry.get("name") or ""))
             if name is None:
                 return False
         self._set_analysis_workspace(analysis_workspace.rename_session(ws, entry["id"], name))
@@ -4396,11 +4441,16 @@ class MainWindow(QMainWindow):
             return False
         if confirm:
             used = analysis_workspace.events_using(ws, entry["id"])
-            extra = f"\n\nBand-splitting events using it lose that session, and V_A and B with it unless the other band has one: {', '.join(used)}." if used else ""
+            extra = (
+                "\n\n" + tr("Band-splitting events using it lose that session, and V_A and B with it "
+                            "unless the other band has one: {events}.").format(events=", ".join(used))
+                if used
+                else ""
+            )
             answer = QMessageBox.question(
                 self,
-                "Delete Analysis Session",
-                f"Delete the analysis session {entry['name']} with its maxima and Analyzer fit?{extra}",
+                tr("Delete Analysis Session"),
+                tr("Delete the analysis session {name} with its maxima and Analyzer fit?{extra}").format(name=entry['name'], extra=extra),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return False
@@ -4496,7 +4546,7 @@ class MainWindow(QMainWindow):
     def open_restored_analysis_windows(self):
         session = self._best_available_analysis_session()
         if session is None:
-            self.statusBar().showMessage("No saved analysis session is available.", 4000)
+            self.statusBar().showMessage(tr("No saved analysis session is available."), 4000)
             return
         ui_block = dict((session or {}).get("ui") or {})
         open_max = bool(ui_block.get("restore_max_window", False))
@@ -4905,13 +4955,12 @@ class MainWindow(QMainWindow):
         try:
             inspection = inspect_combination(file_paths)
             if not inspection.get("valid", False):
-                error_msg = inspection.get("error") or "The selected FITS files cannot be combined."
+                error_msg = inspection.get("error") or tr("The selected FITS files cannot be combined.")
                 QMessageBox.warning(
                     self,
-                    "Invalid Combination Selection",
-                    f"{error_msg}\n\n"
-                    "Valid selections are consecutive time segments, distinct frequency bands at one "
-                    "timestamp, or a complete consecutive timestamp × focus-code grid.",
+                    tr("Invalid Combination Selection"),
+                    tr("{error_msg}\n\nValid selections are consecutive time segments, distinct frequency bands at "
+                       "one timestamp, or a complete consecutive timestamp × focus-code grid.").format(error_msg=error_msg),
                 )
                 return False
 
@@ -4927,10 +4976,10 @@ class MainWindow(QMainWindow):
             combined = combine_compatible(file_paths, **options)
 
             self.load_combined_into_main(combined)
-            self.statusBar().showMessage(f"Loaded {len(file_paths)} files (combined)", 5000)
+            self.statusBar().showMessage(tr("Loaded {count} files (combined)").format(count=len(file_paths)), 5000)
             self._log_operation(f"Loaded combined FITS set ({len(file_paths)} files).")
         except Exception as e:
-            QMessageBox.critical(self, "Combine Error", f"An error occurred while combining files:\n{e}")
+            QMessageBox.critical(self, tr("Combine Error"), tr("An error occurred while combining files:\n{error}").format(error=e))
             return False
         self._remember_recent_fits(file_paths)
         return True
@@ -4941,8 +4990,8 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(
                 self,
-                "Frequency Combine Options",
-                f"Could not inspect frequency ranges before combining:\n{exc}",
+                tr("Frequency Combine Options"),
+                tr("Could not inspect frequency ranges before combining:\n{error}").format(error=exc),
             )
             return None
 
@@ -5168,8 +5217,8 @@ class MainWindow(QMainWindow):
             if announce:
                 QMessageBox.warning(
                     self,
-                    "Raw FITS Percentile Preset",
-                    "The loaded raw FITS data do not contain finite intensity values.",
+                    tr("Raw FITS Percentile Preset"),
+                    tr("The loaded raw FITS data do not contain finite intensity values."),
                 )
             return False
 
@@ -5195,8 +5244,7 @@ class MainWindow(QMainWindow):
         if announce:
             self.statusBar().showMessage(
                 (
-                    f"Applied {self.RAW_FITS_PRESET_NAME}: "
-                    f"{low:.2f} to {high:.2f} {self._intensity_linear_unit()}."
+                    tr("Applied {preset}: {low:.2f} to {high:.2f} {unit}.").format(preset=self.RAW_FITS_PRESET_NAME, low=low, high=high, unit=self._intensity_linear_unit_text())
                 ),
                 4000,
             )
@@ -5204,7 +5252,7 @@ class MainWindow(QMainWindow):
 
     def apply_raw_fits_percentile_preset(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Raw FITS Percentile Preset", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Raw FITS Percentile Preset"), tr("Load a FITS file first."))
             return
         self._apply_raw_fits_percentile_preset(
             announce=True,
@@ -5248,10 +5296,10 @@ class MainWindow(QMainWindow):
             if high_sub_label is not None:
                 high_sub_label.setText(self._format_noise_clip_value(high_disp, unit_label))
                 high_sub_label.setVisible(True)
-            tooltip = (
-                f"Primary readout shows the color-scale limit in {self._intensity_linear_unit()}; "
-                f"secondary line shows the display value in dB ({self._intensity_db_reference_text()})"
-            )
+            tooltip = tr(
+                "Primary readout shows the color-scale limit in {unit}; "
+                "secondary line shows the display value in dB ({reference})"
+            ).format(unit=self._intensity_linear_unit_text(), reference=self._intensity_db_reference_text())
             low_label.setToolTip(tooltip)
             high_label.setToolTip(tooltip)
             if low_sub_label is not None:
@@ -5270,9 +5318,9 @@ class MainWindow(QMainWindow):
             high_sub_label.setToolTip("")
             high_sub_label.setVisible(False)
         if self._background_product_is_db():
-            tooltip = "Color-scale limit in dB above the per-channel median background"
+            tooltip = tr("Color-scale limit in dB above the per-channel median background")
         else:
-            tooltip = f"Color-scale limit in {self._intensity_linear_unit()}"
+            tooltip = tr("Color-scale limit in {unit}").format(unit=self._intensity_linear_unit_text())
         low_label.setToolTip(tooltip)
         high_label.setToolTip(tooltip)
 
@@ -5320,6 +5368,10 @@ class MainWindow(QMainWindow):
         """
         return "Counts" if getattr(self, "_artemis_profile", None) is not None else "Digits"
 
+    def _intensity_linear_unit_text(self) -> str:
+        """The same unit in the language of the windows; graphs keep the English name."""
+        return tr("Counts") if getattr(self, "_artemis_profile", None) is not None else tr("Digits")
+
     def _intensity_unit_label(self) -> str:
         """Unit shown on the colorbar and passed to the analysis dialogs."""
         return "dB" if (self.use_db or self._background_product_is_db()) else self._intensity_linear_unit()
@@ -5340,8 +5392,8 @@ class MainWindow(QMainWindow):
     def _intensity_db_reference_text(self) -> str:
         """What the dB readout is measured *from*, in one phrase."""
         if getattr(self, "_artemis_profile", None) is not None:
-            return "dB above the clipping threshold, per-channel background removed"
-        return "Y-factor against the lower clipping threshold"
+            return tr("dB above the clipping threshold, per-channel background removed")
+        return tr("Y-factor against the lower clipping threshold")
 
     def _refresh_instrument_profile(self, *, freqs=None) -> None:
         """Re-derive the loaded file's instrument from the retained header.
@@ -5369,7 +5421,11 @@ class MainWindow(QMainWindow):
             return
 
         summary = profile.summary()
-        message = f"{summary} — opened background subtracted" if background_subtracted else summary
+        message = (
+            tr("{instrument} — opened background subtracted").format(instrument=summary)
+            if background_subtracted
+            else summary
+        )
         try:
             self.statusBar().showMessage(message, 8000)
         except Exception:
@@ -5390,21 +5446,20 @@ class MainWindow(QMainWindow):
         radio = getattr(self, "units_digits_radio", None)
         if radio is None:
             return
-        unit = self._intensity_linear_unit()
-        radio.setText(unit)
+        radio.setText(self._intensity_linear_unit_text())
         profile = getattr(self, "_artemis_profile", None)
         if profile is None:
-            radio.setToolTip("Raw CALLISTO ADC digits, as stored in the file")
-            db_tip = "Y-factor conversion of digits to dB against the lower clipping threshold"
+            radio.setToolTip(tr("Raw CALLISTO ADC digits, as stored in the file"))
+            db_tip = tr("Y-factor conversion of digits to dB against the lower clipping threshold")
         else:
             cal = profile.calibration
             radio.setToolTip(
-                f"Raw ADC counts from {profile.instrument_label} (12-bit converter, as stored in the file)"
+                tr("Raw ADC counts from {instrument_label} (12-bit converter, as stored in the file)").format(instrument_label=profile.instrument_label)
             )
             db_tip = (
-                f"{cal.counts_per_db:.2f} counts/dB — {cal.adc_full_scale_counts:g}-count ADC full scale "
-                f"over the receiver's {cal.dynamic_range_db:g} dB dynamic range. "
-                "Relative to the per-channel background; ARTEMIS-IV is not flux calibrated."
+                tr("{counts_per_db:.2f} counts/dB — {adc_full_scale_counts:g}-count ADC full scale over the "
+                   "receiver's {dynamic_range_db:g} dB dynamic range. Relative to the per-channel background; "
+                   "ARTEMIS-IV is not flux calibrated.").format(counts_per_db=cal.counts_per_db, adc_full_scale_counts=cal.adc_full_scale_counts, dynamic_range_db=cal.dynamic_range_db)
             )
         db_radio = getattr(self, "units_db_radio", None)
         if db_radio is not None:
@@ -5824,34 +5879,34 @@ class MainWindow(QMainWindow):
     def _build_light_curve_overlay(self, requested_mhz: float, *, curve_index: int = 0):
         source = self._current_light_curve_source_data()
         if source is None:
-            return None, "Load a FITS file before plotting a light curve."
+            return None, tr("Load a FITS file before plotting a light curve.")
         nearest = self._nearest_light_curve_frequency(requested_mhz)
         if nearest is None:
-            return None, "No valid frequency axis is available."
+            return None, tr("No valid frequency axis is available.")
 
         row_index, actual_mhz = nearest
         try:
             display_data = np.asarray(self._intensity_for_display(source), dtype=float)
         except Exception:
-            return None, "Could not prepare intensity data for the light curve."
+            return None, tr("Could not prepare intensity data for the light curve.")
         if display_data.ndim != 2 or row_index < 0 or row_index >= display_data.shape[0]:
-            return None, "Light-curve data does not match the frequency axis."
+            return None, tr("Light-curve data does not match the frequency axis.")
 
         try:
             time_arr = np.asarray(self.time, dtype=float).reshape(-1)
             series = np.asarray(display_data[row_index, :], dtype=float).reshape(-1)
         except Exception:
-            return None, "Could not extract the selected frequency row."
+            return None, tr("Could not extract the selected frequency row.")
 
         n = min(time_arr.size, series.size)
         if n == 0:
-            return None, "The current plot has no time samples."
+            return None, tr("The current plot has no time samples.")
         time_arr = time_arr[:n]
         series = series[:n]
 
         finite_series = np.isfinite(series)
         if not np.any(finite_series):
-            return None, f"No finite intensity values at {actual_mhz:.3f} MHz."
+            return None, tr("No finite intensity values at {actual_mhz:.3f} MHz.").format(actual_mhz=actual_mhz)
 
         first_value = float(series[np.flatnonzero(finite_series)[0]])
         delta = series - first_value
@@ -5932,9 +5987,9 @@ class MainWindow(QMainWindow):
         had_curve = bool(self._light_curve_records_payload())
         self._clear_light_curve_overlay(clear_frequency=True)
         if had_curve:
-            self.statusBar().showMessage("Light curve(s) cleared.", 2500)
+            self.statusBar().showMessage(tr("Light curve(s) cleared."), 2500)
         else:
-            self.statusBar().showMessage("No light curve to clear.", 2500)
+            self.statusBar().showMessage(tr("No light curve to clear."), 2500)
 
     def _mpl_light_curve_linestyle(self, line_style: str) -> str:
         style = str(line_style or "solid").lower()
@@ -6055,9 +6110,9 @@ class MainWindow(QMainWindow):
         overlay, reason = self._build_light_curve_overlay(frequency_mhz, curve_index=curve_index)
         if overlay is None:
             if show_errors:
-                QMessageBox.information(self, "Plot Light Curve", reason or "Could not plot the light curve.")
+                QMessageBox.information(self, tr("Plot Light Curve"), reason or tr("Could not plot the light curve."))
             else:
-                self.statusBar().showMessage(reason or "Could not plot the light curve.", 3000)
+                self.statusBar().showMessage(reason or tr("Could not plot the light curve."), 3000)
             return False
 
         record = {
@@ -6074,16 +6129,16 @@ class MainWindow(QMainWindow):
         requested = float(overlay["requested_mhz"])
         actual = float(overlay["frequency_mhz"])
         if abs(requested - actual) > 1e-6:
-            msg = f"Light curve plotted at nearest frequency: {actual:.3f} MHz."
+            msg = tr("Light curve plotted at nearest frequency: {actual:.3f} MHz.").format(actual=actual)
         else:
-            msg = f"Light curve plotted at {actual:.3f} MHz."
+            msg = tr("Light curve plotted at {actual:.3f} MHz.").format(actual=actual)
         self.statusBar().showMessage(msg, 4000)
         return True
 
     def open_light_curve_frequency_dialog(self):
         limits = self._light_curve_frequency_limits()
         if limits is None or not self._has_light_curve_dataset():
-            QMessageBox.information(self, "Plot Light Curve", "Load a FITS file before plotting a light curve.")
+            QMessageBox.information(self, tr("Plot Light Curve"), tr("Load a FITS file before plotting a light curve."))
             return
         initial = getattr(self, "_light_curve_frequency_mhz", None)
         if initial is not None:
@@ -6105,12 +6160,12 @@ class MainWindow(QMainWindow):
     def _on_light_curve_click_mode_toggled(self, checked: bool):
         if checked and not self._has_light_curve_dataset():
             self._set_light_curve_click_mode_checked(False)
-            QMessageBox.information(self, "Plot Light Curve", "Load a FITS file before selecting a frequency.")
+            QMessageBox.information(self, tr("Plot Light Curve"), tr("Load a FITS file before selecting a frequency."))
             return
         if checked:
-            self.statusBar().showMessage("Click a frequency on the spectrogram to plot its light curve.", 5000)
+            self.statusBar().showMessage(tr("Click a frequency on the spectrogram to plot its light curve."), 5000)
         else:
-            self.statusBar().showMessage("Light-curve click mode disabled.", 2500)
+            self.statusBar().showMessage(tr("Light-curve click mode disabled."), 2500)
 
     def _light_curve_click_blocked(self) -> bool:
         return bool(
@@ -6305,7 +6360,8 @@ class MainWindow(QMainWindow):
 
     def _build_timeline_section(self) -> QGroupBox:
         """Sidebar controls for extending and trimming the loaded observation."""
-        group = QGroupBox("Timeline")
+        group = QGroupBox(tr("Timeline"))
+        set_state_key(group, "Timeline")
         group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout = QVBoxLayout(group)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -6315,9 +6371,9 @@ class MainWindow(QMainWindow):
         step_row = QHBoxLayout(self.timeline_step_row)
         step_row.setContentsMargins(0, 0, 0, 0)
         step_row.setSpacing(4)
-        self.timeline_prev_btn = QPushButton("◀ Prev")
+        self.timeline_prev_btn = QPushButton(tr("◀ Prev"))
         self.timeline_prev_btn.setObjectName("TimelineStepButton")
-        self.timeline_prev_btn.setToolTip("Add the preceding observation (Ctrl+Shift+Left)")
+        self.timeline_prev_btn.setToolTip(tr("Add the preceding observation (Ctrl+Shift+Left)"))
         self.timeline_prev_btn.clicked.connect(lambda: self.extend_timeline("previous"))
         # A combo rather than a spin box: macOS draws native spin buttons that
         # ignore the sidebar stylesheet and read as a bright block on the card.
@@ -6326,10 +6382,10 @@ class MainWindow(QMainWindow):
         for count in (1, 2, 4, 8):
             self.timeline_step_combo.addItem(f"\u00d7{count}", count)
         self.timeline_step_combo.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.timeline_step_combo.setToolTip("How many observations to add per click")
-        self.timeline_next_btn = QPushButton("Next ▶")
+        self.timeline_step_combo.setToolTip(tr("How many observations to add per click"))
+        self.timeline_next_btn = QPushButton(tr("Next ▶"))
         self.timeline_next_btn.setObjectName("TimelineStepButton")
-        self.timeline_next_btn.setToolTip("Add the following observation (Ctrl+Shift+Right)")
+        self.timeline_next_btn.setToolTip(tr("Add the following observation (Ctrl+Shift+Right)"))
         self.timeline_next_btn.clicked.connect(lambda: self.extend_timeline("next"))
         step_row.addWidget(self.timeline_prev_btn, 1)
         step_row.addWidget(self.timeline_step_combo, 0)
@@ -6349,17 +6405,17 @@ class MainWindow(QMainWindow):
         trim_row = QHBoxLayout(self.timeline_trim_row)
         trim_row.setContentsMargins(0, 0, 0, 0)
         trim_row.setSpacing(4)
-        self.timeline_trim_start_btn = QPushButton("Trim Start")
-        self.timeline_trim_start_btn.setToolTip("Remove the earliest observation")
+        self.timeline_trim_start_btn = QPushButton(tr("Trim Start"))
+        self.timeline_trim_start_btn.setToolTip(tr("Remove the earliest observation"))
         self.timeline_trim_start_btn.clicked.connect(lambda: self.trim_timeline("start"))
-        self.timeline_trim_end_btn = QPushButton("Trim End")
-        self.timeline_trim_end_btn.setToolTip("Remove the latest observation")
+        self.timeline_trim_end_btn = QPushButton(tr("Trim End"))
+        self.timeline_trim_end_btn.setToolTip(tr("Remove the latest observation"))
         self.timeline_trim_end_btn.clicked.connect(lambda: self.trim_timeline("end"))
         trim_row.addWidget(self.timeline_trim_start_btn)
         trim_row.addWidget(self.timeline_trim_end_btn)
         layout.addWidget(self.timeline_trim_row)
 
-        self.timeline_status_label = QLabel("No dataset loaded.")
+        self.timeline_status_label = QLabel(tr("No dataset loaded."))
         self.timeline_status_label.setObjectName("TimelineStatusLabel")
         self.timeline_status_label.setWordWrap(True)
         layout.addWidget(self.timeline_status_label)
@@ -6368,29 +6424,30 @@ class MainWindow(QMainWindow):
 
     def _build_background_section(self) -> QGroupBox:
         """Sidebar controls for subtracting the per-channel background."""
-        group = QGroupBox("Background Subtraction")
+        group = QGroupBox(tr("Background Subtraction"))
+        set_state_key(group, "Background Subtraction")
         group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout = QVBoxLayout(group)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(6)
 
-        layout.addWidget(QLabel("Method"))
+        layout.addWidget(QLabel(tr("Method")))
         self.background_method_combo = QComboBox()
         self.background_method_combo.setObjectName("BackgroundMethodCombo")
         for method, label in self.BACKGROUND_METHODS:
-            self.background_method_combo.addItem(label, method)
+            self.background_method_combo.addItem(tr(label), method)
         self.background_method_combo.setToolTip(
-            "Mean or Median: subtract each channel's mean or median, keeping the raw intensity unit.\n"
-            "Median (dB): subtract each channel's median and convert to dB above "
-            "that background (the Plotutil recipe)."
+            tr("Mean or Median: subtract each channel's mean or median, keeping the raw intensity unit.\n"
+               "Median (dB): subtract each channel's median and convert to dB above "
+               "that background (the Plotutil recipe).")
         )
         layout.addWidget(self.background_method_combo)
 
-        self.background_subtract_btn = QPushButton("Subtract Background")
+        self.background_subtract_btn = QPushButton(tr("Subtract Background"))
         self.background_subtract_btn.setObjectName("BackgroundSubtractButton")
         self.background_subtract_btn.setToolTip(
-            "Subtract the background from the raw data with the selected method. "
-            "Applying again replaces the result; it never stacks."
+            tr("Subtract the background from the raw data with the selected method. "
+               "Applying again replaces the result; it never stacks.")
         )
         layout.addWidget(self.background_subtract_btn)
 
@@ -6443,17 +6500,17 @@ class MainWindow(QMainWindow):
         if state is None:
             self.timeline_group.setEnabled(True)
             if getattr(self, "raw_data", None) is None:
-                message = "Load a CALLISTO file to step through the archive."
+                message = tr("Load a CALLISTO file to step through the archive.")
             elif getattr(self, "_artemis_profile", None) is not None:
                 # Stepping walks the e-CALLISTO archive's 15-minute files. ARTEMIS
                 # publishes long single observations and has no such layout, so
                 # say that rather than implying something went wrong.
                 message = (
-                    "Archive stepping is e-CALLISTO only — this ARTEMIS-IV observation "
-                    "already covers its full time range."
+                    tr("Archive stepping is e-CALLISTO only — this ARTEMIS-IV observation "
+                       "already covers its full time range.")
                 )
             else:
-                message = "This dataset's source files are not available for stepping."
+                message = tr("This dataset's source files are not available for stepping.")
             self.timeline_status_label.setText(message)
             self._set_timeline_controls_enabled(False)
             return
@@ -6466,9 +6523,9 @@ class MainWindow(QMainWindow):
         self._fit_timeline_list_height()
 
         count = len(state.segments)
-        noun = "observation" if count == 1 else "observations"
+        observations = plural(count, tr("{count} observation"), tr("{count} observations")).format(count=count)
         self.timeline_status_label.setText(
-            f"{state.station} · {state.start:%H:%M}–{state.stop:%H:%M} · {count} {noun}"
+            f"{state.station} · {state.start:%H:%M}–{state.stop:%H:%M} · {observations}"
         )
         self._set_timeline_controls_enabled(True)
         self.timeline_trim_start_btn.setEnabled(count > 1)
@@ -6587,8 +6644,8 @@ class MainWindow(QMainWindow):
         state = self._timeline_state()
         if state is None:
             QMessageBox.information(
-                self, "Timeline",
-                "This dataset has no CALLISTO source files to step from.",
+                self, tr("Timeline"),
+                tr("This dataset has no CALLISTO source files to step from."),
             )
             return
         if self._timeline_busy():
@@ -6602,7 +6659,7 @@ class MainWindow(QMainWindow):
                 steps=steps,
                 combine_options=dict(getattr(self, "_combined_options", {}) or {}),
             ),
-            busy_text=f"Fetching {steps} observation(s)...",
+            busy_text=tr("Fetching {steps} observation(s)...").format(steps=steps),
         )
 
     def trim_timeline(self, edge: str) -> None:
@@ -6613,7 +6670,7 @@ class MainWindow(QMainWindow):
         try:
             remaining, _nominal_shift = trimmed_paths(state, edge)
         except ValueError as exc:
-            QMessageBox.information(self, "Timeline", str(exc))
+            QMessageBox.information(self, tr("Timeline"), str(exc))
             return
 
         undo_state = self._capture_dataset_state()
@@ -6637,7 +6694,7 @@ class MainWindow(QMainWindow):
                     remaining, **(dict(getattr(self, "_combined_options", {}) or {}))
                 )
         except Exception as exc:
-            QMessageBox.critical(self, "Timeline", f"Could not trim the dataset:\n{exc}")
+            QMessageBox.critical(self, tr("Timeline"), tr("Could not trim the dataset:\n{error}").format(error=exc))
             return
 
         self._push_undo_entry(undo_state)
@@ -6654,7 +6711,7 @@ class MainWindow(QMainWindow):
         self.timeline_status_label.setText(busy_text)
         self._set_timeline_controls_enabled(False)
 
-        worker.progress_text.connect(self.timeline_status_label.setText)
+        worker.progress_text.connect(self._on_timeline_progress_text)
         worker.finished.connect(self._on_timeline_extend_finished)
         worker.failed.connect(self._on_timeline_extend_failed)
         worker.finished.connect(self._timeline_thread.quit)
@@ -6693,11 +6750,15 @@ class MainWindow(QMainWindow):
         )
 
     @Slot(str)
+    def _on_timeline_progress_text(self, text: str):
+        self.timeline_status_label.setText(backend_text(text))
+
+    @Slot(str)
     def _on_timeline_extend_failed(self, message: str):
         self._timeline_running = False
         self._timeline_undo_state = None
         self._refresh_timeline_panel()
-        self.timeline_status_label.setText(str(message))
+        self.timeline_status_label.setText(backend_text(message))
 
     def schedule_noise_update(self):
         if self.raw_data is None:
@@ -6724,6 +6785,16 @@ class MainWindow(QMainWindow):
             return self.DEFAULT_BACKGROUND_METHOD
         known = {key for key, _label in self.BACKGROUND_METHODS}
         return mode if mode in known else self.DEFAULT_BACKGROUND_METHOD
+
+    @staticmethod
+    def _plot_type_text(plot_type: str) -> str:
+        """A plot type in the language of the windows. Code and projects use the English name."""
+        return {
+            "Raw": tr("Raw"),
+            "Background Subtracted": tr("Background Subtracted"),
+            "RFI Cleaned": tr("RFI Cleaned"),
+            "Isolated Burst": tr("Isolated Burst"),
+        }.get(plot_type, plot_type)
 
     def _background_method_label(self, method) -> str:
         return dict(self.BACKGROUND_METHODS)[self._normalize_sidebar_background_method(method)]
@@ -6817,7 +6888,7 @@ class MainWindow(QMainWindow):
         """Subtract the selected background from the raw data and show it."""
         _ = checked
         if self.raw_data is None:
-            QMessageBox.information(self, "Background Subtraction", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Background Subtraction"), tr("Load a FITS file first."))
             return False
 
         mode = self._normalize_sidebar_background_method(self.background_method if method is None else method)
@@ -6829,8 +6900,8 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(
                 self,
-                "Background Subtraction",
-                f"Could not subtract the background:\n{exc}",
+                tr("Background Subtraction"),
+                tr("Could not subtract the background:\n{error}").format(error=exc),
             )
             return False
         finally:
@@ -6862,7 +6933,7 @@ class MainWindow(QMainWindow):
         self.plot_data(self.noise_reduced_data, title="Background Subtracted", keep_view=True)
         label = self._background_method_label(mode)
         self._log_operation(f"Subtracted the background from the raw data ({label}).")
-        self.statusBar().showMessage(f"Background subtracted ({label}).", 3000)
+        self.statusBar().showMessage(tr("Background subtracted ({label}).").format(label=tr(label)), 3000)
         self._sync_toolbar_enabled_states()
         return True
 
@@ -6877,15 +6948,15 @@ class MainWindow(QMainWindow):
         processed = getattr(self, "noise_reduced_data", None) is not None
         plot_type = self._normalize_plot_type(getattr(self, "current_plot_type", "Raw"))
         if not has_data:
-            text = "Load a FITS file to subtract its background."
+            text = tr("Load a FITS file to subtract its background.")
         elif applied is not None and processed:
-            text = f"Applied: {self._background_method_label(applied)}"
+            text = tr("Applied: {method}").format(method=tr(self._background_method_label(applied)))
             if plot_type not in ("Raw", "Background Subtracted"):
-                text += f" · {plot_type}"
+                text += f" · {self._plot_type_text(plot_type)}"
         elif processed:
-            text = f"Not applied — showing {plot_type}."
+            text = tr("Not applied — showing {plot}.").format(plot=self._plot_type_text(plot_type))
         else:
-            text = "Not applied — showing the raw data."
+            text = tr("Not applied — showing the raw data.")
         label = getattr(self, "background_status_label", None)
         if label is not None:
             label.setText(text)
@@ -7115,7 +7186,7 @@ class MainWindow(QMainWindow):
 
     def _show_display_range_warning(self, message: str, *, show_errors: bool) -> None:
         if show_errors:
-            QMessageBox.warning(self, "Set Display Range", message)
+            QMessageBox.warning(self, tr("Set Display Range"), message)
         else:
             self.statusBar().showMessage(message, 3000)
 
@@ -7130,7 +7201,7 @@ class MainWindow(QMainWindow):
     ) -> bool:
         full_view = self._full_display_view()
         if not full_view:
-            self._show_display_range_warning("Load a FITS file before setting the display range.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Load a FITS file before setting the display range."), show_errors=show_errors)
             return False
 
         try:
@@ -7139,16 +7210,16 @@ class MainWindow(QMainWindow):
             freq_start = float(freq_start_mhz)
             freq_stop = float(freq_stop_mhz)
         except Exception:
-            self._show_display_range_warning("Enter numeric time and frequency limits.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Enter numeric time and frequency limits."), show_errors=show_errors)
             return False
         if not np.isfinite([time_start, time_stop, freq_start, freq_stop]).all():
-            self._show_display_range_warning("Enter finite time and frequency limits.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Enter finite time and frequency limits."), show_errors=show_errors)
             return False
         if time_stop <= time_start:
-            self._show_display_range_warning("Stop time must be later than start time.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Stop time must be later than start time."), show_errors=show_errors)
             return False
         if abs(freq_stop - freq_start) <= 1e-9:
-            self._show_display_range_warning("Frequency start and stop must be different.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Frequency start and stop must be different."), show_errors=show_errors)
             return False
 
         full_x0, full_x1 = full_view["xlim"]
@@ -7156,14 +7227,14 @@ class MainWindow(QMainWindow):
         x0 = self._clamp_to_range(time_start, full_x0, full_x1)
         x1 = self._clamp_to_range(time_stop, full_x0, full_x1)
         if x1 <= x0:
-            self._show_display_range_warning("Selected time range does not overlap the loaded data.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Selected time range does not overlap the loaded data."), show_errors=show_errors)
             return False
 
         freq_lo, freq_hi = sorted((freq_start, freq_stop))
         y0 = self._clamp_to_range(freq_lo, full_y0, full_y1)
         y1 = self._clamp_to_range(freq_hi, full_y0, full_y1)
         if y1 <= y0:
-            self._show_display_range_warning("Selected frequency range does not overlap the loaded data.", show_errors=show_errors)
+            self._show_display_range_warning(tr("Selected frequency range does not overlap the loaded data."), show_errors=show_errors)
             return False
 
         new_view = {"xlim": (x0, x1), "ylim": (y0, y1)}
@@ -7185,7 +7256,7 @@ class MainWindow(QMainWindow):
             self.canvas.draw_idle()
         except Exception:
             pass
-        self.statusBar().showMessage("Display range applied.", 2500)
+        self.statusBar().showMessage(tr("Display range applied."), 2500)
         self._sync_toolbar_enabled_states()
         return True
 
@@ -7193,7 +7264,7 @@ class MainWindow(QMainWindow):
         full_view = self._full_display_view()
         defaults = self._display_range_defaults()
         if not full_view or not defaults:
-            QMessageBox.information(self, "Set Display Range", "Load a FITS file before setting the display range.")
+            QMessageBox.information(self, tr("Set Display Range"), tr("Load a FITS file before setting the display range."))
             return
         time_start, time_stop, freq_start, freq_stop = defaults
         full_x0, full_x1 = full_view["xlim"]
@@ -7218,7 +7289,7 @@ class MainWindow(QMainWindow):
             ut_range = dlg.ut_seconds_of_day_range()
             relative = self._ut_seconds_of_day_range_to_relative(ut_range[0], ut_range[1], full_view["xlim"])
             if relative is None:
-                QMessageBox.warning(self, "Set Display Range", "Enter a valid UT start and stop time for this data range.")
+                QMessageBox.warning(self, tr("Set Display Range"), tr("Enter a valid UT start and stop time for this data range."))
                 return
             time_start, time_stop = relative
         else:
@@ -7273,9 +7344,9 @@ class MainWindow(QMainWindow):
     def save_display_range_preset(self):
         payload = self._current_display_range_payload()
         if not payload:
-            QMessageBox.information(self, "Save Display Range Preset", "Load a FITS file before saving a display range preset.")
+            QMessageBox.information(self, tr("Save Display Range Preset"), tr("Load a FITS file before saving a display range preset."))
             return
-        name, ok = QInputDialog.getText(self, "Save Display Range Preset", "Preset name:")
+        name, ok = QInputDialog.getText(self, tr("Save Display Range Preset"), tr("Preset name:"))
         if not ok or not str(name).strip():
             return
         try:
@@ -7285,42 +7356,42 @@ class MainWindow(QMainWindow):
                 time_mode=self._current_time_mode_label(),
             )
         except Exception as exc:
-            QMessageBox.warning(self, "Save Display Range Preset", str(exc))
+            QMessageBox.warning(self, tr("Save Display Range Preset"), str(exc))
             return
         presets = self._load_display_range_presets()
         merged, replaced = upsert_display_range_preset(presets, preset)
         self._save_display_range_presets(merged)
-        verb = "Updated" if replaced else "Saved"
-        self.statusBar().showMessage(f"{verb} display range preset '{preset['name']}'.", 3000)
+        text = tr("Updated display range preset '{name}'.") if replaced else tr("Saved display range preset '{name}'.")
+        self.statusBar().showMessage(text.format(name=preset["name"]), 3000)
 
     def apply_display_range_preset(self):
         presets = self._load_display_range_presets()
         if not presets:
-            QMessageBox.information(self, "Apply Display Range Preset", "No display range presets have been saved yet.")
+            QMessageBox.information(self, tr("Apply Display Range Preset"), tr("No display range presets have been saved yet."))
             return
         names = [p["name"] for p in presets]
-        choice, ok = QInputDialog.getItem(self, "Apply Display Range Preset", "Choose preset:", names, 0, False)
+        choice, ok = QInputDialog.getItem(self, tr("Apply Display Range Preset"), tr("Choose preset:"), names, 0, False)
         if not ok or not choice:
             return
         selected = next((p for p in presets if p["name"] == choice), None)
         if not selected:
             return
         if self._apply_display_range_payload(dict(selected.get("range") or {})):
-            self.statusBar().showMessage(f"Applied display range preset '{choice}'.", 3000)
+            self.statusBar().showMessage(tr("Applied display range preset '{choice}'.").format(choice=choice), 3000)
 
     def delete_display_range_preset(self):
         presets = self._load_display_range_presets()
         if not presets:
-            QMessageBox.information(self, "Delete Display Range Preset", "No display range presets are available.")
+            QMessageBox.information(self, tr("Delete Display Range Preset"), tr("No display range presets are available."))
             return
         names = [p["name"] for p in presets]
-        choice, ok = QInputDialog.getItem(self, "Delete Display Range Preset", "Choose preset:", names, 0, False)
+        choice, ok = QInputDialog.getItem(self, tr("Delete Display Range Preset"), tr("Choose preset:"), names, 0, False)
         if not ok or not choice:
             return
         updated, removed = delete_display_range_preset(presets, str(choice))
         if removed:
             self._save_display_range_presets(updated)
-            self.statusBar().showMessage(f"Deleted display range preset '{choice}'.", 2500)
+            self.statusBar().showMessage(tr("Deleted display range preset '{choice}'.").format(choice=choice), 2500)
 
     def _view_config_visual_payload(self) -> dict:
         settings = self._preset_settings_payload()
@@ -7415,7 +7486,7 @@ class MainWindow(QMainWindow):
             normalized = normalize_view_config(config)
         except Exception as exc:
             if show_errors:
-                QMessageBox.warning(self, "Import View Config", str(exc))
+                QMessageBox.warning(self, tr("Import View Config"), str(exc))
             return False
 
         self._apply_view_config_visual(dict(normalized.get("visual") or {}), replot=False)
@@ -7440,12 +7511,12 @@ class MainWindow(QMainWindow):
     def export_view_config(self):
         config = self._build_view_config_payload(include_range=True, include_visual=True)
         if not config:
-            QMessageBox.information(self, "Export View Config", "Load a FITS file before exporting a view config.")
+            QMessageBox.information(self, tr("Export View Config"), tr("Load a FITS file before exporting a view config."))
             return
         default_name = self._view_config_path_with_extension(self._sanitize_export_stem(self.filename or "view_config"))
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export View Config",
+            tr("Export View Config"),
             default_name,
             "e-CALLISTO View Config (*.efaview.json);;JSON Files (*.json)",
         )
@@ -7456,14 +7527,14 @@ class MainWindow(QMainWindow):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(dump_view_config_json(config))
         except Exception as exc:
-            QMessageBox.critical(self, "Export View Config Failed", f"Could not write view config:\n{exc}")
+            QMessageBox.critical(self, tr("Export View Config Failed"), tr("Could not write view config:\n{error}").format(error=exc))
             return
-        QMessageBox.information(self, "Export View Config", f"View config saved:\n{path}")
+        QMessageBox.information(self, tr("Export View Config"), tr("View config saved:\n{path}").format(path=path))
 
     def import_view_config(self):
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Import View Config",
+            tr("Import View Config"),
             "",
             "e-CALLISTO View Config (*.efaview.json);;JSON Files (*.json)",
         )
@@ -7473,10 +7544,10 @@ class MainWindow(QMainWindow):
             with open(path, "r", encoding="utf-8") as handle:
                 config = parse_view_config_json(handle.read())
         except Exception as exc:
-            QMessageBox.warning(self, "Import View Config Failed", f"Could not read view config:\n{exc}")
+            QMessageBox.warning(self, tr("Import View Config Failed"), tr("Could not read view config:\n{error}").format(error=exc))
             return
         if self._apply_view_config_payload(config):
-            QMessageBox.information(self, "Import View Config", "View config applied.")
+            QMessageBox.information(self, tr("Import View Config"), tr("View config applied."))
 
     def _clear_current_colorbar_artists(self) -> None:
         self._clear_swaves_panel_artists()
@@ -7801,7 +7872,7 @@ class MainWindow(QMainWindow):
         self._style_swaves_axis()
         self.canvas.draw_idle()
         self._show_plot_canvas()
-        self.statusBar().showMessage(f"Loaded SWAVES: {payload.spacecraft_label}", 5000)
+        self.statusBar().showMessage(tr("Loaded SWAVES: {spacecraft_label}").format(spacecraft_label=payload.spacecraft_label), 5000)
 
     def _plot_data_internal(self, data, title="Raw", view=None):
         self._stop_rect_zoom()
@@ -7896,7 +7967,7 @@ class MainWindow(QMainWindow):
         else:
             self._show_plot_canvas()
         self._sync_toolbar_enabled_states()
-        self.statusBar().showMessage(f"Loaded: {self.filename}", 5000)
+        self.statusBar().showMessage(tr("Loaded: {filename}").format(filename=self.filename), 5000)
 
     def _update_cursor_label_from_swaves(self, x: float, y: float) -> bool:
         """Status-bar readout for the SWAVES panel (log10(kHz) y coordinate)."""
@@ -8129,9 +8200,8 @@ class MainWindow(QMainWindow):
         )
         self._render_measurement_overlay()
         self.statusBar().showMessage(
-            f"Measurement: dt={result.duration_s:.3f} s, "
-            f"df={result.frequency_delta_mhz:.3f} MHz, "
-            f"slope={result.slope_mhz_s:.6f} MHz/s",
+            tr("Measurement: dt={duration_s:.3f} s, df={frequency_delta_mhz:.3f} MHz, slope={slope_mhz_s:.6f} "
+               "MHz/s").format(duration_s=result.duration_s, frequency_delta_mhz=result.frequency_delta_mhz, slope_mhz_s=result.slope_mhz_s),
             0,
         )
         self._sync_toolbar_enabled_states()
@@ -8148,7 +8218,7 @@ class MainWindow(QMainWindow):
             pass
         if reset_readout:
             self.measurement_readout.set_empty()
-            self.statusBar().showMessage("Ruler measurement cleared.", 2500)
+            self.statusBar().showMessage(tr("Ruler measurement cleared."), 2500)
         self._sync_toolbar_enabled_states()
         try:
             self.canvas.draw_idle()
@@ -8157,7 +8227,7 @@ class MainWindow(QMainWindow):
 
     def activate_ruler_tool(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Ruler Measurement", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Ruler Measurement"), tr("Load a FITS file first."))
             return
         self._disable_light_curve_click_mode()
         self._reset_annotation_mode()
@@ -8169,12 +8239,12 @@ class MainWindow(QMainWindow):
             self.accel_canvas.clear_measurement()
         except Exception:
             pass
-        self.measurement_readout.set_pending("Click the first point on the spectrum.")
+        self.measurement_readout.set_pending(tr("Click the first point on the spectrum."))
 
         if self._hardware_mode_enabled():
             self._show_accel_canvas()
             self.accel_canvas.begin_measurement_capture()
-            self.statusBar().showMessage("Click two points to measure duration, frequency drift, and slope.", 6000)
+            self.statusBar().showMessage(tr("Click two points to measure duration, frequency drift, and slope."), 6000)
             self._sync_toolbar_enabled_states()
             return
 
@@ -8187,7 +8257,7 @@ class MainWindow(QMainWindow):
                 except Exception:
                     pass
         self._measurement_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_measurement_mpl_click)
-        self.statusBar().showMessage("Click two points to measure duration, frequency drift, and slope.", 6000)
+        self.statusBar().showMessage(tr("Click two points to measure duration, frequency drift, and slope."), 6000)
         self._sync_toolbar_enabled_states()
 
     def _on_measurement_mpl_click(self, event) -> None:
@@ -8205,7 +8275,7 @@ class MainWindow(QMainWindow):
         if not self._measurement_capture_points:
             self._measurement_result = None
             self._measurement_capture_points = [point]
-            self.measurement_readout.set_pending("Click the second point on the same spectrum.")
+            self.measurement_readout.set_pending(tr("Click the second point on the same spectrum."))
             self._render_measurement_overlay()
             return
 
@@ -8253,7 +8323,7 @@ class MainWindow(QMainWindow):
         self.rect_zoom_active = False
         if prev_view and new_view and (not self._views_close(prev_view, new_view)):
             self._push_undo_view(prev_view)
-        self.statusBar().showMessage("Zoomed to selected region (still locked).", 2500)
+        self.statusBar().showMessage(tr("Zoomed to selected region (still locked)."), 2500)
         self._sync_toolbar_enabled_states()
 
     def _on_accel_lasso_finished(self, verts):
@@ -8337,12 +8407,19 @@ class MainWindow(QMainWindow):
         active_mode = str(self._annotation_mode or "").strip().lower()
         if active_mode == "move_text" and kind_norm == "text":
             self._reset_annotation_mode()
-            self.statusBar().showMessage("Cancelled text label move.", 2500)
+            self.statusBar().showMessage(tr("Cancelled text label move."), 2500)
             return
         if kind_norm != active_mode:
             return
         self._reset_annotation_mode()
-        self.statusBar().showMessage(f"Cancelled {kind_norm} annotation.", 2500)
+        self.statusBar().showMessage(
+            {
+                "polygon": tr("Cancelled polygon annotation."),
+                "line": tr("Cancelled line annotation."),
+                "text": tr("Cancelled text annotation."),
+            }.get(kind_norm, tr("Cancelled annotation.")),
+            2500,
+        )
 
     def _on_accel_drift_point_added(self, x: float, y: float):
         self.drift_points.append((float(x), float(y)))
@@ -8538,7 +8615,7 @@ class MainWindow(QMainWindow):
 
     def activate_drift_tool(self):
         self._disable_light_curve_click_mode()
-        self.statusBar().showMessage("Click multiple points along the burst. Right-click or double-click to finish.",
+        self.statusBar().showMessage(tr("Click multiple points along the burst. Right-click or double-click to finish."),
                                      8000)
         self.drift_points = []
         if self._hardware_mode_enabled():
@@ -8597,12 +8674,12 @@ class MainWindow(QMainWindow):
             self.canvas.mpl_disconnect(self.drift_click_cid)
 
         if len(self.drift_points) < 2:
-            self.statusBar().showMessage("Need at least two points to estimate drift.", 4000)
+            self.statusBar().showMessage(tr("Need at least two points to estimate drift."), 4000)
             return
 
         summary = self._drift_summary(self.drift_points)
         if summary is None:
-            self.statusBar().showMessage("Need points with different time values to estimate drift.", 4000)
+            self.statusBar().showMessage(tr("Need points with different time values to estimate drift."), 4000)
             return
 
         points = np.asarray(summary["points"], dtype=float)
@@ -8622,23 +8699,20 @@ class MainWindow(QMainWindow):
             self.canvas.draw()
 
         self.statusBar().showMessage(
-            "Average Drift Rate: "
-            f"{summary['avg_drift_mhz_s']:.4f} MHz/s, "
-            f"Start Frequency: {summary['start_frequency_mhz']:.3f}, "
-            f"End Frequency: {summary['end_frequency_mhz']:.3f}, "
-            f"Duration: {summary['duration_s']:.3f} s",
+            tr("Average Drift Rate: {avg_drift_mhz_s:.4f} MHz/s, Start Frequency: {start_frequency_mhz:.3f}, "
+               "End Frequency: {end_frequency_mhz:.3f}, Duration: {duration_s:.3f} s").format(avg_drift_mhz_s=summary['avg_drift_mhz_s'], start_frequency_mhz=summary['start_frequency_mhz'], end_frequency_mhz=summary['end_frequency_mhz'], duration_s=summary['duration_s']),
             0)
 
     def activate_lasso(self):
         if self.noise_reduced_data is None:
-            QMessageBox.warning(self, "Error", "Please apply background substraction before isolating a burst.")
+            QMessageBox.warning(self, tr("Error"), tr("Please apply background substraction before isolating a burst."))
             return
 
         self._disable_light_curve_click_mode()
         if self._hardware_mode_enabled():
             self.lasso_active = True
             self.accel_canvas.begin_lasso_capture()
-            self.statusBar().showMessage("Press, drag around the burst, and release to isolate.", 5000)
+            self.statusBar().showMessage(tr("Press, drag around the burst, and release to isolate."), 5000)
             return
 
         self.canvas.mpl_disconnect(self._cid_press)
@@ -8801,7 +8875,7 @@ class MainWindow(QMainWindow):
         self.noise_reduced_data = burst_isolated
         self.current_plot_type = "Isolated Burst"
 
-        self.statusBar().showMessage("Burst isolated using lasso", 4000)
+        self.statusBar().showMessage(tr("Burst isolated using lasso"), 4000)
 
     def plot_max_intensities(self):
         # Ensure any active lasso from the main plot is fully disconnected
@@ -8831,13 +8905,13 @@ class MainWindow(QMainWindow):
     def _ask_new_or_replace_session(self, name: str) -> str:
         """"new", "replace" or "" (cancelled), when Max Intensities would overwrite a session."""
         box = QMessageBox(self)
-        box.setWindowTitle("Maximum Intensities")
+        box.setWindowTitle(tr("Maximum Intensities"))
         box.setText(
-            f"The analysis session {name} already has maximum intensities.\n\n"
-            "Start a new named session from the plot on show (another lane), or replace them in {name}?".replace("{name}", name)
+            tr("The analysis session {name} already has maximum intensities.\n\n"
+               "Start a new named session from the plot on show (another lane), or replace them in {name}?").format(name=name)
         )
-        new_button = box.addButton("New Session…", QMessageBox.ButtonRole.AcceptRole)
-        replace_button = box.addButton(f"Replace in {name}", QMessageBox.ButtonRole.DestructiveRole)
+        new_button = box.addButton(tr("New Session…"), QMessageBox.ButtonRole.AcceptRole)
+        replace_button = box.addButton(tr("Replace in {name}").format(name=name), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(new_button)
         box.exec()
@@ -9067,7 +9141,7 @@ class MainWindow(QMainWindow):
     def export_figure(self):
         """Save the main plot as an OriginPro-style graph; the screen keeps its own look."""
         if not self.filename:
-            QMessageBox.warning(self, "No File Loaded", "Load a FITS file before exporting.")
+            QMessageBox.warning(self, tr("No File Loaded"), tr("Load a FITS file before exporting."))
             return
 
         if self._hardware_mode_enabled():
@@ -9077,7 +9151,7 @@ class MainWindow(QMainWindow):
             default_name = self._sanitize_export_stem(self._current_graph_title_for_export())
 
         file_path, ext = self._pick_export_path_for_figure(
-            "Export Figure",
+            tr("Export Figure"),
             default_name,
             FIGURE_EXPORT_FILTERS,
             default_filter="PNG (*.png)",
@@ -9089,9 +9163,9 @@ class MainWindow(QMainWindow):
         if sys.platform.startswith("win") and file_path.lower().startswith("c:\\program files"):
             QMessageBox.warning(
                 self,
-                "Permission Denied",
-                "Windows does not allow saving files inside Program Files.\n"
-                "Please choose another folder such as Documents or Desktop."
+                tr("Permission Denied"),
+                tr("Windows does not allow saving files inside Program Files.\n"
+                   "Please choose another folder such as Documents or Desktop.")
             )
             return
 
@@ -9105,9 +9179,9 @@ class MainWindow(QMainWindow):
             if fig is None:
                 raise RuntimeError("There is no dynamic spectrum to export.")
             save_figure(fig, file_path, tight=True)
-            QMessageBox.information(self, "Export Complete", f"Figure saved:\n{file_path}")
+            QMessageBox.information(self, tr("Export Complete"), tr("Figure saved:\n{file_path}").format(file_path=file_path))
         except Exception as e:
-            QMessageBox.critical(self, "Export Failed", f"An error occurred:\n{e}")
+            QMessageBox.critical(self, tr("Export Failed"), tr("An error occurred:\n{error}").format(error=e))
 
     def _recommend_bitpix_for_export(self, data: np.ndarray) -> int:
         """
@@ -9303,7 +9377,7 @@ class MainWindow(QMainWindow):
 
     def export_to_fits(self):
         if self.raw_data is None or self.freqs is None or self.time is None:
-            QMessageBox.warning(self, "No Data", "Load a FITS file before exporting.")
+            QMessageBox.warning(self, tr("No Data"), tr("Load a FITS file before exporting."))
             return
 
         # Pick exactly what is currently shown
@@ -9314,15 +9388,15 @@ class MainWindow(QMainWindow):
         # Choose BITPIX for compatibility (JavaViewer does not support BITPIX=-64)
         rec_bitpix = self._recommend_bitpix_for_export(data_to_save)
         bitpix_items = [
-            f"Auto (Recommended: {rec_bitpix})",
-            "8 (unsigned byte)",
-            "16 (signed int16)",
-            "32 (signed int32)",
+            tr("Auto (Recommended: {rec_bitpix})").format(rec_bitpix=rec_bitpix),
+            tr("8 (unsigned byte)"),
+            tr("16 (signed int16)"),
+            tr("32 (signed int32)"),
         ]
         chosen, ok = QInputDialog.getItem(
             self,
-            "Export FITS - BITPIX",
-            "Choose BITPIX for the exported FITS:",
+            tr("Export FITS - BITPIX"),
+            tr("Choose BITPIX for the exported FITS:"),
             bitpix_items,
             0,
             False,
@@ -9344,14 +9418,14 @@ class MainWindow(QMainWindow):
         try:
             export_data = self._cast_data_for_bitpix(data_to_save, bitpix)
         except Exception as e:
-            QMessageBox.critical(self, "Export Failed", f"Could not convert data for BITPIX={bitpix}:\n{e}")
+            QMessageBox.critical(self, tr("Export Failed"), tr("Could not convert data for BITPIX={bitpix}:\n{error}").format(bitpix=bitpix, error=e))
             return
 
         default_name = f"{self._sanitize_export_stem(self._current_graph_title_for_export())}.fit"
 
         save_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export to FITS",
+            tr("Export to FITS"),
             default_name,
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz)"
         )
@@ -9444,10 +9518,10 @@ class MainWindow(QMainWindow):
         try:
             hdul.writeto(save_path, overwrite=True, output_verify="silentfix")
         except Exception as e:
-            QMessageBox.critical(self, "Export Failed", f"Could not write FITS file:\n{e}")
+            QMessageBox.critical(self, tr("Export Failed"), tr("Could not write FITS file:\n{error}").format(error=e))
             return
 
-        self.statusBar().showMessage(f"Exported FITS (BITPIX={bitpix}): {os.path.basename(save_path)}", 5000)
+        self.statusBar().showMessage(tr("Exported FITS (BITPIX={bitpix}): {file_name}").format(bitpix=bitpix, file_name=os.path.basename(save_path)), 5000)
 
     def reset_all(self):
         """Return the main window to the state it has right after start-up.
@@ -9561,7 +9635,7 @@ class MainWindow(QMainWindow):
         elif getattr(self, "_autosave_timer", None) is not None:
             self._autosave_timer.stop()
 
-        self.statusBar().showMessage("All reset", 4000)
+        self.statusBar().showMessage(tr("All reset"), 4000)
         print("Application reset to initial state.")
 
     def _solar_operation_blocks_reset(self) -> bool:
@@ -9573,8 +9647,8 @@ class MainWindow(QMainWindow):
         solar = solar if self._dialog_alive(solar) else None
         if solar is not None and (bool(getattr(solar, "_busy", False)) or solar.is_operation_running()):
             QMessageBox.information(
-                self, "Reset All",
-                "Solar Image Analysis is still working. Wait for it to finish, or stop it, before resetting.",
+                self, tr("Reset All"),
+                tr("Solar Image Analysis is still working. Wait for it to finish, or stop it, before resetting."),
             )
             return True
         return False
@@ -9586,18 +9660,17 @@ class MainWindow(QMainWindow):
         gcs = self._gcs_window if self._dialog_alive(self._gcs_window) else None
         work = []
         if solar is not None and solar.project_has_content():
-            work.append("Solar Image Analysis: the loaded images and measurements")
+            work.append(tr("Solar Image Analysis: the loaded images and measurements"))
         if gcs is not None and gcs.project_has_content():
-            work.append("GCS CME Fitting: the images, points and fits")
+            work.append(tr("GCS CME Fitting: the images, points and fits"))
         if not work:
             return True
         reply = QMessageBox.question(
             self,
-            "Reset All",
-            "Reset All also clears and closes:\n\n"
-            + "\n".join(f"\u2022 {item}" for item in work)
-            + "\n\nWork not saved in a project file is lost. The download cache is kept."
-            "\n\nReset everything?",
+            tr("Reset All"),
+            tr("Reset All also clears and closes:\n\n{work}\n\n"
+               "Work not saved in a project file is lost. The download cache is kept.\n\n"
+               "Reset everything?").format(work="\n".join(f"\u2022 {item}" for item in work)),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -9682,7 +9755,7 @@ class MainWindow(QMainWindow):
 
     def reset_to_raw(self):
         if self.raw_data is None:
-            QMessageBox.warning(self, "No Data", "Load a FITS file first.")
+            QMessageBox.warning(self, tr("No Data"), tr("Load a FITS file first."))
             return
 
         had_processed = (
@@ -9757,7 +9830,7 @@ class MainWindow(QMainWindow):
         self.plot_data(self.raw_data, title="Raw")
         if had_processed:
             self._mark_project_dirty()
-        self.statusBar().showMessage("Reset to raw", 3000)
+        self.statusBar().showMessage(tr("Reset to raw"), 3000)
         self._sync_toolbar_enabled_states()
 
     def _clear_drift_overlays(self, keep_view: bool = True) -> bool:
@@ -9812,12 +9885,12 @@ class MainWindow(QMainWindow):
     def check_for_app_updates(self, checked: bool = False, *, interactive: bool = True):
         _ = checked
         if self._update_thread is not None:
-            self.statusBar().showMessage("Update check is already running...", 3000)
+            self.statusBar().showMessage(tr("Update check is already running..."), 3000)
             return
 
         self._update_check_interactive = bool(interactive)
-        self._set_update_status_label("Updates: checking...", tooltip="Checking GitHub releases for updates.")
-        self.statusBar().showMessage("Checking for updates...", 0)
+        self._set_update_status_label(tr("Updates: checking..."), tooltip=tr("Checking GitHub releases for updates."))
+        self.statusBar().showMessage(tr("Checking for updates..."), 0)
         if hasattr(self, "check_updates_action"):
             self.check_updates_action.setEnabled(False)
 
@@ -9975,12 +10048,12 @@ class MainWindow(QMainWindow):
         if not text:
             return
         if not QDesktopServices.openUrl(QUrl(text)):
-            QMessageBox.warning(self, "Open URL Failed", f"Could not open URL:\n{text}")
+            QMessageBox.warning(self, tr("Open URL Failed"), tr("Could not open URL:\n{text}").format(text=text))
 
     def _show_update_download_progress_dialog(self):
         self._close_update_download_progress_dialog()
-        dlg = QProgressDialog("Downloading update...", "Cancel", 0, 0, self)
-        dlg.setWindowTitle("Downloading Update")
+        dlg = QProgressDialog(tr("Downloading update..."), tr("Cancel"), 0, 0, self)
+        dlg.setWindowTitle(tr("Downloading Update"))
         dlg.setWindowModality(Qt.ApplicationModal)
         dlg.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         dlg.setMinimumDuration(0)
@@ -10027,15 +10100,14 @@ class MainWindow(QMainWindow):
             dlg.setValue(min(downloaded, total))
             percent = (100.0 * downloaded / total) if total > 0 else 0.0
             dlg.setLabelText(
-                f"Downloading update... {percent:.1f}% "
-                f"({self._format_bytes(downloaded)} / {self._format_bytes(total)})"
+                tr("Downloading update... {percent:.1f}% ({done} / {total})").format(percent=percent, done=self._format_bytes(downloaded), total=self._format_bytes(total))
             )
         else:
             dlg.setRange(0, 0)
             if downloaded > 0:
-                dlg.setLabelText(f"Downloading update... {self._format_bytes(downloaded)}")
+                dlg.setLabelText(tr("Downloading update... {done}").format(done=self._format_bytes(downloaded)))
             else:
-                dlg.setLabelText("Downloading update...")
+                dlg.setLabelText(tr("Downloading update..."))
 
     @Slot(str)
     def _on_update_download_finished(self, path: str):
@@ -10047,18 +10119,17 @@ class MainWindow(QMainWindow):
                 os.chmod(out_path, os.stat(out_path).st_mode | 0o755)
             except OSError:
                 pass
-        self.statusBar().showMessage("Update downloaded successfully.", 5000)
+        self.statusBar().showMessage(tr("Update downloaded successfully."), 5000)
 
         msg = QMessageBox(self)
-        msg.setWindowTitle("Update Downloaded")
+        msg.setWindowTitle(tr("Update Downloaded"))
         msg.setIcon(QMessageBox.Information)
-        msg.setText("The update was downloaded successfully.")
+        msg.setText(tr("The update was downloaded successfully."))
         msg.setInformativeText(
-            f"Saved to:\n{out_path}\n\n"
-            "Close the app and run this installer/package to complete the update."
+            tr("Saved to:\n{out_path}\n\nClose the app and run this installer/package to complete the update.").format(out_path=out_path)
         )
-        open_file_btn = msg.addButton("Open File", QMessageBox.ActionRole)
-        open_folder_btn = msg.addButton("Open Folder", QMessageBox.ActionRole)
+        open_file_btn = msg.addButton(tr("Open File"), QMessageBox.ActionRole)
+        open_folder_btn = msg.addButton(tr("Open Folder"), QMessageBox.ActionRole)
         msg.addButton(QMessageBox.Ok)
         msg.exec()
 
@@ -10066,27 +10137,27 @@ class MainWindow(QMainWindow):
         if clicked == open_file_btn and out_path:
             url = QUrl.fromLocalFile(out_path)
             if not QDesktopServices.openUrl(url):
-                QMessageBox.warning(self, "Open File Failed", f"Could not open file:\n{out_path}")
+                QMessageBox.warning(self, tr("Open File Failed"), tr("Could not open file:\n{out_path}").format(out_path=out_path))
         elif clicked == open_folder_btn and out_path:
             folder = os.path.dirname(out_path) or out_path
             url = QUrl.fromLocalFile(folder)
             if not QDesktopServices.openUrl(url):
-                QMessageBox.warning(self, "Open Folder Failed", f"Could not open folder:\n{folder}")
+                QMessageBox.warning(self, tr("Open Folder Failed"), tr("Could not open folder:\n{folder}").format(folder=folder))
 
     @Slot(str)
     def _on_update_download_failed(self, message: str):
         self._close_update_download_progress_dialog()
-        self.statusBar().showMessage("Update download failed.", 5000)
+        self.statusBar().showMessage(tr("Update download failed."), 5000)
         QMessageBox.critical(
             self,
-            "Update Download Failed",
-            f"Could not download the update.\n\n{str(message or 'Unknown error.')}",
+            tr("Update Download Failed"),
+            tr("Could not download the update.\n\n{error}").format(error=message or tr("Unknown error.")),
         )
 
     @Slot()
     def _on_update_download_cancelled(self):
         self._close_update_download_progress_dialog()
-        self.statusBar().showMessage("Update download cancelled.", 5000)
+        self.statusBar().showMessage(tr("Update download cancelled."), 5000)
 
     def _on_update_download_thread_finished(self):
         self._update_download_worker = None
@@ -10094,12 +10165,12 @@ class MainWindow(QMainWindow):
 
     def _start_update_download(self, result):
         if self._update_download_thread is not None:
-            QMessageBox.information(self, "Update Download", "An update download is already in progress.")
+            QMessageBox.information(self, tr("Update Download"), tr("An update download is already in progress."))
             return
 
         download_url = str(getattr(result, "download_url", "") or "").strip()
         if not download_url:
-            QMessageBox.warning(self, "Update Download", "No download URL is available for this update.")
+            QMessageBox.warning(self, tr("Update Download"), tr("No download URL is available for this update."))
             return
 
         default_name = self._suggest_update_filename(
@@ -10110,7 +10181,7 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Update Installer",
+            tr("Save Update Installer"),
             default_path,
             "Installer files (*.exe *.msi *.dmg *.pkg *.deb *.rpm *.appimage *.AppImage *.zip *.tar.gz);;All files (*)",
         )
@@ -10121,7 +10192,7 @@ class MainWindow(QMainWindow):
         if not save_path:
             return
         if os.path.isdir(save_path):
-            QMessageBox.warning(self, "Invalid Path", "Please choose a file path, not a folder.")
+            QMessageBox.warning(self, tr("Invalid Path"), tr("Please choose a file path, not a folder."))
             return
 
         self._show_update_download_progress_dialog()
@@ -10145,26 +10216,26 @@ class MainWindow(QMainWindow):
 
     def _show_update_available_dialog(self, result):
         lines = [
-            f"Current version: v{result.current_version}",
-            f"Latest version: v{result.latest_version}",
+            tr("Current version: v{current_version}").format(current_version=result.current_version),
+            tr("Latest version: v{latest_version}").format(latest_version=result.latest_version),
         ]
         if result.published_at:
-            lines.append(f"Published: {result.published_at[:10]}")
+            lines.append(tr("Published: {published_at}").format(published_at=result.published_at[:10]))
 
         notes_preview = self._release_notes_preview(result.notes)
 
         msg = QMessageBox(self)
-        msg.setWindowTitle("Update Available")
+        msg.setWindowTitle(tr("Update Available"))
         msg.setIcon(QMessageBox.Information)
-        msg.setText(f"A newer version of {APP_NAME} is available.")
+        msg.setText(tr("A newer version of {app} is available.").format(app=APP_NAME))
         msg.setInformativeText("\n".join(lines))
         if notes_preview:
             msg.setDetailedText(notes_preview)
 
-        download_btn = msg.addButton("Download", QMessageBox.AcceptRole)
+        download_btn = msg.addButton(tr("Download"), QMessageBox.AcceptRole)
         notes_btn = None
         if result.release_url and result.release_url != result.download_url:
-            notes_btn = msg.addButton("Release Page", QMessageBox.ActionRole)
+            notes_btn = msg.addButton(tr("Release Page"), QMessageBox.ActionRole)
         msg.addButton(QMessageBox.Close)
 
         msg.exec()
@@ -10180,14 +10251,14 @@ class MainWindow(QMainWindow):
         self._ui_settings.setValue("updates/last_checked_at", now_utc)
 
         if getattr(result, "is_error", False):
-            detail = str(result.error or "Unknown error.").strip()
-            self._set_update_status_label("Updates: check failed", tooltip=detail or "Update check failed.")
-            self.statusBar().showMessage("Update check failed.", 5000 if interactive else 0)
+            detail = str(result.error or tr("Unknown error.")).strip()
+            self._set_update_status_label(tr("Updates: check failed"), tooltip=detail or tr("Update check failed."))
+            self.statusBar().showMessage(tr("Update check failed."), 5000 if interactive else 0)
             if interactive:
                 QMessageBox.warning(
                     self,
-                    "Update Check Failed",
-                    f"Could not check for updates.\n\n{detail or 'Unknown error.'}",
+                    tr("Update Check Failed"),
+                    tr("Could not check for updates.\n\n{error}").format(error=detail or tr("Unknown error.")),
                 )
             return
 
@@ -10195,11 +10266,11 @@ class MainWindow(QMainWindow):
             self._ui_settings.setValue("updates/last_seen_version", result.latest_version or "")
             latest_version = str(result.latest_version or "").strip() or "new version"
             self._set_update_status_label(
-                f"Updates: v{latest_version} available",
-                tooltip=f"Update available: v{latest_version}",
+                tr("Updates: v{latest_version} available").format(latest_version=latest_version),
+                tooltip=tr("Update available: v{latest_version}").format(latest_version=latest_version),
             )
             self.statusBar().showMessage(
-                f"Update available: v{latest_version}",
+                tr("Update available: v{latest_version}").format(latest_version=latest_version),
                 5000 if interactive else 0,
             )
             if interactive:
@@ -10207,27 +10278,24 @@ class MainWindow(QMainWindow):
             return
 
         self._set_update_status_label(
-            "Updates: up to date",
-            tooltip=f"You are already using the latest version (v{APP_VERSION}).",
+            tr("Updates: up to date"),
+            tooltip=tr("You are already using the latest version (v{version}).").format(version=APP_VERSION),
         )
-        self.statusBar().showMessage("You are already using the latest version.", 5000 if interactive else 0)
+        self.statusBar().showMessage(tr("You are already using the latest version."), 5000 if interactive else 0)
         if interactive:
             QMessageBox.information(
                 self,
-                "Up to Date",
-                f"You are using the latest version.\n\nCurrent: v{APP_VERSION}",
+                tr("Up to Date"),
+                tr("You are using the latest version.\n\nCurrent: v{version}").format(version=APP_VERSION),
             )
 
     def show_about_dialog(self):
         QMessageBox.information(
             self,
-            f"About {APP_NAME}",
-            f"{APP_NAME} version {APP_VERSION}.\n\n"
-            "Developed by Sahan S Liyanage\n\n"
-            "Astronomical and Space Science Unit\n"
-            "University of Colombo, Sri Lanka\n\n"
-            f"Website: {APP_WEBSITE.rstrip('/')}\n\n"
-            "2026©Copyright, All Rights Reserved."
+            tr("About {app}").format(app=APP_NAME),
+            tr("{app} version {version}.\n\nDeveloped by Sahan S Liyanage\n\n"
+               "Astronomical and Space Science Unit\nUniversity of Colombo, Sri Lanka\n\nWebsite: {website}\n\n"
+               "2026©Copyright, All Rights Reserved.").format(app=APP_NAME, version=APP_VERSION, website=APP_WEBSITE.rstrip('/'))
         )
 
     def open_official_website(self, *_):
@@ -10244,8 +10312,8 @@ class MainWindow(QMainWindow):
             return
         QMessageBox.warning(
             self,
-            "Open URL Failed",
-            f"Could not open the website automatically.\n\nURL:\n{url}\n\n{result.error}",
+            tr("Open URL Failed"),
+            tr("Could not open the website automatically.\n\nURL:\n{url}\n\n{error}").format(url=url, error=result.error),
         )
 
     def open_donate_page(self, *_):
@@ -10255,8 +10323,8 @@ class MainWindow(QMainWindow):
             return
         QMessageBox.warning(
             self,
-            "Open URL Failed",
-            f"Could not open the donation page automatically.\n\nURL:\n{APP_SPONSOR_URL}\n\n{result.error}",
+            tr("Open URL Failed"),
+            tr("Could not open the donation page automatically.\n\nURL:\n{app_sponsor_url}\n\n{error}").format(app_sponsor_url=APP_SPONSOR_URL, error=result.error),
         )
 
     def _bug_report_default_dir(self) -> str:
@@ -10279,6 +10347,7 @@ class MainWindow(QMainWindow):
             "platform": platform.platform(),
             "python": sys.version.split()[0],
             "qt_binding": "PySide6",
+            "language": active_language(),
         }
         summary = {
             "filename": str(getattr(self, "filename", "") or ""),
@@ -10311,6 +10380,29 @@ class MainWindow(QMainWindow):
 
     def _on_user_guide_dialog_destroyed(self, *_):
         self._user_guide_dialog = None
+
+    def _on_language_chosen(self, action):
+        """Keep the chosen language; the windows are built in it at the next start."""
+        code = str(action.data())
+        if code == saved_language():
+            return
+        save_language(code)
+        if code == active_language():
+            self.statusBar().showMessage(tr("The language stays as it is now."), 5000)
+            return
+        QMessageBox.information(
+            self,
+            tr("Language"),
+            tr("{language} will be used the next time you start the app.").format(language=action.text()),
+        )
+
+    def report_wrong_wording(self):
+        """Open the bug report with the questions that a translation fix needs."""
+        self.open_bug_report_dialog()
+        self._bug_report_dialog.suggest_text(
+            f"Wrong wording ({active_language()}): ",
+            tr("Window or menu:\nWording now:\nBetter wording:"),
+        )
 
     def open_bug_report_dialog(self):
         try:
@@ -10398,9 +10490,9 @@ class MainWindow(QMainWindow):
                         except Exception:
                             pass
             if had_drift_points:
-                self.statusBar().showMessage("Selection reset (drift markers cleared)", 4000)
+                self.statusBar().showMessage(tr("Selection reset (drift markers cleared)"), 4000)
             else:
-                self.statusBar().showMessage("Selection Reset", 4000)
+                self.statusBar().showMessage(tr("Selection Reset"), 4000)
             print("Lasso selection reset. Original noise-reduced data restored.")
             self._sync_toolbar_enabled_states()
         else:
@@ -10418,11 +10510,11 @@ class MainWindow(QMainWindow):
                         self.canvas.draw_idle()
                     view_reset = True
                     if had_drift_points:
-                        self.statusBar().showMessage("View reset (drift markers cleared)", 2500)
+                        self.statusBar().showMessage(tr("View reset (drift markers cleared)"), 2500)
                     else:
-                        self.statusBar().showMessage("View reset", 2500)
+                        self.statusBar().showMessage(tr("View reset"), 2500)
                 elif had_drift_points:
-                    self.statusBar().showMessage("Drift markers reset", 2500)
+                    self.statusBar().showMessage(tr("Drift markers reset"), 2500)
                 else:
                     print("No noise-reduced backup found. Reset skipped.")
             finally:
@@ -10568,17 +10660,24 @@ class MainWindow(QMainWindow):
 
     def format_axes(self):
         if self.use_utc and self.ut_start_sec is not None:
+            # The window owns the axis that keeps this formatter. A formatter that
+            # held the window would keep it alive after it is closed.
+            window_ref = weakref.ref(self)
+
             def format_func(x, pos):
+                window = window_ref()
+                if window is None:
+                    return ""
                 # Show seconds when viewing a short span (e.g. short files or zoomed-in region)
                 try:
-                    x0, x1 = self.canvas.ax.get_xlim()
+                    x0, x1 = window.canvas.ax.get_xlim()
                     span = abs(float(x1) - float(x0))
                 except Exception:
                     span = None
 
                 show_seconds = (span is not None) and (span <= 5 * 60)
 
-                total_seconds = float(self.ut_start_sec) + float(x)
+                total_seconds = float(window.ut_start_sec) + float(x)
                 total_seconds_i = int(round(total_seconds))
 
                 hours = int(total_seconds_i // 3600) % 24
@@ -10624,8 +10723,8 @@ class MainWindow(QMainWindow):
         if downloader is not None:
             parent = downloader
 
-        dlg = QProgressDialog(str(label_text or "Importing FITS files..."), "", 0, max(1, int(total_steps)), parent)
-        dlg.setWindowTitle("Importing FITS Files")
+        dlg = QProgressDialog(str(label_text or tr("Importing FITS files...")), "", 0, max(1, int(total_steps)), parent)
+        dlg.setWindowTitle(tr("Importing FITS Files"))
         dlg.setWindowModality(Qt.ApplicationModal)
         dlg.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         dlg.setCancelButton(None)
@@ -10655,7 +10754,7 @@ class MainWindow(QMainWindow):
         dlg = getattr(self, "_import_progress_dialog", None)
         if dlg is None:
             return
-        dlg.setLabelText(str(text or "Importing FITS files..."))
+        dlg.setLabelText(backend_text(text) or tr("Importing FITS files..."))
 
     @Slot(int, int)
     def _on_import_progress_range(self, minimum: int, maximum: int):
@@ -10743,7 +10842,7 @@ class MainWindow(QMainWindow):
             if kind == "combined":
                 combined = payload.get("combined", None) if isinstance(payload, dict) else None
                 if combined is None:
-                    QMessageBox.critical(self, "Import Failed", "Combined FITS payload is missing.")
+                    QMessageBox.critical(self, tr("Import Failed"), tr("Combined FITS payload is missing."))
                     return
                 self.load_combined_into_main(combined)
                 self._emit_downloader_import_success()
@@ -10752,7 +10851,7 @@ class MainWindow(QMainWindow):
             if kind == "frequency_options_required":
                 file_paths = list(payload.get("files", []) if isinstance(payload, dict) else [])
                 if not file_paths:
-                    QMessageBox.critical(self, "Import Failed", "Frequency-combine file list is missing.")
+                    QMessageBox.critical(self, tr("Import Failed"), tr("Frequency-combine file list is missing."))
                     return
 
                 options = self._choose_frequency_combine_options(
@@ -10778,43 +10877,43 @@ class MainWindow(QMainWindow):
                 detail = str(payload.get("error", "") or "") if isinstance(payload, dict) else ""
                 QMessageBox.warning(
                     self,
-                    "Invalid Selection",
+                    tr("Invalid Selection"),
                     (detail + "\n\n" if detail else "")
-                    + "Select consecutive time segments, matching frequency bands, or a complete "
-                    "timestamp × focus-code grid."
+                    + tr("Select consecutive time segments, matching frequency bands, or a complete "
+                       "timestamp × focus-code grid.")
                 )
                 return
 
-            QMessageBox.critical(self, "Import Failed", "Unexpected import result from downloader.")
+            QMessageBox.critical(self, tr("Import Failed"), tr("Unexpected import result from downloader."))
         except Exception as e:
-            QMessageBox.critical(self, "Import Failed", f"Could not import downloaded files:\n{e}")
+            QMessageBox.critical(self, tr("Import Failed"), tr("Could not import downloaded files:\n{error}").format(error=e))
 
     @Slot(str)
     def _on_downloader_import_failed(self, message: str):
         self._close_import_progress_dialog()
-        QMessageBox.critical(self, "Import Failed", str(message or "Import failed."))
+        QMessageBox.critical(self, tr("Import Failed"), str(message or tr("Import failed.")))
 
     @Slot(object)
     def _on_downloader_comparison_finished(self, paths):
         self._close_import_progress_dialog()
         local_paths = list(paths or [])
         if not local_paths:
-            QMessageBox.warning(self, "Comparison", "No FITS files were prepared for comparison.")
+            QMessageBox.warning(self, tr("Comparison"), tr("No FITS files were prepared for comparison."))
             return
         self.open_multi_station_comparison_dialog(local_paths)
 
     @Slot(str)
     def _on_downloader_comparison_failed(self, message: str):
         self._close_import_progress_dialog()
-        QMessageBox.critical(self, "Comparison Failed", str(message or "Could not prepare FITS files for comparison."))
+        QMessageBox.critical(self, tr("Comparison Failed"), str(message or tr("Could not prepare FITS files for comparison.")))
 
     def process_comparison_sources(self, sources):
         if not sources:
-            QMessageBox.warning(self, "No Files", "No files were received for comparison.")
+            QMessageBox.warning(self, tr("No Files"), tr("No files were received for comparison."))
             return
 
         if self._comparison_thread is not None and self._comparison_thread.isRunning():
-            QMessageBox.information(self, "Comparison In Progress", "Another comparison preparation is already running.")
+            QMessageBox.information(self, tr("Comparison In Progress"), tr("Another comparison preparation is already running."))
             return
 
         source_list = list(sources or [])
@@ -10823,9 +10922,9 @@ class MainWindow(QMainWindow):
             if str(source or "").strip().lower().startswith(("http://", "https://"))
         )
         if remote_count == 0:
-            label_text = "Opening selected FITS files for comparison..."
+            label_text = tr("Opening selected FITS files for comparison...")
         else:
-            label_text = "Preparing selected FITS files for comparison..."
+            label_text = tr("Preparing selected FITS files for comparison...")
 
         self._show_import_progress_dialog(len(source_list), label_text=label_text)
 
@@ -10850,14 +10949,14 @@ class MainWindow(QMainWindow):
 
     def process_imported_files(self, sources):
         if not sources:
-            QMessageBox.warning(self, "No Files", "No files were received from the downloader.")
+            QMessageBox.warning(self, tr("No Files"), tr("No files were received from the downloader."))
             return
 
         if not self._maybe_prompt_save_dirty():
             return
 
         if self._import_thread is not None and self._import_thread.isRunning():
-            QMessageBox.information(self, "Import In Progress", "Another FITS import is already running.")
+            QMessageBox.information(self, tr("Import In Progress"), tr("Another FITS import is already running."))
             return
 
         source_list = list(sources or [])
@@ -10866,11 +10965,11 @@ class MainWindow(QMainWindow):
             if str(source or "").strip().lower().startswith(("http://", "https://"))
         )
         if remote_count == len(source_list):
-            label_text = "Downloading selected FITS files..."
+            label_text = tr("Downloading selected FITS files...")
         elif remote_count == 0:
-            label_text = "Preparing selected FITS files..."
+            label_text = tr("Preparing selected FITS files...")
         else:
-            label_text = "Downloading and preparing selected FITS files..."
+            label_text = tr("Downloading and preparing selected FITS files...")
 
         self._show_import_progress_dialog(len(source_list), label_text=label_text)
 
@@ -10960,7 +11059,7 @@ class MainWindow(QMainWindow):
         self.canvas.draw_idle()
 
         self._stop_rect_zoom()
-        self.statusBar().showMessage("Zoomed to selected region (still locked).", 2500)
+        self.statusBar().showMessage(tr("Zoomed to selected region (still locked)."), 2500)
         self._sync_toolbar_enabled_states()
 
     def _sync_nav_actions(self):
@@ -10978,7 +11077,7 @@ class MainWindow(QMainWindow):
     def lock(self):
         """Disable scroll zoom + panning. Rectangle zoom becomes available."""
         if getattr(self, "raw_data", None) is None:
-            self.statusBar().showMessage("Load a FITS file first.", 2500)
+            self.statusBar().showMessage(tr("Load a FITS file first."), 2500)
             return
 
         self.nav_locked = True
@@ -10989,12 +11088,12 @@ class MainWindow(QMainWindow):
             self.accel_canvas.set_navigation_locked(True)
 
         self._sync_nav_actions()
-        self.statusBar().showMessage("Navigation locked. Use Rectangle Zoom if needed.", 3000)
+        self.statusBar().showMessage(tr("Navigation locked. Use Rectangle Zoom if needed."), 3000)
 
     def unlock(self):
         """Enable scroll zoom + panning again."""
         if getattr(self, "raw_data", None) is None:
-            self.statusBar().showMessage("Load a FITS file first.", 2500)
+            self.statusBar().showMessage(tr("Load a FITS file first."), 2500)
             return
 
         self.nav_locked = False
@@ -11005,7 +11104,7 @@ class MainWindow(QMainWindow):
             self.accel_canvas.set_navigation_locked(False)
 
         self._sync_nav_actions()
-        self.statusBar().showMessage("Navigation unlocked. Pan and scroll zoom enabled.", 3000)
+        self.statusBar().showMessage(tr("Navigation unlocked. Pan and scroll zoom enabled."), 3000)
 
     def rectangular_zoom(self):
         """
@@ -11013,16 +11112,16 @@ class MainWindow(QMainWindow):
         Requirement: only allowed when lock is active.
         """
         if getattr(self, "raw_data", None) is None:
-            self.statusBar().showMessage("Load a FITS file first.", 2500)
+            self.statusBar().showMessage(tr("Load a FITS file first."), 2500)
             return
 
         if not getattr(self, "nav_locked", False):
-            self.statusBar().showMessage("Click Lock first to enable Rectangle Zoom.", 3500)
+            self.statusBar().showMessage(tr("Click Lock first to enable Rectangle Zoom."), 3500)
             return
 
         # Do not conflict with lasso
         if getattr(self, "lasso_active", False):
-            self.statusBar().showMessage("Finish the lasso tool first.", 3000)
+            self.statusBar().showMessage(tr("Finish the lasso tool first."), 3000)
             return
 
         self._disable_light_curve_click_mode()
@@ -11033,7 +11132,7 @@ class MainWindow(QMainWindow):
         if self._hardware_mode_enabled():
             self.rect_zoom_active = True
             self.accel_canvas.start_rect_zoom_once()
-            self.statusBar().showMessage("Drag a rectangle on the plot to zoom.", 4000)
+            self.statusBar().showMessage(tr("Drag a rectangle on the plot to zoom."), 4000)
             return
 
         ax = self.canvas.ax
@@ -11049,7 +11148,7 @@ class MainWindow(QMainWindow):
             interactive=False
         )
 
-        self.statusBar().showMessage("Drag a rectangle on the plot to zoom.", 4000)
+        self.statusBar().showMessage(tr("Drag a rectangle on the plot to zoom."), 4000)
 
     def launch_downloader(self):
         previous_date_time_state = getattr(self, "_downloader_date_time_state", None)
@@ -11528,7 +11627,7 @@ class MainWindow(QMainWindow):
         """A burst-list or downloader selection overrides the loaded data's event."""
         if when is None:
             return
-        kind = SOURCE_BURST_LIST if str(label).startswith("Burst list") else str(source or SOURCE_DOWNLOADER)
+        kind = str(source or SOURCE_DOWNLOADER)
         self._geomagnetic.select_event(when, str(label), kind)
 
     def open_gcs_fitting_window(self, target_time=None, *, cache_dir=None):
@@ -11583,11 +11682,10 @@ class MainWindow(QMainWindow):
 
             QMessageBox.critical(
                 self,
-                "Solar Image Analysis",
-                "The Solar Image Analysis window could not be loaded.\n\n"
-                f"{type(exc).__name__}: {exc}\n\n"
-                "This usually means the source code on this computer is out of date. "
-                "Update it (git pull) and restart the application.",
+                tr("Solar Image Analysis"),
+                tr("The Solar Image Analysis window could not be loaded.\n\n{name}: {error}\n\n"
+                   "This usually means the source code on this computer is out of date. Update it (git pull) and "
+                   "restart the application.").format(name=type(exc).__name__, error=exc),
             )
             return
         try:
@@ -11822,7 +11920,7 @@ class MainWindow(QMainWindow):
 
     def undo(self):
         if not self._undo_stack:
-            self.statusBar().showMessage("Nothing to undo", 2000)
+            self.statusBar().showMessage(tr("Nothing to undo"), 2000)
             return
         entry = self._undo_stack.pop()
         kind = self._entry_kind(entry)
@@ -11846,12 +11944,12 @@ class MainWindow(QMainWindow):
             if state:
                 self._restore_state(state)
 
-        self.statusBar().showMessage("Undo", 2000)
+        self.statusBar().showMessage(tr("Undo"), 2000)
         self._sync_toolbar_enabled_states()
 
     def redo(self):
         if not self._redo_stack:
-            self.statusBar().showMessage("Nothing to redo", 2000)
+            self.statusBar().showMessage(tr("Nothing to redo"), 2000)
             return
         entry = self._redo_stack.pop()
         kind = self._entry_kind(entry)
@@ -11875,7 +11973,7 @@ class MainWindow(QMainWindow):
             if state:
                 self._restore_state(state)
 
-        self.statusBar().showMessage("Redo", 2000)
+        self.statusBar().showMessage(tr("Redo"), 2000)
         self._sync_toolbar_enabled_states()
 
     # -----------------------------
@@ -11911,9 +12009,9 @@ class MainWindow(QMainWindow):
                 reason="timer",
                 max_snapshots=DEFAULT_MAX_SNAPSHOTS,
             )
-            self.statusBar().showMessage("Autosaved recovery snapshot.", 2500)
+            self.statusBar().showMessage(tr("Autosaved recovery snapshot."), 2500)
         except Exception as e:
-            self.statusBar().showMessage(f"Autosave failed: {e}", 4000)
+            self.statusBar().showMessage(tr("Autosave failed: {error}").format(error=e), 4000)
 
     def _load_snapshot_path(self, path: str, *, mark_dirty: bool = True) -> bool:
         if not path:
@@ -11921,7 +12019,7 @@ class MainWindow(QMainWindow):
         try:
             payload = load_recovery_snapshot(path)
         except Exception as e:
-            QMessageBox.warning(self, "Recovery Failed", f"Could not open recovery snapshot:\n{e}")
+            QMessageBox.warning(self, tr("Recovery Failed"), tr("Could not open recovery snapshot:\n{error}").format(error=e))
             return False
 
         self._project_coordinator.apply(payload)
@@ -11929,8 +12027,8 @@ class MainWindow(QMainWindow):
         self._set_project_clean(None)
         if mark_dirty:
             self._mark_project_dirty()
-        self.statusBar().showMessage(f"Recovered session from {os.path.basename(path)}", 5000)
-        self._report_unrestored_parts("Recover Session")
+        self.statusBar().showMessage(tr("Recovered session from {file_name}").format(file_name=os.path.basename(path)), 5000)
+        self._report_unrestored_parts(tr("Recover Session"))
         self._log_operation(f"Recovered snapshot: {os.path.basename(path)}")
         return True
 
@@ -11950,8 +12048,8 @@ class MainWindow(QMainWindow):
 
         resp = QMessageBox.question(
             self,
-            "Recover Last Session",
-            "An unclean exit was detected. Recover the latest autosave snapshot?",
+            tr("Recover Last Session"),
+            tr("An unclean exit was detected. Recover the latest autosave snapshot?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -11961,7 +12059,7 @@ class MainWindow(QMainWindow):
     def recover_last_session(self):
         path = latest_snapshot_path()
         if not path:
-            QMessageBox.information(self, "Recover Last Session", "No recovery snapshot was found.")
+            QMessageBox.information(self, tr("Recover Last Session"), tr("No recovery snapshot was found."))
             return
         self._load_snapshot_path(path, mark_dirty=True)
 
@@ -11983,7 +12081,7 @@ class MainWindow(QMainWindow):
         self._rfi_config.update(dict(cfg or {}))
         src = self._rfi_source_data()
         if src is None:
-            QMessageBox.information(self, "RFI Cleaning", "Load a FITS file first.")
+            QMessageBox.information(self, tr("RFI Cleaning"), tr("Load a FITS file first."))
             return
 
         try:
@@ -12010,9 +12108,9 @@ class MainWindow(QMainWindow):
                 self._rfi_dialog.set_masked_channels(self._rfi_preview_masked)
 
             self.plot_data(self._rfi_preview_data, title=self.current_plot_type, keep_view=True)
-            self.statusBar().showMessage("RFI preview updated.", 3000)
+            self.statusBar().showMessage(tr("RFI preview updated."), 3000)
         except Exception as e:
-            QMessageBox.warning(self, "RFI Preview Failed", str(e))
+            QMessageBox.warning(self, tr("RFI Preview Failed"), str(e))
 
     def _apply_rfi_from_dialog(self, cfg: dict):
         self._rfi_config.update(dict(cfg or {}))
@@ -12020,7 +12118,7 @@ class MainWindow(QMainWindow):
 
     def open_rfi_panel(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "RFI Cleaning", "Load a FITS file first.")
+            QMessageBox.information(self, tr("RFI Cleaning"), tr("Load a FITS file first."))
             return
         dlg = self._ensure_rfi_dialog()
         dlg.show()
@@ -12030,7 +12128,7 @@ class MainWindow(QMainWindow):
     def apply_rfi_now(self):
         src = self._rfi_source_data()
         if src is None:
-            QMessageBox.information(self, "Apply RFI", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Apply RFI"), tr("Load a FITS file first."))
             return
 
         cfg = dict(self._rfi_config or {})
@@ -12094,7 +12192,7 @@ class MainWindow(QMainWindow):
         if self.raw_data is not None:
             base = self.noise_reduced_data if self.noise_reduced_data is not None else self.raw_data
             self.plot_data(base, title=self.current_plot_type, keep_view=True)
-        self.statusBar().showMessage("RFI settings reset.", 2500)
+        self.statusBar().showMessage(tr("RFI settings reset."), 2500)
 
     def _annotation_disconnect_mpl(self):
         if self._annotation_mpl_cid is not None:
@@ -12193,7 +12291,7 @@ class MainWindow(QMainWindow):
     def _choose_text_annotation_index(self, *, title: str, prompt: str) -> int | None:
         rows = self._text_annotations_with_indices()
         if not rows:
-            QMessageBox.information(self, title, "There are no text labels available.")
+            QMessageBox.information(self, title, tr("There are no text labels available."))
             return None
         if len(rows) == 1:
             return int(rows[0][0])
@@ -12251,7 +12349,7 @@ class MainWindow(QMainWindow):
         self._replace_annotation(
             index,
             ann,
-            status_message="Moved text label.",
+            status_message=tr("Moved text label."),
             log_message=f"Moved text label: {label}",
         )
         self._reset_annotation_mode()
@@ -12349,7 +12447,7 @@ class MainWindow(QMainWindow):
 
     def start_annotation_polygon(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Annotations", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Annotations"), tr("Load a FITS file first."))
             return
         self._disable_light_curve_click_mode()
         self._reset_annotation_mode()
@@ -12358,7 +12456,7 @@ class MainWindow(QMainWindow):
             self._show_accel_canvas()
             self.accel_canvas.begin_annotation_capture("polygon")
             self.statusBar().showMessage(
-                "Left-click to add polygon vertices. Double-click or right-click to finish.",
+                tr("Left-click to add polygon vertices. Double-click or right-click to finish."),
                 5000,
             )
             return
@@ -12371,12 +12469,12 @@ class MainWindow(QMainWindow):
             pass
         self._annotation_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_annotation_mpl_click)
         self.statusBar().showMessage(
-            "Click points for polygon. Right-click to finish.", 5000
+            tr("Click points for polygon. Right-click to finish."), 5000
         )
 
     def start_annotation_line(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Annotations", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Annotations"), tr("Load a FITS file first."))
             return
         self._disable_light_curve_click_mode()
         self._reset_annotation_mode()
@@ -12385,7 +12483,7 @@ class MainWindow(QMainWindow):
         if self._hardware_mode_enabled():
             self._show_accel_canvas()
             self.accel_canvas.begin_annotation_capture("line")
-            self.statusBar().showMessage("Click the start point, then the end point for the line.", 5000)
+            self.statusBar().showMessage(tr("Click the start point, then the end point for the line."), 5000)
             return
         try:
             self.canvas.mpl_disconnect(self._cid_press)
@@ -12394,14 +12492,14 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         self._annotation_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_annotation_mpl_click)
-        self.statusBar().showMessage("Click start and end points for line annotation.", 5000)
+        self.statusBar().showMessage(tr("Click start and end points for line annotation."), 5000)
 
     def start_annotation_text(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Annotations", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Annotations"), tr("Load a FITS file first."))
             return
         payload = self._open_text_annotation_dialog(
-            title="Add Text Annotation",
+            title=tr("Add Text Annotation"),
             style=self._text_annotation_style_defaults(),
         )
         if not payload:
@@ -12414,7 +12512,7 @@ class MainWindow(QMainWindow):
         if self._hardware_mode_enabled():
             self._show_accel_canvas()
             self.accel_canvas.begin_annotation_capture("text")
-            self.statusBar().showMessage("Click where to place the text annotation.", 5000)
+            self.statusBar().showMessage(tr("Click where to place the text annotation."), 5000)
             return
         try:
             self.canvas.mpl_disconnect(self._cid_press)
@@ -12423,7 +12521,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         self._annotation_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_annotation_mpl_click)
-        self.statusBar().showMessage("Click where to place text annotation.", 5000)
+        self.statusBar().showMessage(tr("Click where to place text annotation."), 5000)
 
     def _on_annotation_mpl_click(self, event):
         if event.inaxes != self.canvas.ax:
@@ -12447,7 +12545,7 @@ class MainWindow(QMainWindow):
         if self._annotation_mode == "move_text":
             if event.button == 3:
                 self._reset_annotation_mode()
-                self.statusBar().showMessage("Cancelled text label move.", 2500)
+                self.statusBar().showMessage(tr("Cancelled text label move."), 2500)
                 return
             self._move_selected_text_annotation_to((x, y))
             return
@@ -12476,14 +12574,14 @@ class MainWindow(QMainWindow):
 
     def edit_text_label(self):
         index = self._choose_text_annotation_index(
-            title="Edit Text Label",
-            prompt="Choose label:",
+            title=tr("Edit Text Label"),
+            prompt=tr("Choose label:"),
         )
         if index is None:
             return
         ann = dict(self._annotations[index] or {})
         payload = self._open_text_annotation_dialog(
-            title="Edit Text Label",
+            title=tr("Edit Text Label"),
             text=str(ann.get("text") or ""),
             style=self._annotation_text_style(ann),
         )
@@ -12500,14 +12598,14 @@ class MainWindow(QMainWindow):
         self._replace_annotation(
             index,
             ann,
-            status_message="Updated text label style.",
+            status_message=tr("Updated text label style."),
             log_message=f"Edited text label: {self._text_annotation_label(index, ann)}",
         )
 
     def move_text_label(self):
         index = self._choose_text_annotation_index(
-            title="Move Text Label",
-            prompt="Choose label:",
+            title=tr("Move Text Label"),
+            prompt=tr("Choose label:"),
         )
         if index is None:
             return
@@ -12527,30 +12625,31 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             self._annotation_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_annotation_mpl_click)
-        self.statusBar().showMessage("Click the new location for the selected text label.", 5000)
+        self.statusBar().showMessage(tr("Click the new location for the selected text label."), 5000)
 
     def toggle_annotations_visibility(self):
         self._annotations_visible = not bool(self._annotations_visible)
         self._annotations = toggle_all_visibility(self._annotations, self._annotations_visible)
         self._render_annotations()
         self._mark_project_dirty()
-        state = "shown" if self._annotations_visible else "hidden"
-        self.statusBar().showMessage(f"Annotations {state}.", 2500)
+        self.statusBar().showMessage(
+            tr("Annotations shown.") if self._annotations_visible else tr("Annotations hidden."), 2500
+        )
 
     def delete_last_annotation(self):
         if not self._annotations:
-            self.statusBar().showMessage("No annotations to delete.", 2500)
+            self.statusBar().showMessage(tr("No annotations to delete."), 2500)
             return
         self._annotations.pop()
         self._render_annotations()
         self._mark_project_dirty()
-        self.statusBar().showMessage("Deleted last annotation.", 2500)
+        self.statusBar().showMessage(tr("Deleted last annotation."), 2500)
 
     def clear_annotations(self):
         self._annotations = []
         self._render_annotations()
         self._mark_project_dirty()
-        self.statusBar().showMessage("Cleared annotations.", 2500)
+        self.statusBar().showMessage(tr("Cleared annotations."), 2500)
 
     def _preset_settings_payload(self) -> dict:
         return {
@@ -12642,7 +12741,7 @@ class MainWindow(QMainWindow):
         )
 
     def save_current_preset(self):
-        name, ok = QInputDialog.getText(self, "Save Preset", "Preset name:")
+        name, ok = QInputDialog.getText(self, tr("Save Preset"), tr("Preset name:"))
         if not ok or not str(name).strip():
             return
         preset = build_preset(str(name).strip(), self._preset_settings_payload())
@@ -12651,8 +12750,8 @@ class MainWindow(QMainWindow):
         self._save_global_presets(merged)
         self._active_preset_snapshot = preset
         self._mark_project_dirty()
-        verb = "Updated" if replaced else "Saved"
-        self.statusBar().showMessage(f"{verb} preset '{preset['name']}'.", 3000)
+        text = tr("Updated preset '{name}'.") if replaced else tr("Saved preset '{name}'.")
+        self.statusBar().showMessage(text.format(name=preset["name"]), 3000)
 
     def _apply_preset_payload(
         self,
@@ -12670,8 +12769,8 @@ class MainWindow(QMainWindow):
         if version != PRESET_SCHEMA_VERSION:
             QMessageBox.warning(
                 self,
-                "Preset Version Unsupported",
-                f"Preset version {version} is not supported by this build.",
+                tr("Preset Version Unsupported"),
+                tr("Preset version {version} is not supported by this build.").format(version=version),
             )
             return False
 
@@ -12808,10 +12907,10 @@ class MainWindow(QMainWindow):
     def apply_saved_preset(self):
         presets = self._load_global_presets()
         if not presets:
-            QMessageBox.information(self, "Apply Preset", "No presets have been saved yet.")
+            QMessageBox.information(self, tr("Apply Preset"), tr("No presets have been saved yet."))
             return
         names = [p["name"] for p in presets]
-        choice, ok = QInputDialog.getItem(self, "Apply Preset", "Choose preset:", names, 0, False)
+        choice, ok = QInputDialog.getItem(self, tr("Apply Preset"), tr("Choose preset:"), names, 0, False)
         if not ok or not choice:
             return
         selected = next((p for p in presets if p["name"] == choice), None)
@@ -12822,7 +12921,7 @@ class MainWindow(QMainWindow):
     def set_default_preset(self):
         presets = self._load_global_presets()
         if not presets:
-            QMessageBox.information(self, "Set Default Preset", "No presets have been saved yet.")
+            QMessageBox.information(self, tr("Set Default Preset"), tr("No presets have been saved yet."))
             return
         names = [p["name"] for p in presets]
         current_name = self._default_preset_name()
@@ -12832,8 +12931,8 @@ class MainWindow(QMainWindow):
         )
         choice, ok = QInputDialog.getItem(
             self,
-            "Set Default Preset",
-            "Apply on FITS load:",
+            tr("Set Default Preset"),
+            tr("Apply on FITS load:"),
             names,
             current_index,
             False,
@@ -12841,23 +12940,23 @@ class MainWindow(QMainWindow):
         if not ok or not choice:
             return
         self._set_default_preset_name(str(choice))
-        self.statusBar().showMessage(f"Default FITS-load preset set to '{choice}'.", 3000)
+        self.statusBar().showMessage(tr("Default FITS-load preset set to '{choice}'.").format(choice=choice), 3000)
 
     def clear_default_preset(self):
         old_name = self._default_preset_name()
         self._set_default_preset_name(None)
         if old_name:
-            self.statusBar().showMessage("Default FITS-load preset cleared.", 2500)
+            self.statusBar().showMessage(tr("Default FITS-load preset cleared."), 2500)
         else:
-            QMessageBox.information(self, "Clear Default Preset", "No default preset is set.")
+            QMessageBox.information(self, tr("Clear Default Preset"), tr("No default preset is set."))
 
     def delete_saved_preset(self):
         presets = self._load_global_presets()
         if not presets:
-            QMessageBox.information(self, "Delete Preset", "No presets are available.")
+            QMessageBox.information(self, tr("Delete Preset"), tr("No presets are available."))
             return
         names = [p["name"] for p in presets]
-        choice, ok = QInputDialog.getItem(self, "Delete Preset", "Choose preset:", names, 0, False)
+        choice, ok = QInputDialog.getItem(self, tr("Delete Preset"), tr("Choose preset:"), names, 0, False)
         if not ok or not choice:
             return
         updated, removed = delete_preset(presets, str(choice))
@@ -12865,7 +12964,7 @@ class MainWindow(QMainWindow):
             self._save_global_presets(updated)
             if self._preset_name_key(self._default_preset_name()) == self._preset_name_key(choice):
                 self._set_default_preset_name(None)
-            self.statusBar().showMessage(f"Deleted preset '{choice}'.", 2500)
+            self.statusBar().showMessage(tr("Deleted preset '{choice}'.").format(choice=choice), 2500)
 
     def _extract_observation_date(self) -> date | None:
         hdr = getattr(self, "_fits_header0", None)
@@ -13033,10 +13132,10 @@ class MainWindow(QMainWindow):
 
         base_utc = self._coerce_goes_overlay_datetime(self._goes_payload_field(self._goes_overlay_payload, "base_utc", None))
         if base_utc is None:
-            return f"{display_label} peak = {peak_seconds:.2f} s"
+            return tr("{display_label} peak = {peak_seconds:.2f} s").format(display_label=display_label, peak_seconds=peak_seconds)
 
         peak_time_utc = base_utc + timedelta(seconds=peak_seconds)
-        return f"{display_label} peak = {peak_time_utc:%H:%M:%S} UT ({peak_seconds:.2f} s)"
+        return tr("{display_label} peak = {peak_time_utc:%H:%M:%S} UT ({peak_seconds:.2f} s)").format(display_label=display_label, peak_time_utc=peak_time_utc, peak_seconds=peak_seconds)
 
     def _append_goes_peak_status(self, message: str) -> str:
         peak_text = self._goes_overlay_peak_status_text()
@@ -13313,7 +13412,7 @@ class MainWindow(QMainWindow):
 
         request_key = str(ctx["request_key"])
         self._goes_overlay_inflight_key = request_key
-        self.statusBar().showMessage("Loading GOES overlay...", 0)
+        self.statusBar().showMessage(tr("Loading GOES overlay..."), 0)
 
         self._goes_overlay_thread = QThread(self)
         self._goes_overlay_worker = GoesOverlayLoadWorker(
@@ -13352,7 +13451,7 @@ class MainWindow(QMainWindow):
             self._goes_overlay_enabled = False
             self._goes_overlay_active_request = None
             self._set_goes_overlay_checked(False)
-            self.statusBar().showMessage("GOES overlay is unavailable until a FITS file with UTC context is loaded.", 4500)
+            self.statusBar().showMessage(tr("GOES overlay is unavailable until a FITS file with UTC context is loaded."), 4500)
             self._render_goes_overlay()
             return False
 
@@ -13366,14 +13465,14 @@ class MainWindow(QMainWindow):
         ):
             self._render_goes_overlay()
             missing = self._goes_overlay_missing_selected_channels(self._goes_overlay_payload, selected_channels)
-            message = "GOES overlay ready."
+            message = tr("GOES overlay ready.")
             if missing:
-                message = f"GOES overlay ready; missing {', '.join(missing)}."
+                message = tr("GOES overlay ready; missing {channels}.").format(channels=", ".join(missing))
             self.statusBar().showMessage(message, 3000)
             return True
 
         if self._goes_overlay_thread is not None:
-            self.statusBar().showMessage("Loading GOES overlay...", 0)
+            self.statusBar().showMessage(tr("Loading GOES overlay..."), 0)
             return True
 
         self._start_goes_overlay_request(ctx)
@@ -13385,12 +13484,12 @@ class MainWindow(QMainWindow):
         if not selected_channels:
             self._goes_overlay_active_request = None
             self._render_goes_overlay()
-            self.statusBar().showMessage("GOES overlay hidden.", 2500)
+            self.statusBar().showMessage(tr("GOES overlay hidden."), 2500)
             return
         self._ensure_goes_overlay_for_current_data(force=False)
 
     def _on_goes_overlay_progress(self, value, text) -> None:
-        message = str(text or "").strip() or "Loading GOES overlay..."
+        message = backend_text(str(text or "").strip()) or tr("Loading GOES overlay...")
         self.statusBar().showMessage(message, 0)
 
     def _on_goes_overlay_finished(self, request_key: str, payload: GoesOverlayPayload) -> None:
@@ -13407,9 +13506,11 @@ class MainWindow(QMainWindow):
         used_satellites = self._goes_overlay_used_satellites(payload)
         source_text = ", ".join(f"GOES-{sat}" for sat in used_satellites) or f"GOES-{int(payload.satellite_number)}"
         missing = self._goes_overlay_missing_selected_channels(payload)
-        detail = f"GOES overlay loaded from {source_text}."
+        detail = tr("GOES overlay loaded from {source_text}.").format(source_text=source_text)
         if missing:
-            detail = detail[:-1] + f"; missing {', '.join(missing)}."
+            detail = tr("GOES overlay loaded from {source_text}; missing {channels}.").format(
+                source_text=source_text, channels=", ".join(missing)
+            )
         self.statusBar().showMessage(detail, 4000)
 
     def _on_goes_overlay_failed(self, request_key: str, message: str) -> None:
@@ -13423,19 +13524,19 @@ class MainWindow(QMainWindow):
         self._clear_goes_overlay_payload()
         self._set_goes_overlay_checked(False)
         self._render_goes_overlay()
-        lines = [line.strip() for line in str(message or "Could not load GOES XRS data.").splitlines() if str(line).strip()]
-        detail = lines[0] if lines else "Could not load GOES XRS data."
+        lines = [line.strip() for line in str(message or tr("Could not load GOES XRS data.")).splitlines() if str(line).strip()]
+        detail = lines[0] if lines else tr("Could not load GOES XRS data.")
         if detail.startswith("No usable GOES/XRS overlay channels could be loaded") and "Details:" in lines:
             idx = lines.index("Details:")
             for candidate in lines[idx + 1:]:
                 if candidate and not candidate.startswith("...and"):
                     detail = candidate
                     break
-        self.statusBar().showMessage(f"GOES overlay failed: {detail}", 6000)
+        self.statusBar().showMessage(tr("GOES overlay failed: {detail}").format(detail=detail), 6000)
 
     def _on_goes_overlay_cancelled(self, _request_key: str) -> None:
         if self._goes_overlay_enabled:
-            self.statusBar().showMessage("GOES overlay request cancelled.", 2500)
+            self.statusBar().showMessage(tr("GOES overlay request cancelled."), 2500)
 
     def _on_goes_overlay_thread_finished(self) -> None:
         self._goes_overlay_worker = None
@@ -13548,7 +13649,7 @@ class MainWindow(QMainWindow):
     def sync_current_time_window_to_solar_events(self):
         window = self._current_time_window_utc()
         if not window:
-            self.statusBar().showMessage("Time sync skipped: current UTC context is unavailable.", 4000)
+            self.statusBar().showMessage(tr("Time sync skipped: current UTC context is unavailable."), 4000)
             return
         start_dt, end_dt = window
         mid_dt = start_dt + (end_dt - start_dt) / 2
@@ -13575,9 +13676,9 @@ class MainWindow(QMainWindow):
         }
         self._log_operation("Synced current time window to Solar Events panels.")
         if not any((goes_ok, cme_ok, sunpy_ok, sep_ok, dst_ok, kp_ok, swaves_ok)):
-            self.statusBar().showMessage("No open Solar Events windows to sync.", 4000)
+            self.statusBar().showMessage(tr("No open Solar Events windows to sync."), 4000)
         else:
-            self.statusBar().showMessage("Synced current time window to Solar Events.", 4000)
+            self.statusBar().showMessage(tr("Synced current time window to Solar Events."), 4000)
 
     def _build_provenance_context(self) -> dict:
         shape = None
@@ -13632,13 +13733,13 @@ class MainWindow(QMainWindow):
 
     def export_provenance_report(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Export Provenance", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Export Provenance"), tr("Load a FITS file first."))
             return
         default_stem = self._sanitize_export_stem(self._current_graph_title_for_export())
         default_name = f"{default_stem}_provenance"
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Provenance Report",
+            tr("Export Provenance Report"),
             default_name,
             "Provenance JSON (*.json);;Markdown (*.md);;All Files (*)",
         )
@@ -13649,12 +13750,12 @@ class MainWindow(QMainWindow):
         try:
             json_path, md_path = write_provenance_files(stem, payload)
             self.statusBar().showMessage(
-                f"Provenance exported: {os.path.basename(json_path)}, {os.path.basename(md_path)}",
+                tr("Provenance exported: {first}, {second}").format(first=os.path.basename(json_path), second=os.path.basename(md_path)),
                 5000,
             )
             self._log_operation("Exported provenance report (JSON + Markdown).")
         except Exception as e:
-            QMessageBox.critical(self, "Export Provenance Failed", str(e))
+            QMessageBox.critical(self, tr("Export Provenance Failed"), str(e))
 
     def _analysis_station_name(self) -> str:
         name = str(getattr(self, "filename", "") or "")
@@ -13671,7 +13772,7 @@ class MainWindow(QMainWindow):
 
     def export_analysis_log(self):
         if self.raw_data is None:
-            QMessageBox.information(self, "Export Analysis Log", "Load a FITS file first.")
+            QMessageBox.information(self, tr("Export Analysis Log"), tr("Load a FITS file first."))
             return
 
         default_dir = ""
@@ -13687,7 +13788,7 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Analysis Log",
+            tr("Export Analysis Log"),
             default_name,
             "CSV (*.csv);;Text (*.txt);;All Files (*)",
         )
@@ -13732,19 +13833,19 @@ class MainWindow(QMainWindow):
             append_csv_log(csv_path, row)
             append_txt_summary(txt_path, row)
         except Exception as e:
-            QMessageBox.critical(self, "Export Analysis Log Failed", str(e))
+            QMessageBox.critical(self, tr("Export Analysis Log Failed"), str(e))
             return
 
         analyzer = dict((session or {}).get("analyzer") or {})
         fit = dict(analyzer.get("fit_params") or {})
         if not fit:
             self.statusBar().showMessage(
-                "Analysis log exported, but analyzer fit state was missing (blank fields written).",
+                tr("Analysis log exported, but analyzer fit state was missing (blank fields written)."),
                 5000,
             )
         else:
             self.statusBar().showMessage(
-                f"Analysis log exported: {os.path.basename(csv_path)}, {os.path.basename(txt_path)}",
+                tr("Analysis log exported: {first}, {second}").format(first=os.path.basename(csv_path), second=os.path.basename(txt_path)),
                 5000,
             )
         self._log_operation("Exported analysis log (CSV + TXT).")
@@ -14190,7 +14291,7 @@ class MainWindow(QMainWindow):
     def _pick_project_report_path(self) -> str:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Generate Project Report",
+            tr("Generate Project Report"),
             self._project_report_default_path(),
             "PDF (*.pdf)",
         )
@@ -14828,8 +14929,8 @@ class MainWindow(QMainWindow):
 
     def _show_project_report_progress_dialog(self):
         self._close_project_report_progress_dialog()
-        dlg = QProgressDialog("Generating project report...", "Cancel", 0, 100, self)
-        dlg.setWindowTitle("Generate Project Report")
+        dlg = QProgressDialog(tr("Generating project report..."), tr("Cancel"), 0, 100, self)
+        dlg.setWindowTitle(tr("Generate Project Report"))
         dlg.setWindowModality(Qt.WindowModal)
         dlg.setMinimumDuration(0)
         dlg.setAutoClose(False)
@@ -14853,7 +14954,7 @@ class MainWindow(QMainWindow):
         worker = getattr(self, "_project_report_worker", None)
         if worker is not None:
             worker.request_cancel()
-            self.statusBar().showMessage("Cancelling project report generation...", 3000)
+            self.statusBar().showMessage(tr("Cancelling project report generation..."), 3000)
 
     def _on_project_report_progress(self, value: int, text: str):
         dlg = getattr(self, "_project_report_progress_dialog", None)
@@ -14861,26 +14962,26 @@ class MainWindow(QMainWindow):
             try:
                 dlg.setValue(max(0, min(100, int(value))))
                 if text:
-                    dlg.setLabelText(str(text))
+                    dlg.setLabelText(backend_text(text))
             except Exception:
                 pass
         if text:
-            self.statusBar().showMessage(str(text), 2500)
+            self.statusBar().showMessage(backend_text(text), 2500)
 
     def _on_project_report_finished(self, result):
         self._close_project_report_progress_dialog()
         path = str(getattr(result, "path", "") or "")
-        self.statusBar().showMessage(f"Project report generated: {os.path.basename(path)}", 5000)
+        self.statusBar().showMessage(tr("Project report generated: {file_name}").format(file_name=os.path.basename(path)), 5000)
         self._log_operation(f"Generated project report: {os.path.basename(path)}")
-        QMessageBox.information(self, "Project Report Complete", f"Report saved:\n{path}")
+        QMessageBox.information(self, tr("Project Report Complete"), tr("Report saved:\n{path}").format(path=path))
 
     def _on_project_report_failed(self, message: str):
         self._close_project_report_progress_dialog()
-        QMessageBox.critical(self, "Generate Project Report Failed", str(message or "Unknown error."))
+        QMessageBox.critical(self, tr("Generate Project Report Failed"), str(message or tr("Unknown error.")))
 
     def _on_project_report_cancelled(self):
         self._close_project_report_progress_dialog()
-        self.statusBar().showMessage("Project report generation cancelled.", 4000)
+        self.statusBar().showMessage(tr("Project report generation cancelled."), 4000)
 
     def _cleanup_project_report_worker(self):
         self._project_report_worker = None
@@ -14890,11 +14991,11 @@ class MainWindow(QMainWindow):
     def generate_project_report(self):
         if not self._project_has_content():
             QMessageBox.information(
-                self, "Generate Project Report", "Load a FITS file, solar images or a GCS event first."
+                self, tr("Generate Project Report"), tr("Load a FITS file, solar images or a GCS event first.")
             )
             return
         if getattr(self, "_project_report_worker", None) is not None:
-            QMessageBox.information(self, "Generate Project Report", "A project report is already being generated.")
+            QMessageBox.information(self, tr("Generate Project Report"), tr("A project report is already being generated."))
             return
 
         path = self._pick_project_report_path()
@@ -14903,9 +15004,9 @@ class MainWindow(QMainWindow):
         if sys.platform.startswith("win") and path.lower().startswith("c:\\program files"):
             QMessageBox.warning(
                 self,
-                "Permission Denied",
-                "Windows does not allow saving files inside Program Files.\n"
-                "Please choose another folder such as Documents or Desktop."
+                tr("Permission Denied"),
+                tr("Windows does not allow saving files inside Program Files.\n"
+                   "Please choose another folder such as Documents or Desktop.")
             )
             return
 
@@ -14975,7 +15076,7 @@ class MainWindow(QMainWindow):
             report_input = self._build_project_report_input(story_request, story_fetched)
         except Exception as e:
             self._close_project_report_progress_dialog()
-            QMessageBox.critical(self, "Generate Project Report Failed", f"Could not prepare report data:\n{e}")
+            QMessageBox.critical(self, tr("Generate Project Report Failed"), tr("Could not prepare report data:\n{error}").format(error=e))
             return
 
         self._show_project_report_progress_dialog()
@@ -15094,8 +15195,8 @@ class MainWindow(QMainWindow):
 
         resp = QMessageBox.question(
             self,
-            "Unsaved Project",
-            "You have unsaved project changes.\n\nSave before continuing?",
+            tr("Unsaved Project"),
+            tr("You have unsaved project changes.\n\nSave before continuing?"),
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel,
@@ -15501,7 +15602,9 @@ class MainWindow(QMainWindow):
                     pending_open_analyzer = bool(ui_block.get("restore_analyzer_window", False))
                     pending_open_type_ii = bool(ui_block.get("restore_type_ii_window", False))
                 else:
-                    pending_warning = f"Analysis restore loaded with warning: {reason}"
+                    pending_warning = tr("Analysis restore loaded with warning: {reason}").format(
+                        reason=backend_text(reason)
+                    )
 
             self._pending_analysis_restore = {
                 "open_max": bool(pending_open_max),
@@ -15539,8 +15642,8 @@ class MainWindow(QMainWindow):
         if not self._project_has_content():
             QMessageBox.information(
                 self,
-                "Save Project",
-                "There is nothing to save yet: load a FITS file, solar images or a GCS event first.",
+                tr("Save Project"),
+                tr("There is nothing to save yet: load a FITS file, solar images or a GCS event first."),
             )
             return False
 
@@ -15552,8 +15655,8 @@ class MainWindow(QMainWindow):
         if not self._project_has_content():
             QMessageBox.information(
                 self,
-                "Save Project",
-                "There is nothing to save yet: load a FITS file, solar images or a GCS event first.",
+                tr("Save Project"),
+                tr("There is nothing to save yet: load a FITS file, solar images or a GCS event first."),
             )
             return False
 
@@ -15567,7 +15670,7 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Project As",
+            tr("Save Project As"),
             default_name,
             "e-CALLISTO Project (*.efaproj)",
         )
@@ -15597,11 +15700,11 @@ class MainWindow(QMainWindow):
         embed_bytes = self._project_coordinator.estimated_embed_bytes()
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Question)
-        box.setWindowTitle("Save Project As")
-        box.setText("How should the project keep its images?")
+        box.setWindowTitle(tr("Save Project As"))
+        box.setText(tr("How should the project keep its images?"))
         box.setInformativeText(describe_storage_choice(0, embed_bytes))
-        link_btn = box.addButton("Link data (small)", QMessageBox.AcceptRole)
-        embed_btn = box.addButton(f"Embed data (portable, ~{human_size(embed_bytes)})", QMessageBox.AcceptRole)
+        link_btn = box.addButton(tr("Link data (small)"), QMessageBox.AcceptRole)
+        embed_btn = box.addButton(tr("Embed data (portable, ~{human_size})").format(human_size=human_size(embed_bytes)), QMessageBox.AcceptRole)
         box.addButton(QMessageBox.Cancel)
         box.setDefaultButton(embed_btn if current == STORAGE_EMBED else link_btn)
         box.exec()
@@ -15616,7 +15719,7 @@ class MainWindow(QMainWindow):
         try:
             meta, arrays, files = self._project_coordinator.capture(storage)
         except Exception as e:
-            QMessageBox.critical(self, "Save Project Failed", f"Could not save project:\n{e}")
+            QMessageBox.critical(self, tr("Save Project Failed"), tr("Could not save project:\n{error}").format(error=e))
             return False
 
         if files:
@@ -15627,14 +15730,14 @@ class MainWindow(QMainWindow):
                 write_project(path, meta=meta, arrays=arrays)
                 ok = True
             except Exception as e:
-                QMessageBox.critical(self, "Save Project Failed", f"Could not save project:\n{e}")
+                QMessageBox.critical(self, tr("Save Project Failed"), tr("Could not save project:\n{error}").format(error=e))
                 ok = False
         if not ok:
             return False
 
         self._project_storage = storage
         self._set_project_clean(path)
-        self.statusBar().showMessage(f"Project saved: {os.path.basename(path)}", 5000)
+        self.statusBar().showMessage(tr("Project saved: {file_name}").format(file_name=os.path.basename(path)), 5000)
         self._log_operation(f"Saved project: {os.path.basename(path)}")
         self._remember_recent_project(path)
         return True
@@ -15648,8 +15751,8 @@ class MainWindow(QMainWindow):
         """
         from PySide6.QtCore import QEventLoop
 
-        dlg = QProgressDialog("Embedding images in the project...", "Cancel", 0, 1000, self)
-        dlg.setWindowTitle("Save Project")
+        dlg = QProgressDialog(tr("Embedding images in the project..."), tr("Cancel"), 0, 1000, self)
+        dlg.setWindowTitle(tr("Save Project"))
         dlg.setWindowModality(Qt.WindowModal)
         dlg.setMinimumDuration(0)
         dlg.setAutoClose(False)
@@ -15690,10 +15793,10 @@ class MainWindow(QMainWindow):
         self._sync_project_actions()
 
         if listener.cancelled:
-            self.statusBar().showMessage("Project save cancelled; the previous file was kept.", 5000)
+            self.statusBar().showMessage(tr("Project save cancelled; the previous file was kept."), 5000)
             return False
         if not listener.ok:
-            QMessageBox.critical(self, "Save Project Failed", f"Could not save project:\n{listener.error}")
+            QMessageBox.critical(self, tr("Save Project Failed"), tr("Could not save project:\n{error}").format(error=listener.error))
             return False
         return True
 
@@ -15709,7 +15812,7 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open Project",
+            tr("Open Project"),
             start_dir,
             "e-CALLISTO Project (*.efaproj *.ecsolar);;e-CALLISTO Project (*.efaproj);;"
             "Legacy solar session (*.ecsolar)",
@@ -15731,19 +15834,19 @@ class MainWindow(QMainWindow):
         try:
             payload = read_project(path, extract_dir=coordinator.extract_dir_for)
         except ProjectFormatError as e:
-            QMessageBox.critical(self, "Open Project Failed", str(e))
+            QMessageBox.critical(self, tr("Open Project Failed"), str(e))
             return False
         except Exception as e:
-            QMessageBox.critical(self, "Open Project Failed", f"Could not open project:\n{e}")
+            QMessageBox.critical(self, tr("Open Project Failed"), tr("Could not open project:\n{error}").format(error=e))
             return False
 
         restored = coordinator.apply(payload)
         self._target_events_after_restore()
         self._project_storage = project_storage(payload.meta)
         self._set_project_clean(path)
-        self._report_unrestored_parts("Open Project")
+        self._report_unrestored_parts(tr("Open Project"))
         detail = ", ".join(restored) if restored else "empty"
-        self.statusBar().showMessage(f"Project loaded: {os.path.basename(path)} ({detail})", 5000)
+        self.statusBar().showMessage(tr("Project loaded: {file_name} ({detail})").format(file_name=os.path.basename(path), detail=detail), 5000)
         self._log_operation(f"Loaded project: {os.path.basename(path)}")
         self._remember_recent_project(path)
         return True
@@ -15756,8 +15859,7 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(
             self,
             title,
-            "These parts could not be read and were left empty:\n\n"
-            f"{report}\n\nEverything else was restored.",
+            tr("These parts could not be read and were left empty:\n\n{report}\n\nEverything else was restored.").format(report=report),
         )
 
     def import_legacy_solar_session_path(self, path) -> bool:
@@ -15768,10 +15870,10 @@ class MainWindow(QMainWindow):
         try:
             result = import_legacy_solar_session(str(path), extract_dir=str(extract_dir))
         except SolarSessionError as e:
-            QMessageBox.critical(self, "Import Solar Session Failed", str(e))
+            QMessageBox.critical(self, tr("Import Solar Session Failed"), str(e))
             return False
         except Exception as e:
-            QMessageBox.critical(self, "Import Solar Session Failed", f"Could not import the session:\n{e}")
+            QMessageBox.critical(self, tr("Import Solar Session Failed"), tr("Could not import the session:\n{error}").format(error=e))
             return False
 
         meta = dict(result.meta)
@@ -15793,7 +15895,7 @@ class MainWindow(QMainWindow):
         self._project_dirty = True
         self._sync_project_actions()
         self.statusBar().showMessage(
-            f"Imported legacy solar session {os.path.basename(str(path))}; save it as a project (.efaproj).",
+            tr("Imported legacy solar session {file_name}; save it as a project (.efaproj).").format(file_name=os.path.basename(str(path))),
             8000,
         )
         self._log_operation(f"Imported legacy solar session: {os.path.basename(str(path))}")
@@ -15832,7 +15934,7 @@ class MainWindow(QMainWindow):
             try:
                 from src.ui.solar.solar_data_analysis_window import SolarDataAnalysisWindow  # import here, not at top
             except Exception as exc:
-                QMessageBox.critical(self, "Open Project", f"The Solar Image Analysis window could not be loaded:\n{exc}")
+                QMessageBox.critical(self, tr("Open Project"), tr("The Solar Image Analysis window could not be loaded:\n{error}").format(error=exc))
                 return None
             self._solar_data_analysis_window = SolarDataAnalysisWindow(parent=self)
             self._project_coordinator.connect_window(self._solar_data_analysis_window)
@@ -15859,7 +15961,7 @@ class MainWindow(QMainWindow):
 
     def open_fits_header_viewer(self):
         if getattr(self, "raw_data", None) is None:
-            QMessageBox.information(self, "FITS Header", "Load a FITS file first.")
+            QMessageBox.information(self, tr("FITS Header"), tr("Load a FITS file first."))
             return
 
         hdr = getattr(self, "_fits_header0", None)
@@ -15871,9 +15973,9 @@ class MainWindow(QMainWindow):
             base = os.path.splitext(os.path.basename(self.filename))[0] or base
         default_name = f"{base}_header.txt"
 
-        title = "FITS Header"
+        title = tr("FITS Header")
         if getattr(self, "filename", ""):
-            title = f"FITS Header — {self.filename}"
+            title = tr("FITS Header — {filename}").format(filename=self.filename)
 
         self._fits_header_viewer = FitsHeaderViewerDialog(
             hdr,
@@ -15894,10 +15996,10 @@ class MainWindow(QMainWindow):
             return True
         reply = QMessageBox.question(
             self,
-            "Update Download",
-            "An update is still downloading.\n\n"
-            "Closing the app stops the download and deletes the partial file.\n\n"
-            "Stop the download and close?",
+            tr("Update Download"),
+            tr("An update is still downloading.\n\n"
+               "Closing the app stops the download and deletes the partial file.\n\n"
+               "Stop the download and close?"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -15918,7 +16020,7 @@ class MainWindow(QMainWindow):
             if self._sunpy_window is not None and hasattr(self._sunpy_window, "is_operation_running"):
                 if bool(self._sunpy_window.is_operation_running()):
                     self.statusBar().showMessage(
-                        "SunPy download is still running. Wait for completion before closing the app.",
+                        tr("SunPy download is still running. Wait for completion before closing the app."),
                         6000,
                     )
                     event.ignore()
@@ -15932,7 +16034,7 @@ class MainWindow(QMainWindow):
             ):
                 if bool(self._solar_data_analysis_window.is_operation_running()):
                     self.statusBar().showMessage(
-                        "Solar Image Analysis is still running. Wait for completion before closing the app.",
+                        tr("Solar Image Analysis is still running. Wait for completion before closing the app."),
                         6000,
                     )
                     event.ignore()
@@ -15941,9 +16043,9 @@ class MainWindow(QMainWindow):
             pass
         running_threads = self._request_background_thread_shutdown()
         if running_threads:
-            names = ", ".join(running_threads)
+            names = ", ".join(tr(name) for name in running_threads)
             self.statusBar().showMessage(
-                f"Waiting for background work to finish before closing: {names}.",
+                tr("Waiting for background work to finish before closing: {names}.").format(names=names),
                 6000,
             )
             event.ignore()
@@ -16021,7 +16123,7 @@ class MainWindow(QMainWindow):
                 closed = bool(self._sunpy_window.close())
                 if not closed:
                     self.statusBar().showMessage(
-                        "SunPy window is busy and cannot be closed yet.",
+                        tr("SunPy window is busy and cannot be closed yet."),
                         6000,
                     )
                     event.ignore()
@@ -16035,7 +16137,7 @@ class MainWindow(QMainWindow):
                 closed = bool(self._solar_data_analysis_window.close())
                 if not closed:
                     self.statusBar().showMessage(
-                        "Solar Image Analysis window is busy and cannot be closed yet.",
+                        tr("Solar Image Analysis window is busy and cannot be closed yet."),
                         6000,
                     )
                     event.ignore()
@@ -16077,12 +16179,12 @@ class MainWindow(QMainWindow):
 
         active: list[str] = []
         for label, thread_name in (
-            ("update check", "_update_thread"),
-            ("update download", "_update_download_thread"),
-            ("project report", "_project_report_thread"),
-            ("FITS import", "_import_thread"),
-            ("comparison preparation", "_comparison_thread"),
-            ("GOES overlay", "_goes_overlay_thread"),
+            (QT_TRANSLATE_NOOP("", "update check"), "_update_thread"),
+            (QT_TRANSLATE_NOOP("", "update download"), "_update_download_thread"),
+            (QT_TRANSLATE_NOOP("", "project report"), "_project_report_thread"),
+            (QT_TRANSLATE_NOOP("", "FITS import"), "_import_thread"),
+            (QT_TRANSLATE_NOOP("", "comparison preparation"), "_comparison_thread"),
+            (QT_TRANSLATE_NOOP("", "GOES overlay"), "_goes_overlay_thread"),
         ):
             thread = getattr(self, thread_name, None)
             if thread is None:

@@ -24,7 +24,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from PySide6.QtCore import QDateTime, QEasingCurve, QObject, QPropertyAnimation, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QDateTime, QEasingCurve, QObject, QPropertyAnimation, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -200,6 +200,8 @@ from src.backend.solar.helioviewer_jp2 import (
 from src.ui.downloads.download_queue_panel import DownloadProgressPanel
 from src.ui.common.font_utils import preferred_monospace_font_family
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path, screen_available_geometry
+from src.ui.common.backend_texts import backend_parts, backend_text
+from src.ui.common.i18n import add_values, select_value, tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas, _rgb_to_uint8
 from src.ui.solar.sunpy_solar_viewer import SunPyWorker, _default_cache_dir, _get_theme
 from src.ui.solar.solar_pfss_controls import PfssControlsMixin, PfssSolveWorker
@@ -208,16 +210,23 @@ from src.ui.widgets.collapsible_sections import (
     make_groups_collapsible,
     set_group_expanded,
 )
-from src.ui.widgets.responsive import FlowLayout
+from src.ui.widgets.responsive import FlowLayout, ResponsiveRow
 
 SIDEBAR_SECTIONS_SETTINGS_KEY = "ui/sidebar_sections_solar"
+#: What the movie and the viewer show. Projects save these English values.
+MOVIE_CONTENTS = (
+    QT_TRANSLATE_NOOP("", "Frames"),
+    QT_TRANSLATE_NOOP("", "Running Difference"),
+    QT_TRANSLATE_NOOP("", "Base Difference"),
+)
 
 
 # The solar image analysis window is a young, experimental feature; the title
 # and About dialog flag it as a beta so users calibrate their expectations and
 # know where to report problems.
 SOLAR_WINDOW_VERSION = "v1.8"
-SOLAR_WINDOW_TITLE = f"Solar Image Analysis (Experimental) {SOLAR_WINDOW_VERSION}"
+_SOLAR_WINDOW_NAME = QT_TRANSLATE_NOOP("", "Solar Image Analysis (Experimental) {version}")
+SOLAR_WINDOW_TITLE = _SOLAR_WINDOW_NAME.format(version=SOLAR_WINDOW_VERSION)
 SOLAR_ISSUES_URL = "https://github.com/SaanDev/e-Callisto_FITS_Analyzer/issues"
 
 AIA_WAVELENGTHS = (94, 131, 171, 193, 211, 304, 335, 1600, 1700)
@@ -230,9 +239,9 @@ AIA_HIGH_RES_WARN_ROWS = 8
 # SDO/HMI line-of-sight observables, with the display colormap each one reads
 # best in (magnetogram bipolar grey, continuum/Doppler in grey/diverging).
 HMI_OBSERVABLES = (
-    ("magnetogram", "HMI Magnetogram"),
-    ("continuum", "HMI Continuum (Intensitygram)"),
-    ("dopplergram", "HMI Dopplergram"),
+    ("magnetogram", QT_TRANSLATE_NOOP("", "HMI Magnetogram")),
+    ("continuum", QT_TRANSLATE_NOOP("", "HMI Continuum (Intensitygram)")),
+    ("dopplergram", QT_TRANSLATE_NOOP("", "HMI Dopplergram")),
 )
 HMI_COLORMAPS = {"magnetogram": "hmimag", "continuum": "gray", "dopplergram": "RdBu_r"}
 HMI_PRODUCT_CONTENT = {  # FITS CONTENT keyword -> product, to recolour loaded HMI frames
@@ -342,25 +351,25 @@ def populate_observable_combo(combo: Any) -> None:
     position, so missions can be regrouped here without breaking saved files.
     """
     for value in AIA_WAVELENGTHS:
-        combo.addItem(f"AIA {value} A", userData=("AIA", float(value)))
+        combo.addItem(tr("AIA {value} A").format(value=value), userData=("AIA", float(value)))
     combo.insertSeparator(combo.count())
     for product, label in HMI_OBSERVABLES:
-        combo.addItem(label, userData=("HMI", product))
+        combo.addItem(tr(label), userData=("HMI", product))
     combo.insertSeparator(combo.count())
     # SOHO: the EIT disk imager and the LASCO coronagraphs read together.
     for value in EIT_WAVELENGTHS:
-        combo.addItem(f"SOHO/EIT {value} A", userData=("EIT", float(value)))
+        combo.addItem(tr("SOHO/EIT {value} A").format(value=value), userData=("EIT", float(value)))
     for detector, label in LASCO_DETECTORS:
         combo.addItem(label, userData=("LASCO", detector))
     combo.insertSeparator(combo.count())
     for sc_code, sc_label in STEREO_SPACECRAFT:
         for wl in STEREO_EUVI_WAVELENGTHS:
-            combo.addItem(f"{sc_label}/EUVI {wl} A", userData=("SECCHI", (sc_code, "EUVI", float(wl))))
+            combo.addItem(tr("{sc_label}/EUVI {wl} A").format(sc_label=sc_label, wl=wl), userData=("SECCHI", (sc_code, "EUVI", float(wl))))
         for det_code, det_label in STEREO_WHITE_LIGHT_DETECTORS:
             combo.addItem(f"{sc_label}/{det_label}", userData=("SECCHI", (sc_code, det_code, None)))
     combo.insertSeparator(combo.count())
     for wl in SUVI_WAVELENGTHS:
-        combo.addItem(f"GOES/SUVI {wl} A", userData=("SUVI", float(wl)))
+        combo.addItem(tr("GOES/SUVI {wl} A").format(wl=wl), userData=("SUVI", float(wl)))
 
 
 def default_colormap_for_observable(instrument: str, value: Any) -> str:
@@ -403,9 +412,9 @@ class SolarMetadataWorker(QObject):
     @Slot()
     def run(self):
         try:
-            self.progress.emit(None, "Fetching HEK/SRS active-region metadata...")
+            self.progress.emit(None, tr("Fetching HEK/SRS active-region metadata..."))
             metadata = fetch_active_region_metadata(self.start_dt, self.end_dt)
-            self.progress.emit(100, f"Fetched {len(metadata)} metadata region(s).")
+            self.progress.emit(100, tr("Fetched {count} metadata region(s).").format(count=len(metadata)))
             self.finished.emit(metadata)
         except Exception:
             self.failed.emit(traceback.format_exc())
@@ -563,12 +572,12 @@ class CompositeBuildWorker(QObject):
     # Instrument operating ranges, so an overlay that could never have data is
     # explained rather than reported as a bare "no records found".
     _MISSION_SPAN = {
-        "AIA": (datetime(2010, 5, 1), None, "SDO launched February 2010"),
-        "HMI": (datetime(2010, 5, 1), None, "SDO launched February 2010"),
-        "SUVI": (datetime(2017, 6, 1), None, "GOES-16 SUVI became operational in 2017"),
-        "SECCHI": (datetime(2006, 12, 1), None, "STEREO launched October 2006"),
-        "EIT": (datetime(1996, 1, 1), None, "SOHO launched December 1995"),
-        "LASCO": (datetime(1996, 1, 1), None, "SOHO launched December 1995"),
+        "AIA": (datetime(2010, 5, 1), None, QT_TRANSLATE_NOOP("", "SDO launched February 2010")),
+        "HMI": (datetime(2010, 5, 1), None, QT_TRANSLATE_NOOP("", "SDO launched February 2010")),
+        "SUVI": (datetime(2017, 6, 1), None, QT_TRANSLATE_NOOP("", "GOES-16 SUVI became operational in 2017")),
+        "SECCHI": (datetime(2006, 12, 1), None, QT_TRANSLATE_NOOP("", "STEREO launched October 2006")),
+        "EIT": (datetime(1996, 1, 1), None, QT_TRANSLATE_NOOP("", "SOHO launched December 1995")),
+        "LASCO": (datetime(1996, 1, 1), None, QT_TRANSLATE_NOOP("", "SOHO launched December 1995")),
     }
 
     def _no_records_message(self, spec: Any, dated: list[datetime]) -> str:
@@ -578,22 +587,24 @@ class CompositeBuildWorker(QObject):
         if span is not None:
             start, end, note = span
             if start is not None and last < start:
-                return (
-                    f"{spec.label} has no data for {first:%Y-%m-%d}: {note}, so it was "
-                    f"not observing then.\nThe loaded frames are from "
-                    f"{first:%Y-%m-%d %H:%M} to {last:%H:%M} UT — pick an instrument that "
+                return tr(
+                    "{label} has no data for {first:%Y-%m-%d}: {note}, so it was "
+                    "not observing then.\nThe loaded frames are from "
+                    "{first:%Y-%m-%d %H:%M} to {last:%H:%M} UT — pick an instrument that "
                     "was operating at that time."
-                )
+                ).format(label=spec.label, first=first, last=last, note=tr(note))
             if end is not None and first > end:
-                return f"{spec.label} stopped observing before {first:%Y-%m-%d} ({note})."
-        detail = "STEREO-B has returned no data since 2014." if (
+                return tr("{label} stopped observing before {first:%Y-%m-%d} ({note}).").format(
+                    label=spec.label, first=first, note=tr(note))
+        detail = tr("STEREO-B has returned no data since 2014.") if (
             isinstance(spec.value, (tuple, list)) and "STEREO_B" in str(spec.value)
         ) else ""
-        return (
-            f"No {spec.label} records within ±{self._window_minutes} min of the loaded frames "
-            f"({first:%Y-%m-%d %H:%M} to {last:%H:%M} UT).\n"
-            f"Widen the time-match window, or pick an instrument that was observing then. {detail}"
-        ).strip()
+        message = tr(
+            "No {label} records within ±{minutes} min of the loaded frames "
+            "({first:%Y-%m-%d %H:%M} to {last:%H:%M} UT).\n"
+            "Widen the time-match window, or pick an instrument that was observing then."
+        ).format(label=spec.label, minutes=self._window_minutes, first=first, last=last)
+        return f"{message} {detail}".strip()
 
     @staticmethod
     def _header_time(path: str) -> datetime | None:
@@ -645,7 +656,7 @@ class CompositeBuildWorker(QObject):
             max_records=max(24, min(self.MAX_LAYER_FILES * 3, len(dated) * 2)),
         )
 
-        self.progress.emit(None, f"Searching {spec.label}…")
+        self.progress.emit(None, tr("Searching {label}…").format(label=spec.label))
         # allow_time_fallback is deliberately off. It exists so a LASCO search in
         # an empty window can jump to the nearest available data, which is right
         # for picking a series to look at but wrong for an overlay: a layer from
@@ -658,14 +669,14 @@ class CompositeBuildWorker(QObject):
 
         selected = self._rows_for_times(rows, dated, limit=self.MAX_LAYER_FILES)
         self.progress.emit(
-            None, f"Downloading {spec.label} ({len(selected)} of {len(rows)} record(s))…"
+            None, tr("Downloading {label} ({count} of {count2} record(s))…").format(label=spec.label, count=len(selected), count2=len(rows))
         )
         fetched = fetch(
             result, self._cache_dir, selected_rows=selected, cancel_cb=self._cancel.is_set
         )
         paths = list(getattr(fetched, "paths", None) or [])
         if not paths:
-            raise RuntimeError(f"No {spec.label} files could be downloaded.")
+            raise RuntimeError(tr("No {label} files could be downloaded.").format(label=spec.label))
         return paths, [self._header_time(p) for p in paths]
 
     def _jp2_layer_sources(self, spec: Any, dated: list[datetime]) -> tuple[list[str], list[Any]]:
@@ -686,20 +697,20 @@ class CompositeBuildWorker(QObject):
             sample_seconds=None,
             archive=ARCHIVE_HELIOVIEWER_JP2,
         )
-        self.progress.emit(None, f"Listing {spec.label} frames on Helioviewer…")
+        self.progress.emit(None, tr("Listing {label} frames on Helioviewer…").format(label=spec.label))
         result = search_jp2(query, cancel_cb=self._cancel.is_set)
         rows = list(result.rows or [])
         if not rows:
             raise RuntimeError(self._no_records_message(spec, dated))
         selected = self._rows_for_times(rows, dated, limit=self.MAX_LAYER_FILES)
         self.progress.emit(
-            None, f"Downloading {spec.label} ({len(selected)} JP2 frame(s) from Helioviewer)…"
+            None, tr("Downloading {label} ({count} JP2 frame(s) from Helioviewer)…").format(label=spec.label, count=len(selected))
         )
         fetched = fetch_direct(result, self._cache_dir, selected, cancel_cb=self._cancel.is_set)
         paths = list(fetched.paths or [])
         if not paths:
             detail = f" ({fetched.errors[0]})" if fetched.errors else ""
-            raise RuntimeError(f"No {spec.label} JP2 frames could be downloaded{detail}.")
+            raise RuntimeError(tr("No {label} JP2 frames could be downloaded{detail}.").format(label=spec.label, detail=detail))
         when_by_name = {item.filename: item.when for item in result.raw_response or []}
         return paths, [when_by_name.get(Path(path).name) for path in paths]
 
@@ -848,10 +859,10 @@ class CompositeBuildWorker(QObject):
             # about 1% in plate scale, which overlay registration tolerates.
             base_meta = getattr(base_frames[0], "meta", None) or {}
             if not any(k in base_meta for k in ("dsun_obs", "DSUN_OBS")):
-                warnings.append(
+                warnings.append(tr(
                     "The base frames carry no observer position (normal for SOHO/LASCO); "
                     "an Earth-based observer was assumed, which is accurate to about 1%."
-                )
+                ))
 
             # Group base frames by pixel grid. A mixed series (full-resolution
             # and on-board summed LASCO frames together) needs one reprojection
@@ -866,8 +877,8 @@ class CompositeBuildWorker(QObject):
                     f"{key[0][1]}x{key[0][0]}" for key in sorted(geometry, key=lambda k: -len(geometry[k]))
                 )
                 warnings.append(
-                    f"The loaded series mixes {len(geometry)} image geometries ({sizes}); "
-                    "each is composited on its own grid."
+                    tr("The loaded series mixes {count} image geometries ({sizes}); each is composited on its own grid.")
+                    .format(count=len(geometry), sizes=sizes)
                 )
 
             # --- per layer: download, time-match, reproject -------------------
@@ -894,8 +905,9 @@ class CompositeBuildWorker(QObject):
                 )
                 if all(index is None for index in matches):
                     warnings.append(
-                        f"{spec.label}: downloaded {len(paths)} frame(s), but none fell within "
-                        f"±{self._window_minutes} min of any loaded frame — widen the time-match window."
+                        tr("{label}: downloaded {count} frame(s), but none fell within "
+                           "±{minutes} min of any loaded frame — widen the time-match window.")
+                        .format(label=spec.label, count=len(paths), minutes=self._window_minutes)
                     )
                     continue
 
@@ -916,7 +928,7 @@ class CompositeBuildWorker(QObject):
                         self.cancelled.emit()
                         return
                     self.progress.emit(
-                        None, f"Reprojecting {spec.label} ({done}/{len(needed)})…"
+                        None, tr("Reprojecting {label} ({done}/{count})…").format(label=spec.label, done=done, count=len(needed))
                     )
                     source = None
                     try:
@@ -926,18 +938,20 @@ class CompositeBuildWorker(QObject):
                             plane = self._reproject_layer(source, target, spec, screen)
                             if not _np.isfinite(plane.data).any():
                                 warnings.append(
-                                    f"{spec.label} frame {index}: no overlap with the base field of view."
+                                    tr("{label} frame {index}: no overlap with the base field of view.")
+                                    .format(label=spec.label, index=index)
                                 )
                                 continue
                             planes[(geom, index)] = plane
                     except Exception as exc:
-                        warnings.append(f"{spec.label} frame {index}: reprojection failed ({exc}).")
+                        warnings.append(tr("{label} frame {index}: reprojection failed ({error}).").format(
+                            label=spec.label, index=index, error=exc))
                     finally:
                         # Drop the full-resolution source before opening the next.
                         del source
                     self.build_progress.emit(done, len(needed))
                 if not planes:
-                    warnings.append(f"{spec.label}: no frame could be placed onto the base view.")
+                    warnings.append(tr("{label}: no frame could be placed onto the base view.").format(label=spec.label))
                     continue
 
                 # How much of this layer's own field of view actually carries
@@ -969,13 +983,15 @@ class CompositeBuildWorker(QObject):
                                 self._load_one_layer_frame(paths[sample_index], spec),
                                 base_frames[0],
                             )
-                            why = f" The observers are {separation:.0f}° apart"
+                            why = tr("The observers are {angle:.0f}° apart, and only the region both "
+                                     "spacecraft can see survives the reprojection.").format(angle=separation)
                         except Exception:
-                            why = " The observers are far apart"
+                            why = tr("The observers are far apart, and only the region both "
+                                     "spacecraft can see survives the reprojection.")
                         warnings.append(
-                            f"{spec.label}: only {coverage:.0%} of its field of view overlaps the "
-                            f"base view, so it appears as a partial disk.{why}, and only the region "
-                            "both spacecraft can see survives the reprojection."
+                            tr("{label}: only {coverage:.0%} of its field of view overlaps the "
+                               "base view, so it appears as a partial disk.").format(label=spec.label, coverage=coverage)
+                            + " " + why
                         )
                 built_specs.append(spec)
                 built_planes.append(planes)
@@ -1004,8 +1020,8 @@ class CompositeBuildWorker(QObject):
             skipped = sum(1 for keys in built_keys for key in keys if key is None)
             if skipped:
                 warnings.append(
-                    f"{skipped} frame-layer pairing(s) had no matching overlay image; "
-                    "those frames show the base view alone."
+                    tr("{count} frame-layer pairing(s) had no matching overlay image; "
+                       "those frames show the base view alone.").format(count=skipped)
                 )
             self.finished.emit(stack, warnings)
         except Exception:
@@ -1099,7 +1115,7 @@ class CalibrationLevelWorker(QObject):
                 base_level=self._base_level,
                 progress_cb=lambda done, total: self.progress.emit(
                     int(done * 100 / max(total, 1)),
-                    f"Applying level {self._level} to frame {done}/{total}...",
+                    tr("Applying level {level} to frame {done}/{total}...").format(level=self._level, done=done, total=total),
                 ),
                 cancel_cb=self._cancel.is_set,
             )
@@ -1140,7 +1156,7 @@ class DerotationWorker(QObject):
                 self._spec,
                 progress_cb=lambda done, total: self.progress.emit(
                     int(done * 100 / max(total, 1)),
-                    f"Derotating frame {done}/{total}...",
+                    tr("Derotating frame {done}/{total}...").format(done=done, total=total),
                 ),
                 cancel_cb=self._cancel.is_set,
             )
@@ -1176,7 +1192,7 @@ class VectorFieldLoadWorker(QObject):
                 self._paths,
                 progress_cb=lambda done, total: self.progress.emit(
                     int(done * 100 / max(total, 1)),
-                    f"Loading vector segment {done}/{total}...",
+                    tr("Loading vector segment {done}/{total}...").format(done=done, total=total),
                 ),
                 cancel_cb=self._cancel.is_set,
             )
@@ -1225,7 +1241,7 @@ class VectorFieldDownloadWorker(QObject):
             from src.backend.services.download_manager import DownloadItem, DownloadManager
             from src.backend.solar.jsoc_client import JsocEmptyRecordSetError, export_hmi_vector_urls
 
-            self.progress.emit(2, "Resolving hmi.B_720s vector segments via JSOC...")
+            self.progress.emit(2, tr("Resolving hmi.B_720s vector segments via JSOC..."))
             try:
                 export = export_hmi_vector_urls(
                     start=self._start_dt,
@@ -1281,12 +1297,12 @@ class VectorFieldDownloadWorker(QObject):
                 detail = f"\n{result.errors[0]}" if result.errors else ""
                 raise RuntimeError("No hmi.B_720s segment files could be downloaded." + detail)
 
-            self.progress.emit(86, "Assembling vector field time steps...")
+            self.progress.emit(86, tr("Assembling vector field time steps..."))
             frames = load_vector_frames(
                 result.paths,
                 progress_cb=lambda done, total: self.progress.emit(
                     86 + int(done * 13 / max(total, 1)),
-                    f"Reading vector segment {done}/{total}...",
+                    tr("Reading vector segment {done}/{total}...").format(done=done, total=total),
                 ),
                 cancel_cb=self._cancel.is_set,
             )
@@ -1952,7 +1968,7 @@ class RegionLightcurveDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Region Light Curve")
+        self.setWindowTitle(tr("Region Light Curve"))
         fit_window_to_screen(self, 760, 460)
         self._instrument_label = str(instrument_label or "").strip()
         layout = QVBoxLayout(self)
@@ -1969,7 +1985,7 @@ class RegionLightcurveDialog(QDialog):
             if t is not None and np.isfinite(v)
         ]
         if not pairs:
-            ax.text(0.5, 0.5, "No time-stamped frames to plot.", ha="center", va="center",
+            ax.text(0.5, 0.5, tr("No time-stamped frames to plot."), ha="center", va="center",
                     transform=ax.transAxes)
             self.canvas.draw_idle()
             return
@@ -2017,7 +2033,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(SOLAR_WINDOW_TITLE)
+        self.setWindowTitle(tr(_SOLAR_WINDOW_NAME).format(version=SOLAR_WINDOW_VERSION))
         fit_window_to_screen(self, 1440, 900)
 
         self.theme = _get_theme()
@@ -2151,15 +2167,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # Quick-start guidance in the details drawer until the first result
         # replaces it; mirrors the numbered sidebar workflow.
         self.analysis_text.setPlainText(
-            "Welcome to Solar Image Analysis.\n"
-            "  1. Data Source — pick an observable and time range, then Fetch Records\n"
-            "     (or Upload FITS to load local files directly).\n"
-            "  2. Archive Results — check the rows you want and click Load Selected.\n"
-            "  3. Analysis — plot, difference, composite, measure and track CMEs;\n"
-            "     use the playback bar under the image to step through the sequence.\n"
-            "Tip: hover the image for solar coordinates (HCI lon/lat, R☉, position angle, pixel)."
+            tr("Welcome to Solar Image Analysis.\n"
+               "  1. Data Source — pick an observable and time range, then Fetch Records\n"
+               "     (or Upload FITS to load local files directly).\n"
+               "  2. Archive Results — check the rows you want and click Load Selected.\n"
+               "  3. Analysis — plot, difference, composite, measure and track CMEs;\n"
+               "     use the playback bar under the image to step through the sequence.\n"
+               "Tip: hover the image for solar coordinates (HCI lon/lat, R☉, position angle, pixel).")
         )
-        self.statusBar().showMessage("Ready.")
+        self.statusBar().showMessage(tr("Ready."))
 
     def _build_ui(self):
         central = QWidget(self)
@@ -2227,7 +2243,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.sidebar_toggle_btn.setFixedWidth(18)
         self.sidebar_toggle_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         self.sidebar_toggle_btn.setCursor(Qt.PointingHandCursor)
-        self.sidebar_toggle_btn.setToolTip("Hide the controls sidebar")
+        self.sidebar_toggle_btn.setToolTip(tr("Hide the controls sidebar"))
         self.sidebar_toggle_btn.clicked.connect(
             lambda: self._set_sidebar_collapsed(not getattr(self, "_sidebar_collapsed", False))
         )
@@ -2246,7 +2262,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # — on small screens there isn't room for both, and the readout must stay
         # legible while the cursor moves. This label is kept (hidden) as the
         # canonical current-title store used elsewhere.
-        self.plot_title_label = QLabel("No image data loaded.", header_bar)
+        self.plot_title_label = QLabel(tr("No image data loaded."), header_bar)
         self.plot_title_label.setObjectName("SolarPlotTitle")
         self.plot_title_label.hide()
         # Live cursor position: R☉ + position angle + pixel.
@@ -2255,20 +2271,20 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.coord_readout_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         # Shown while JP2 quicklook frames are loaded, so nobody mistakes their
         # display bytes for calibrated intensities.
-        self.quicklook_badge = QLabel("JP2 quicklook · not calibrated", header_bar)
+        self.quicklook_badge = QLabel(tr("JP2 quicklook · not calibrated"), header_bar)
         self.quicklook_badge.setObjectName("SolarQuicklookBadge")
         self.quicklook_badge.setToolTip(
-            "These frames are Helioviewer JPEG2000 quicklooks: 8-bit display values\n"
-            "with the instrument's own scaling, not calibrated data. Viewing,\n"
-            "differences, movies, geometry measurements and derotation work;\n"
-            "processing levels, light curves, region statistics and active-region\n"
-            "detection are disabled. Load FITS for photometry."
+            tr("These frames are Helioviewer JPEG2000 quicklooks: 8-bit display values\n"
+               "with the instrument's own scaling, not calibrated data. Viewing,\n"
+               "differences, movies, geometry measurements and derotation work;\n"
+               "processing levels, light curves, region statistics and active-region\n"
+               "detection are disabled. Load FITS for photometry.")
         )
         self.quicklook_badge.setVisible(False)
-        self.quick_mp4_btn = QPushButton("Export MP4")
+        self.quick_mp4_btn = QPushButton(tr("Export MP4"))
         self.quick_mp4_btn.setEnabled(False)
         self.quick_mp4_btn.setToolTip(
-            "One-click MP4 of the loaded sequence with the current display settings."
+            tr("One-click MP4 of the loaded sequence with the current display settings.")
         )
         top_row.addWidget(self.quicklook_badge)
         top_row.addWidget(self.coord_readout_label, 1)
@@ -2282,57 +2298,57 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # the window wider than the screen.
         measure_row = FlowLayout(measure_bar, spacing=6)
         measure_row.setContentsMargins(2, 0, 2, 0)
-        self.ruler_tool_btn = QPushButton("Ruler")
+        self.ruler_tool_btn = QPushButton(tr("Ruler"))
         self.ruler_tool_btn.setCheckable(True)
         self.ruler_tool_btn.setToolTip(
-            "Click two points to measure the plane-of-sky distance (arcsec / Mm / R☉)\n"
-            "and position angle (N→E)."
+            tr("Click two points to measure the plane-of-sky distance (arcsec / Mm / R☉)\n"
+               "and position angle (N→E).")
         )
-        self.profile_tool_btn = QPushButton("Profile")
+        self.profile_tool_btn = QPushButton(tr("Profile"))
         self.profile_tool_btn.setCheckable(True)
         self.profile_tool_btn.setToolTip(
-            "Click two points to plot the intensity along the cut (e.g. across a\n"
-            "loop, filament or CME front)."
+            tr("Click two points to plot the intensity along the cut (e.g. across a\n"
+               "loop, filament or CME front).")
         )
-        self.length_tool_btn = QPushButton("Length")
+        self.length_tool_btn = QPushButton(tr("Length"))
         self.length_tool_btn.setCheckable(True)
         self.length_tool_btn.setToolTip(
-            "Click along a feature (a filament, a loop) to measure its length over the\n"
-            "solar surface, corrected for foreshortening; double-click to finish.\n"
-            "Any part beyond the limb is measured in the plane of the sky."
+            tr("Click along a feature (a filament, a loop) to measure its length over the\n"
+               "solar surface, corrected for foreshortening; double-click to finish.\n"
+               "Any part beyond the limb is measured in the plane of the sky.")
         )
-        self.area_tool_btn = QPushButton("Area")
+        self.area_tool_btn = QPushButton(tr("Area"))
         self.area_tool_btn.setCheckable(True)
         self.area_tool_btn.setToolTip(
-            "Outline a region (polygon, lasso, ellipse or rectangle — chosen in the\n"
-            "Surface tab) to measure its area in MSH and Mm², corrected for\n"
-            "foreshortening. A threshold can pick out a sunspot's umbra and penumbra\n"
-            "or a bright arcade inside the outline."
+            tr("Outline a region (polygon, lasso, ellipse or rectangle — chosen in the\n"
+               "Surface tab) to measure its area in MSH and Mm², corrected for\n"
+               "foreshortening. A threshold can pick out a sunspot's umbra and penumbra\n"
+               "or a bright arcade inside the outline.")
         )
-        self.stats_tool_btn = QPushButton("Region Stats")
+        self.stats_tool_btn = QPushButton(tr("Region Stats"))
         self.stats_tool_btn.setToolTip(
-            "Summarise the crop rectangle: pixel count, mean/median/min/max/σ and\n"
-            "the intensity-weighted centroid (arcsec). Enable Rectangle crop to\n"
-            "choose the region first."
+            tr("Summarise the crop rectangle: pixel count, mean/median/min/max/σ and\n"
+               "the intensity-weighted centroid (arcsec). Enable Rectangle crop to\n"
+               "choose the region first.")
         )
-        self.height_time_btn = QPushButton("Track CME")
+        self.height_time_btn = QPushButton(tr("Track CME"))
         self.height_time_btn.setCheckable(True)
         self.height_time_btn.setToolTip(
-            "Continuous CME tracking: click the leading edge; the frame advances\n"
-            "automatically and each pick lands in the tracking table with a live\n"
-            "height–time fit. Works on any imager (EUVI/AIA/SUVI/COR/LASCO/HI)."
+            tr("Continuous CME tracking: click the leading edge; the frame advances\n"
+               "automatically and each pick lands in the tracking table with a live\n"
+               "height–time fit. Works on any imager (EUVI/AIA/SUVI/COR/LASCO/HI).")
         )
-        self.circle_tool_btn = QPushButton("Circle Fit")
+        self.circle_tool_btn = QPushButton(tr("Circle Fit"))
         self.circle_tool_btn.setCheckable(True)
         self.circle_tool_btn.setToolTip(
-            "CME circle fitting: click three or more points along the circular front\n"
-            "(an on-disk dome, or a coronagraph loop) and the least-squares circle is\n"
-            "drawn live. The CME is taken as a sphere resting on the surface, so\n"
-            "Commit Circle records its height as 1 R☉ + the circle's diameter and the\n"
-            "sequence builds a height–time plot with speed and acceleration."
+            tr("CME circle fitting: click three or more points along the circular front\n"
+               "(an on-disk dome, or a coronagraph loop) and the least-squares circle is\n"
+               "drawn live. The CME is taken as a sphere resting on the surface, so\n"
+               "Commit Circle records its height as 1 R☉ + the circle's diameter and the\n"
+               "sequence builds a height–time plot with speed and acceleration.")
         )
-        self.clear_measure_btn = QPushButton("Clear")
-        self.clear_measure_btn.setToolTip("Clear and reset all measurements: picks, table and overlays.")
+        self.clear_measure_btn = QPushButton(tr("Clear"))
+        self.clear_measure_btn.setToolTip(tr("Clear and reset all measurements: picks, table and overlays."))
         for btn in (
             self.ruler_tool_btn,
             self.profile_tool_btn,
@@ -2346,10 +2362,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             btn.setEnabled(False)
         # Master switch: the measurement tools and the CME tracking panel stay
         # unavailable until this is ticked (the panel is greyed out, not hidden).
-        self.measurements_check = QCheckBox("Measurements")
+        self.measurements_check = QCheckBox(tr("Measurements"))
         self.measurements_check.setToolTip(
-            "Enable the measurement tools (ruler, profile, length, area, region stats, CME\n"
-            "tracking) and make the CME tracking panel on the right available."
+            tr("Enable the measurement tools (ruler, profile, length, area, region stats, CME\n"
+               "tracking) and make the CME tracking panel on the right available.")
         )
         self.measurements_check.toggled.connect(self._on_measurements_toggled)
         measure_row.addWidget(self.measurements_check)
@@ -2363,21 +2379,21 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         measure_row.addWidget(self.clear_measure_btn)
         # Interactive pan/zoom of the loaded image; the zoom is kept while the
         # movie plays so a sequence can be reviewed zoomed-in.
-        self.pan_zoom_check = QCheckBox("Pan / Zoom")
+        self.pan_zoom_check = QCheckBox(tr("Pan / Zoom"))
         self.pan_zoom_check.setToolTip(
-            "Drag to pan and scroll to zoom the loaded image. The zoom is kept as\n"
-            "the movie plays; untick to snap back to the full frame."
+            tr("Drag to pan and scroll to zoom the loaded image. The zoom is kept as\n"
+               "the movie plays; untick to snap back to the full frame.")
         )
         self.pan_zoom_check.setEnabled(False)
         self.pan_zoom_check.toggled.connect(self._on_pan_zoom_toggled)
         # The same setting as North Up in the display options, where it is easy
         # to miss: right above the image, beside the other view control.
-        self.north_up_bar_check = QCheckBox("North Up")
+        self.north_up_bar_check = QCheckBox(tr("North Up"))
         self.north_up_bar_check.setChecked(True)
         self.north_up_bar_check.setToolTip(
-            "Show the image with solar north up and east left. Raw SDO/HMI frames are\n"
-            "stored upside down; turning them makes NOAA labels, the grid and the\n"
-            "coordinates point at the right spots. Same as North Up in the display options."
+            tr("Show the image with solar north up and east left. Raw SDO/HMI frames are\n"
+               "stored upside down; turning them makes NOAA labels, the grid and the\n"
+               "coordinates point at the right spots. Same as North Up in the display options.")
         )
         measure_row.addWidget(self.north_up_bar_check)
         measure_row.addWidget(self.pan_zoom_check)
@@ -2417,8 +2433,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.measure_side_tabs.setObjectName("SolarMeasureSideTabs")
         self.measure_side_tabs.setDocumentMode(False)
         self.measure_side_tabs.tabBar().setDrawBase(False)
-        self.measure_side_tabs.addTab(self.tracking_panel, "CME Tracking")
-        self.measure_side_tabs.addTab(self.surface_panel, "Surface")
+        self.measure_side_tabs.addTab(self.tracking_panel, tr("CME Tracking"))
+        self.measure_side_tabs.addTab(self.surface_panel, tr("Surface"))
         self.plot_splitter = QSplitter(Qt.Horizontal)
         self.plot_splitter.addWidget(self.plot_canvas_stack)
         self.plot_splitter.addWidget(self.measure_side_tabs)
@@ -2450,15 +2466,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         details_layout.setContentsMargins(0, 0, 0, 0)
         details_layout.setSpacing(2)
         self.details_toggle_btn = QToolButton()
-        self.details_toggle_btn.setText("Details")
+        self.details_toggle_btn.setText(tr("Details"))
         self.details_toggle_btn.setCheckable(True)
         self.details_toggle_btn.setChecked(True)
         self.details_toggle_btn.setArrowType(Qt.DownArrow)
         self.details_toggle_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.details_toggle_btn.setAutoRaise(True)
         self.details_toggle_btn.setToolTip(
-            "Operation results and warnings. Drag the divider above to resize; "
-            "click to collapse."
+            tr("Operation results and warnings. Drag the divider above to resize; "
+               "click to collapse.")
         )
         self.details_toggle_btn.toggled.connect(self._on_details_toggled)
         details_layout.addWidget(self.details_toggle_btn)
@@ -2515,11 +2531,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.pause_btn = QPushButton()
         self.next_btn = QPushButton()
         transport = (
-            (self.rewind_btn, QStyle.SP_MediaSkipBackward, "Rewind to the first frame"),
-            (self.prev_btn, QStyle.SP_MediaSeekBackward, "Previous frame"),
-            (self.play_btn, QStyle.SP_MediaPlay, "Play the sequence"),
-            (self.pause_btn, QStyle.SP_MediaPause, "Pause"),
-            (self.next_btn, QStyle.SP_MediaSeekForward, "Next frame"),
+            (self.rewind_btn, QStyle.SP_MediaSkipBackward, tr("Rewind to the first frame")),
+            (self.prev_btn, QStyle.SP_MediaSeekBackward, tr("Previous frame")),
+            (self.play_btn, QStyle.SP_MediaPlay, tr("Play the sequence")),
+            (self.pause_btn, QStyle.SP_MediaPause, tr("Pause")),
+            (self.next_btn, QStyle.SP_MediaSeekForward, tr("Next frame")),
         )
         for btn, icon, tip in transport:
             btn.setIcon(self.style().standardIcon(icon))
@@ -2532,16 +2548,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.frame_slider = QSlider(Qt.Horizontal)
         self.frame_slider.setRange(0, 0)
         self.frame_slider.setEnabled(False)
-        self.frame_slider.setToolTip("Scrub through the loaded frame sequence.")
+        self.frame_slider.setToolTip(tr("Scrub through the loaded frame sequence."))
         layout.addWidget(self.frame_slider, 1)
-        self.frame_label = QLabel("Frame 0 / 0")
+        self.frame_label = QLabel(tr("Frame 0 / 0"))
         self.frame_label.setObjectName("SolarFrameLabel")
         self.frame_label.setMinimumWidth(96)
         self.frame_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         layout.addWidget(self.frame_label)
 
         layout.addSpacing(8)
-        speed_label = QLabel("Speed")
+        speed_label = QLabel(tr("Speed"))
         speed_label.setObjectName("SolarFieldLabel")
         layout.addWidget(speed_label)
         self.fps_spin = QDoubleSpinBox()
@@ -2551,7 +2567,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.fps_spin.setValue(8.0)
         self.fps_spin.setSuffix(" fps")
         self.fps_spin.setToolTip(
-            "Frames per second — used for playback here and for exported movies."
+            tr("Frames per second — used for playback here and for exported movies.")
         )
         layout.addWidget(self.fps_spin)
         return bar
@@ -2595,7 +2611,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._sidebar_collapsed = collapsed
         self.sidebar_toggle_btn.setArrowType(Qt.RightArrow if collapsed else Qt.LeftArrow)
         self.sidebar_toggle_btn.setToolTip(
-            "Show the controls sidebar" if collapsed else "Hide the controls sidebar"
+            tr("Show the controls sidebar") if collapsed else tr("Hide the controls sidebar")
         )
         if collapsed:
             self.controls_scroll.setMinimumWidth(0)
@@ -2633,27 +2649,27 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def _build_menu_bar(self) -> None:
         # The one project: these act on the main window's .efaproj, which holds
         # this window's analysis alongside the radio and GCS work.
-        self.project_menu = self.menuBar().addMenu("Project")
-        self.open_project_action = QAction("Open Project…", self)
-        self.save_project_action = QAction("Save Project", self)
+        self.project_menu = self.menuBar().addMenu(tr("Project"))
+        self.open_project_action = QAction(tr("Open Project…"), self)
+        self.save_project_action = QAction(tr("Save Project"), self)
         self.save_project_action.setShortcut("Ctrl+S")
-        self.save_project_as_action = QAction("Save Project As…", self)
+        self.save_project_as_action = QAction(tr("Save Project As…"), self)
         self.save_project_as_action.setShortcut("Ctrl+Shift+S")
         self.project_menu.addAction(self.open_project_action)
         self.project_menu.addSeparator()
         self.project_menu.addAction(self.save_project_action)
         self.project_menu.addAction(self.save_project_as_action)
 
-        self.data_menu = self.menuBar().addMenu("Data")
-        self.fetch_action = QAction("Fetch Archive Records", self)
-        self.find_latest_action = QAction("Find Latest Available", self)
-        self.live_preview_action = QAction("SOHO Live Preview (Helioviewer)", self)
-        self.load_selected_action = QAction("Load Selected (to cache)", self)
-        self.save_disk_action = QAction("Save Selected to Disk…", self)
-        self.upload_action = QAction("Upload FITS Files", self)
-        self.use_analyzer_action = QAction("Use Analyzer Window", self)
-        self.stop_action = QAction("Stop Download/Search", self)
-        self.reset_all_action = QAction("Reset All (clear cache && defaults)", self)
+        self.data_menu = self.menuBar().addMenu(tr("Data"))
+        self.fetch_action = QAction(tr("Fetch Archive Records"), self)
+        self.find_latest_action = QAction(tr("Find Latest Available"), self)
+        self.live_preview_action = QAction(tr("SOHO Live Preview (Helioviewer)"), self)
+        self.load_selected_action = QAction(tr("Load Selected (to cache)"), self)
+        self.save_disk_action = QAction(tr("Save Selected to Disk…"), self)
+        self.upload_action = QAction(tr("Upload FITS Files"), self)
+        self.use_analyzer_action = QAction(tr("Use Analyzer Window"), self)
+        self.stop_action = QAction(tr("Stop Download/Search"), self)
+        self.reset_all_action = QAction(tr("Reset All (clear cache && defaults)"), self)
         for action in (
             self.fetch_action,
             self.find_latest_action,
@@ -2668,15 +2684,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.data_menu.addSeparator()
         self.data_menu.addAction(self.reset_all_action)
 
-        self.analysis_menu = self.menuBar().addMenu("Analysis")
-        self.plot_action = QAction("Plot Frames", self)
-        self.running_diff_action = QAction("Running Difference", self)
-        self.composite_action = QAction("Composite", self)
-        self.detect_regions_action = QAction("Identify Active Regions", self)
-        self.labels_action = QAction("Fetch NOAA/HEK Labels", self)
-        self.compare_viewpoint_action = QAction("Compare Viewpoint…", self)
-        self.gcs_fitting_action = QAction("GCS CME Fitting…", self)
-        self.reset_frames_action = QAction("Reset Loaded Frames", self)
+        self.analysis_menu = self.menuBar().addMenu(tr("Analysis"))
+        self.plot_action = QAction(tr("Plot Frames"), self)
+        self.running_diff_action = QAction(tr("Running Difference"), self)
+        self.composite_action = QAction(tr("Composite"), self)
+        self.detect_regions_action = QAction(tr("Identify Active Regions"), self)
+        self.labels_action = QAction(tr("Fetch NOAA/HEK Labels"), self)
+        self.compare_viewpoint_action = QAction(tr("Compare Viewpoint…"), self)
+        self.gcs_fitting_action = QAction(tr("GCS CME Fitting…"), self)
+        self.reset_frames_action = QAction(tr("Reset Loaded Frames"), self)
         for action in (
             self.plot_action,
             self.running_diff_action,
@@ -2689,13 +2705,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         ):
             self.analysis_menu.addAction(action)
 
-        self.movie_menu = self.menuBar().addMenu("Movie")
-        self.rewind_action = QAction("Rewind", self)
-        self.previous_action = QAction("Back", self)
-        self.play_action = QAction("Play", self)
-        self.pause_action = QAction("Pause", self)
-        self.next_action = QAction("Forward", self)
-        self.build_movie_action = QAction("Build Movie", self)
+        self.movie_menu = self.menuBar().addMenu(tr("Movie"))
+        self.rewind_action = QAction(tr("Rewind"), self)
+        self.previous_action = QAction(tr("Back"), self)
+        self.play_action = QAction(tr("Play"), self)
+        self.pause_action = QAction(tr("Pause"), self)
+        self.next_action = QAction(tr("Forward"), self)
+        self.build_movie_action = QAction(tr("Build Movie"), self)
         for action in (
             self.rewind_action,
             self.previous_action,
@@ -2706,11 +2722,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         ):
             self.movie_menu.addAction(action)
 
-        self.export_menu = self.menuBar().addMenu("Export")
-        self.export_plot_action = QAction("Export Plot", self)
-        self.export_crop_action = QAction("Export Cropped FITS", self)
-        self.export_regions_action = QAction("Export Regions CSV", self)
-        self.quick_mp4_action = QAction("Export MP4", self)
+        self.export_menu = self.menuBar().addMenu(tr("Export"))
+        self.export_plot_action = QAction(tr("Export Plot"), self)
+        self.export_crop_action = QAction(tr("Export Cropped FITS"), self)
+        self.export_regions_action = QAction(tr("Export Regions CSV"), self)
+        self.quick_mp4_action = QAction(tr("Export MP4"), self)
         for action in (
             self.export_plot_action,
             self.export_crop_action,
@@ -2720,8 +2736,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self.export_menu.addAction(action)
 
         # "About" is its own top-level menu, sitting to the right of Export.
-        self.about_menu = self.menuBar().addMenu("About")
-        self.about_action = QAction("About Solar Image Analysis…", self)
+        self.about_menu = self.menuBar().addMenu(tr("About"))
+        self.about_action = QAction(tr("About Solar Image Analysis…"), self)
         # macOS auto-relocates actions whose text looks like "About…" into the
         # native application menu (the default TextHeuristicRole), which would
         # make this vanish from the window's own menu bar. NoRole keeps it here,
@@ -2736,18 +2752,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Beta notice for the solar image analysis window with a link to report
         issues on GitHub."""
         box = QMessageBox(self)
-        box.setWindowTitle("About Solar Image Analysis")
+        box.setWindowTitle(tr("About Solar Image Analysis"))
         box.setIcon(QMessageBox.Information)
         box.setTextFormat(Qt.RichText)
-        box.setText(f"<b>Solar Image Analysis</b><br>{SOLAR_WINDOW_VERSION} (Experimental)")
+        box.setText(tr("<b>Solar Image Analysis</b><br>{solar_window_version} (Experimental)").format(solar_window_version=SOLAR_WINDOW_VERSION))
         box.setInformativeText(
-            "<p>This window is an <b>experimental beta</b> feature. Some tools may be "
-            "incomplete, change between releases, or behave unexpectedly &mdash; please "
-            "double-check any results before relying on them for scientific work.</p>"
-            "<p>Found a bug or have a suggestion? Please submit it via GitHub issues at "
-            f'<a href="{SOLAR_ISSUES_URL}">{SOLAR_ISSUES_URL}</a>. '
-            "Including the steps to reproduce and, where possible, the data you were "
-            "working with helps a great deal.</p>"
+            tr("<p>This window is an <b>experimental beta</b> feature. Some tools may be incomplete, change "
+               "between releases, or behave unexpectedly &mdash; please double-check any results before "
+               "relying on them for scientific work.</p><p>Found a bug or have a suggestion? Please submit it "
+               "via GitHub issues at <a href=\"{solar_issues_url}\">{solar_issues_url}</a>. Including the "
+               "steps to reproduce and, where possible, the data you were working with helps a great deal.</p>").format(solar_issues_url=SOLAR_ISSUES_URL)
         )
         # Make the issues link clickable and open in the user's browser.
         label = box.findChild(QLabel, "qt_msgbox_informativelabel")
@@ -3196,7 +3210,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         return self.palette().color(self.backgroundRole()).lightness() < 128
 
     def _build_data_source_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Data Source")
+        group = QGroupBox(tr("Data Source"))
         self.data_source_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -3205,34 +3219,34 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.setColumnStretch(1, 1)
         parent_layout.addWidget(group)
 
-        self.search_btn = QPushButton("Fetch Records")
+        self.search_btn = QPushButton(tr("Fetch Records"))
         self.search_btn.setObjectName("SolarPrimaryAction")
         self.search_btn.setToolTip(
-            "Search the archive for the selected observable and time range.\n"
-            "Matching records appear below in Archive Results."
+            tr("Search the archive for the selected observable and time range.\n"
+               "Matching records appear below in Archive Results.")
         )
-        self.find_latest_btn = QPushButton("Find Latest")
+        self.find_latest_btn = QPushButton(tr("Find Latest"))
         self.find_latest_btn.setToolTip(
-            "Jump to the newest data actually available in the archive for the selected observable.\n"
-            "Especially useful for SOHO/LASCO, whose calibrated FITS archive can lag real time by many\n"
-            "months. This scans the archive backwards and may take up to a minute or two."
+            tr("Jump to the newest data actually available in the archive for the selected observable.\n"
+               "Especially useful for SOHO/LASCO, whose calibrated FITS archive can lag real time by many\n"
+               "months. This scans the archive backwards and may take up to a minute or two.")
         )
-        self.live_preview_btn = QPushButton("Live Preview (Helioviewer)")
+        self.live_preview_btn = QPushButton(tr("Live Preview (Helioviewer)"))
         self.live_preview_btn.setToolTip(
-            "Show the newest SOHO/LASCO C2/C3 or SOHO/EIT quicklook image from Helioviewer\n"
-            "(updated within ~an hour). A near-real-time browse image for situational\n"
-            "awareness — not analysis-grade FITS."
+            tr("Show the newest SOHO/LASCO C2/C3 or SOHO/EIT quicklook image from Helioviewer\n"
+               "(updated within ~an hour). A near-real-time browse image for situational\n"
+               "awareness — not analysis-grade FITS.")
         )
-        self.load_local_btn = QPushButton("Upload FITS…")
-        self.load_local_btn.setToolTip("Load solar FITS files straight from disk — no archive search needed.")
-        self.use_analyzer_btn = QPushButton("Use Analyzer Time Window")
+        self.load_local_btn = QPushButton(tr("Upload FITS…"))
+        self.load_local_btn.setToolTip(tr("Load solar FITS files straight from disk — no archive search needed."))
+        self.use_analyzer_btn = QPushButton(tr("Use Analyzer Time Window"))
         self.use_analyzer_btn.setToolTip(
-            "Copy the start/end times from the main e-Callisto analyzer window, so the\n"
-            "solar images match the radio burst you are looking at."
+            tr("Copy the start/end times from the main e-Callisto analyzer window, so the\n"
+               "solar images match the radio burst you are looking at.")
         )
-        self.stop_btn = QPushButton("Stop")
+        self.stop_btn = QPushButton(tr("Stop", "button"))
         self.stop_btn.setEnabled(False)
-        self.stop_btn.setToolTip("Cancel the running search or download. Completed files stay in the cache.")
+        self.stop_btn.setToolTip(tr("Cancel the running search or download. Completed files stay in the cache."))
 
         # Observable selector: AIA EUV/UV channels, HMI line-of-sight products,
         # SOHO/LASCO coronagraph detectors, STEREO/SECCHI detectors and GOES/SUVI
@@ -3241,12 +3255,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # ("SECCHI", (spacecraft, detector, wavelength_or_None)) or ("SUVI", wavelength_float).
         self.wavelength_combo = QComboBox()
         self.wavelength_combo.setToolTip(
-            "Choose the observable: an SDO/AIA wavelength, an SDO/HMI product, a "
-            "SOHO/LASCO coronagraph, a STEREO/SECCHI detector (EUVI/COR1/COR2/HI1/HI2) "
-            "or a GOES/SUVI passband."
+            tr("Choose the observable: an SDO/AIA wavelength, an SDO/HMI product, a "
+               "SOHO/LASCO coronagraph, a STEREO/SECCHI detector (EUVI/COR1/COR2/HI1/HI2) "
+               "or a GOES/SUVI passband.")
         )
         populate_observable_combo(self.wavelength_combo)
-        self.wavelength_combo.setCurrentText("AIA 193 A")
+        self.wavelength_combo.setCurrentIndex(self.wavelength_combo.findText(tr("AIA {value} A").format(value=193)))
 
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
         start_default = now - timedelta(hours=2)
@@ -3259,14 +3273,14 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.sample_seconds_spin = QSpinBox()
         self.sample_seconds_spin.setRange(0, 3600)
         self.sample_seconds_spin.setValue(120)
-        self.sample_seconds_spin.setToolTip("Temporal cadence in seconds. High resolution still uses this cadence to limit frame count.")
+        self.sample_seconds_spin.setToolTip(tr("Temporal cadence in seconds. High resolution still uses this cadence to limit frame count."))
         self.max_records_spin = QSpinBox()
         self.max_records_spin.setRange(1, 5000)
         self.max_records_spin.setValue(120)
-        self.high_resolution_check = QCheckBox("High resolution AIA (best crop)")
+        self.high_resolution_check = QCheckBox(tr("High resolution AIA (best crop)"))
         self.high_resolution_check.setChecked(False)
         self.high_resolution_check.setToolTip(
-            "Request SunPy/VSO full-resolution AIA products. Files are larger, but cropped views preserve more detail."
+            tr("Request SunPy/VSO full-resolution AIA products. Files are larger, but cropped views preserve more detail.")
         )
 
         # What to download: the archive's full FITS, a reduced FITS, or a
@@ -3274,23 +3288,23 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # does not offer are greyed out with the reason as their tooltip.
         self.product_combo = QComboBox()
         for product in PRODUCTS:
-            self.product_combo.addItem(PRODUCT_LABELS[product], userData=product)
+            self.product_combo.addItem(tr(PRODUCT_LABELS[product]), userData=product)
         self.product_combo.setToolTip(
-            "FITS · full resolution: the archive's own calibrated files (largest, slowest).\n"
-            "FITS · reduced size: smaller SDO FITS — AIA synoptic 1024² frames (no e-mail)\n"
-            "  or JSOC server-side binning/cutouts (needs the JSOC e-mail).\n"
-            "JP2 · quicklook: Helioviewer JPEG2000 browse images — a few hundred KB each and\n"
-            "  listed in seconds. Their pixels are 8-bit display values, so they are for\n"
-            "  inspection; intensity-based tools are disabled for them."
+            tr("FITS · full resolution: the archive's own calibrated files (largest, slowest).\n"
+               "FITS · reduced size: smaller SDO FITS — AIA synoptic 1024² frames (no e-mail)\n"
+               "  or JSOC server-side binning/cutouts (needs the JSOC e-mail).\n"
+               "JP2 · quicklook: Helioviewer JPEG2000 browse images — a few hundred KB each and\n"
+               "  listed in seconds. Their pixels are 8-bit display values, so they are for\n"
+               "  inspection; intensity-based tools are disabled for them.")
         )
         self.jp2_size_combo = QComboBox()
         for max_px in JP2_MAX_PX_OPTIONS:
-            self.jp2_size_combo.addItem(JP2_MAX_PX_LABELS[max_px], userData=max_px)
+            self.jp2_size_combo.addItem(tr(JP2_MAX_PX_LABELS[max_px]), userData=max_px)
         self.jp2_size_combo.setCurrentIndex(self.jp2_size_combo.findData(DEFAULT_JP2_MAX_PX))
         self.jp2_size_combo.setToolTip(
-            "Largest side a JP2 frame is decoded to. JPEG2000 decodes at ½ or ¼ size\n"
-            "almost for free, which keeps long AIA/HMI sequences (4096² natively) light.\n"
-            "The download is the same either way; coordinates stay exact."
+            tr("Largest side a JP2 frame is decoded to. JPEG2000 decodes at ½ or ¼ size\n"
+               "almost for free, which keeps long AIA/HMI sequences (4096² natively) light.\n"
+               "The download is the same either way; coordinates stay exact.")
         )
         # The product the user picked. The combo can show another one when the
         # observable does not offer it (SUVI has no JP2), and returns to this
@@ -3300,34 +3314,34 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._syncing_product = False
 
         self.source_combo = QComboBox()
-        self.source_combo.addItem("Auto (JSOC → VSO)", userData="auto")
-        self.source_combo.addItem("JSOC (fast)", userData="jsoc")
-        self.source_combo.addItem("VSO (classic)", userData="vso")
+        self.source_combo.addItem(tr("Auto (JSOC → VSO)"), userData="auto")
+        self.source_combo.addItem(tr("JSOC (fast)"), userData="jsoc")
+        self.source_combo.addItem(tr("VSO (classic)"), userData="vso")
         self.source_combo.setToolTip(
-            "JSOC returns direct, compressed AIA files and is usually much faster than VSO.\n"
-            "Auto tries JSOC first and falls back to VSO automatically.\n"
-            "JSOC requires a one-time registered notify e-mail (set at right)."
+            tr("JSOC returns direct, compressed AIA files and is usually much faster than VSO.\n"
+               "Auto tries JSOC first and falls back to VSO automatically.\n"
+               "JSOC requires a one-time registered notify e-mail (set at right).")
         )
         self.jsoc_email_edit = QLineEdit()
-        self.jsoc_email_edit.setPlaceholderText("you@example.org (register at JSOC)")
+        self.jsoc_email_edit.setPlaceholderText(tr("you@example.org (register at JSOC)"))
         self.jsoc_email_edit.setToolTip(
-            "Your JSOC export e-mail. Register once (free) at:\n"
-            "https://jsoc.stanford.edu/ajax/register_email.html"
+            tr("Your JSOC export e-mail. Register once (free) at:\n"
+               "https://jsoc.stanford.edu/ajax/register_email.html")
         )
 
         self.frame_size_combo = QComboBox()
-        self.frame_size_combo.addItem("Full disk (4096²)", userData=SIZE_FULL)
-        self.frame_size_combo.addItem("Synoptic 1024² (no e-mail)", userData=SIZE_SYNOPTIC)
-        self.frame_size_combo.addItem("Binned ½ (2048²)", userData=SIZE_BIN2)
-        self.frame_size_combo.addItem("Binned ¼ (1024²)", userData=SIZE_BIN4)
-        self.frame_size_combo.addItem("Cutout (region)", userData=SIZE_CUTOUT)
+        self.frame_size_combo.addItem(tr("Full disk (4096²)"), userData=SIZE_FULL)
+        self.frame_size_combo.addItem(tr("Synoptic 1024² (no e-mail)"), userData=SIZE_SYNOPTIC)
+        self.frame_size_combo.addItem(tr("Binned ½ (2048²)"), userData=SIZE_BIN2)
+        self.frame_size_combo.addItem(tr("Binned ¼ (1024²)"), userData=SIZE_BIN4)
+        self.frame_size_combo.addItem(tr("Cutout (region)"), userData=SIZE_CUTOUT)
         self.frame_size_combo.setToolTip(
-            "Smaller frames download much faster.\n"
-            "Synoptic: JSOC's 1024² level-1.5 AIA archive over plain HTTP, no e-mail\n"
-            "  needed (2-min cadence; about a week behind real time, with a 3-min\n"
-            "  near-real-time set covering the latest days).\n"
-            "Binned and cutout frames are produced server-side by JSOC, so only the\n"
-            "  reduced data is transferred (these need the JSOC e-mail)."
+            tr("Smaller frames download much faster.\n"
+               "Synoptic: JSOC's 1024² level-1.5 AIA archive over plain HTTP, no e-mail\n"
+               "  needed (2-min cadence; about a week behind real time, with a 3-min\n"
+               "  near-real-time set covering the latest days).\n"
+               "Binned and cutout frames are produced server-side by JSOC, so only the\n"
+               "  reduced data is transferred (these need the JSOC e-mail).")
         )
 
         # Cutout centre/box (arcsec from disk centre), shown only for Cutout mode.
@@ -3342,12 +3356,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.cutout_h_spin = self._make_arcsec_spin(500.0)
         for spin in (self.cutout_w_spin, self.cutout_h_spin):
             spin.setRange(20.0, 2400.0)
-        cutout_layout.addWidget(QLabel("Centre X″"), 0, 0)
-        cutout_layout.addWidget(QLabel("Centre Y″"), 0, 1)
+        cutout_layout.addWidget(QLabel(tr("Centre X″")), 0, 0)
+        cutout_layout.addWidget(QLabel(tr("Centre Y″")), 0, 1)
         cutout_layout.addWidget(self.cutout_x_spin, 1, 0)
         cutout_layout.addWidget(self.cutout_y_spin, 1, 1)
-        cutout_layout.addWidget(QLabel("Width″"), 2, 0)
-        cutout_layout.addWidget(QLabel("Height″"), 2, 1)
+        cutout_layout.addWidget(QLabel(tr("Width″")), 2, 0)
+        cutout_layout.addWidget(QLabel(tr("Height″")), 2, 1)
         cutout_layout.addWidget(self.cutout_w_spin, 3, 0)
         cutout_layout.addWidget(self.cutout_h_spin, 3, 1)
         self.cutout_widget.setVisible(False)
@@ -3357,20 +3371,20 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.size_estimate_label.setObjectName("SizeEstimateLabel")
 
         row = 0
-        layout.addWidget(self._field_label("Observable"), row, 0, 1, 2)
+        layout.addWidget(self._field_label(tr("Observable")), row, 0, 1, 2)
         row += 1
         layout.addWidget(self.wavelength_combo, row, 0, 1, 2)
 
         row += 1
-        layout.addWidget(self._field_label("Start (UTC)"), row, 0)
-        layout.addWidget(self._field_label("End (UTC)"), row, 1)
+        layout.addWidget(self._field_label(tr("Start (UTC)")), row, 0)
+        layout.addWidget(self._field_label(tr("End (UTC)")), row, 1)
         row += 1
         layout.addWidget(self.start_dt_edit, row, 0)
         layout.addWidget(self.end_dt_edit, row, 1)
 
         row += 1
-        layout.addWidget(self._field_label("Cadence (s)"), row, 0)
-        layout.addWidget(self._field_label("Max records"), row, 1)
+        layout.addWidget(self._field_label(tr("Cadence (s)")), row, 0)
+        layout.addWidget(self._field_label(tr("Max records")), row, 1)
         row += 1
         layout.addWidget(self.sample_seconds_spin, row, 0)
         layout.addWidget(self.max_records_spin, row, 1)
@@ -3379,20 +3393,20 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.addWidget(self.use_analyzer_btn, row, 0, 1, 2)
 
         row += 1
-        layout.addWidget(self._subheading("Download options"), row, 0, 1, 2)
+        layout.addWidget(self._subheading(tr("Download options")), row, 0, 1, 2)
         row += 1
-        layout.addWidget(self._field_label("Product"), row, 0, 1, 2)
+        layout.addWidget(self._field_label(tr("Product")), row, 0, 1, 2)
         row += 1
         layout.addWidget(self.product_combo, row, 0, 1, 2)
         row += 1
-        layout.addWidget(self._field_label("Source"), row, 0)
-        layout.addWidget(self._field_label("JSOC notify e-mail"), row, 1)
+        layout.addWidget(self._field_label(tr("Source")), row, 0)
+        layout.addWidget(self._field_label(tr("JSOC notify e-mail")), row, 1)
         row += 1
         layout.addWidget(self.source_combo, row, 0)
         layout.addWidget(self.jsoc_email_edit, row, 1)
 
         row += 1
-        layout.addWidget(self._field_label("Frame size"), row, 0)
+        layout.addWidget(self._field_label(tr("Frame size")), row, 0)
         # One cell, two combos: the FITS sizes, or the JP2 decode size.
         self.frame_size_stack = QStackedWidget()
         self.frame_size_stack.addWidget(self.frame_size_combo)
@@ -3416,7 +3430,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.addWidget(self.live_preview_btn, row, 0, 1, 2)
 
     def _build_archive_results_group(self, parent_layout: QVBoxLayout) -> None:
-        self.archive_results_group = QGroupBox("Archive Results")
+        self.archive_results_group = QGroupBox(tr("Archive Results"))
         self.archive_results_group.setMinimumHeight(300)
         self.archive_results_group.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout = QVBoxLayout(self.archive_results_group)
@@ -3424,32 +3438,32 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.setSpacing(8)
         parent_layout.addWidget(self.archive_results_group)
 
-        self.archive_results_status_label = QLabel("Run Fetch to list matching archive files.")
+        self.archive_results_status_label = QLabel(tr("Run Fetch to list matching archive files."))
         self.archive_results_status_label.setObjectName("SolarResultsStatus")
         self.archive_results_status_label.setWordWrap(True)
         layout.addWidget(self.archive_results_status_label)
 
-        table_controls = QHBoxLayout()
-        table_controls.setContentsMargins(0, 0, 0, 0)
-        self.select_all_results_btn = QPushButton("Select All")
-        self.deselect_all_results_btn = QPushButton("Deselect All")
-        self.save_disk_btn = QPushButton("Save to Disk…")
+        self.select_all_results_btn = QPushButton(tr("Select All"))
+        self.deselect_all_results_btn = QPushButton(tr("Deselect All"))
+        self.save_disk_btn = QPushButton(tr("Save to Disk…"))
         self.save_disk_btn.setToolTip(
-            "Download the checked rows to a folder you choose (kept on disk).\n"
-            "Use 'Load Selected' instead to download into the working cache."
+            tr("Download the checked rows to a folder you choose (kept on disk).\n"
+               "Use 'Load Selected' instead to download into the working cache.")
         )
         self.select_all_results_btn.setEnabled(False)
         self.deselect_all_results_btn.setEnabled(False)
         self.save_disk_btn.setEnabled(False)
-        table_controls.addWidget(self.select_all_results_btn)
-        table_controls.addWidget(self.deselect_all_results_btn)
-        table_controls.addStretch(1)
-        table_controls.addWidget(self.save_disk_btn)
-        layout.addLayout(table_controls)
+        select_buttons = QWidget()
+        select_row = QHBoxLayout(select_buttons)
+        select_row.setContentsMargins(0, 0, 0, 0)
+        select_row.addWidget(self.select_all_results_btn)
+        select_row.addWidget(self.deselect_all_results_btn)
+        select_row.addStretch(1)
+        layout.addWidget(ResponsiveRow([(select_buttons, 1), (self.save_disk_btn, 0)]))
 
         self.results_table = QTableWidget(0, 5)
         self.results_table.setObjectName("SolarArchiveResultsTable")
-        self.results_table.setHorizontalHeaderLabels(["Use", "Start UTC", "Source", "Size", "File ID"])
+        self.results_table.setHorizontalHeaderLabels([tr("Use"), tr("Start UTC"), tr("Source"), tr("Size"), tr("File ID")])
         self.results_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.results_table.setSelectionMode(QTableWidget.ExtendedSelection)
         self.results_table.setMinimumHeight(225)
@@ -3469,16 +3483,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.addWidget(self.results_table)
 
         # The step-2 action sits right under the table it acts on.
-        self.download_load_btn = QPushButton("Load Selected")
+        self.download_load_btn = QPushButton(tr("Load Selected"))
         self.download_load_btn.setObjectName("SolarPrimaryAction")
         self.download_load_btn.setEnabled(False)
         self.download_load_btn.setToolTip(
-            "Download the checked rows into the working cache and load them for analysis."
+            tr("Download the checked rows into the working cache and load them for analysis.")
         )
         layout.addWidget(self.download_load_btn)
 
     def _build_mode_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Analysis")
+        group = QGroupBox(tr("Analysis"))
         self.mode_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -3486,46 +3500,46 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         parent_layout.addWidget(group)
 
         # What is actually in memory right now (instrument, frame count, config).
-        self.load_summary_label = QLabel("No data loaded.")
+        self.load_summary_label = QLabel(tr("No data loaded."))
         self.load_summary_label.setObjectName("SolarLoadSummary")
         self.load_summary_label.setWordWrap(True)
 
-        self.plot_mode_btn = QPushButton("Plot Frames")
+        self.plot_mode_btn = QPushButton(tr("Plot Frames"))
         self.plot_mode_btn.setObjectName("SolarPrimaryAction")
-        self.plot_mode_btn.setToolTip("Render the loaded solar frame sequence in the embedded plot area.")
-        self.difference_mode_btn = QPushButton("Running Diff")
-        self.base_diff_btn = QPushButton("Base Diff")
-        self.base_diff_btn.setToolTip("Show each frame minus the first frame (eruptions, dimmings, EUV waves).")
-        self.composite_btn = QPushButton("Composite")
+        self.plot_mode_btn.setToolTip(tr("Render the loaded solar frame sequence in the embedded plot area."))
+        self.difference_mode_btn = QPushButton(tr("Running Diff"))
+        self.base_diff_btn = QPushButton(tr("Base Diff"))
+        self.base_diff_btn.setToolTip(tr("Show each frame minus the first frame (eruptions, dimmings, EUV waves)."))
+        self.composite_btn = QPushButton(tr("Composite"))
         self.composite_btn.setToolTip(
-            "AIA RGB tri-colour from the first 3 frames — or, with a magnetogram overlay\n"
-            "loaded, AIA with HMI polarity contours (red = +, blue = −)."
+            tr("AIA RGB tri-colour from the first 3 frames — or, with a magnetogram overlay\n"
+               "loaded, AIA with HMI polarity contours (red = +, blue = −).")
         )
-        self.magnetogram_btn = QPushButton("Mag Overlay…")
+        self.magnetogram_btn = QPushButton(tr("Mag Overlay…"))
         self.magnetogram_btn.setToolTip(
-            "Load an HMI magnetogram FITS to overlay as ± polarity contours on the\n"
-            "current AIA frame when you click Composite."
+            tr("Load an HMI magnetogram FITS to overlay as ± polarity contours on the\n"
+               "current AIA frame when you click Composite.")
         )
         self.mag_threshold_spin = QSpinBox()
         self.mag_threshold_spin.setRange(10, 2000)
         self.mag_threshold_spin.setSingleStep(10)
         self.mag_threshold_spin.setValue(100)
         self.mag_threshold_spin.setSuffix(" G")
-        self.mag_threshold_spin.setToolTip("Magnetogram contour level (Gauss).")
-        self.lightcurve_btn = QPushButton("Light Curve")
+        self.mag_threshold_spin.setToolTip(tr("Magnetogram contour level (Gauss)."))
+        self.lightcurve_btn = QPushButton(tr("Light Curve"))
         self.lightcurve_btn.setToolTip(
-            "Plot region intensity (DN/s) vs time, with the e-Callisto radio burst window overlaid\n"
-            "so the EUV brightening can be timed against the radio burst."
+            tr("Plot region intensity (DN/s) vs time, with the e-Callisto radio burst window overlaid\n"
+               "so the EUV brightening can be timed against the radio burst.")
         )
-        self.detect_regions_btn = QPushButton("Active Regions")
-        self.fetch_labels_btn = QPushButton("NOAA/HEK Labels")
-        self.compare_viewpoint_btn = QPushButton("Compare Viewpoint…")
+        self.detect_regions_btn = QPushButton(tr("Active Regions"))
+        self.fetch_labels_btn = QPushButton(tr("NOAA/HEK Labels"))
+        self.compare_viewpoint_btn = QPushButton(tr("Compare Viewpoint…"))
         self.compare_viewpoint_btn.setToolTip(
-            "Fetch a second observable near this frame's time (e.g. STEREO vs the\n"
-            "Earth view), reproject it onto the current view and compare side-by-side\n"
-            "with a blink toggle."
+            tr("Fetch a second observable near this frame's time (e.g. STEREO vs the\n"
+               "Earth view), reproject it onto the current view and compare side-by-side\n"
+               "with a blink toggle.")
         )
-        self.reset_loaded_btn = QPushButton("Reset Frames")
+        self.reset_loaded_btn = QPushButton(tr("Reset Frames"))
         layout.addWidget(self.load_summary_label, 0, 0, 1, 2)
         layout.addWidget(self.plot_mode_btn, 1, 0, 1, 2)
         layout.addWidget(self.difference_mode_btn, 2, 0)
@@ -3540,40 +3554,40 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.addWidget(self.reset_loaded_btn, 7, 0, 1, 2)
 
     def _build_movie_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Movie Export")
+        group = QGroupBox(tr("Movie Export"))
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(8)
         parent_layout.addWidget(group)
 
         self.movie_content_combo = QComboBox()
-        self.movie_content_combo.addItems(["Frames", "Running Difference", "Base Difference"])
+        add_values(self.movie_content_combo, MOVIE_CONTENTS)
         self.movie_content_combo.setToolTip(
-            "What the movie (and the viewer) shows: plain frames, frame-to-frame\n"
-            "running differences, or differences against the first frame."
+            tr("What the movie (and the viewer) shows: plain frames, frame-to-frame\n"
+               "running differences, or differences against the first frame.")
         )
         self.movie_format_combo = QComboBox()
         self.movie_format_combo.addItems(["MP4", "GIF"])
-        self.movie_labels_check = QCheckBox("Frame labels (instrument, date, time)")
+        self.movie_labels_check = QCheckBox(tr("Frame labels (instrument, date, time)"))
         self.movie_labels_check.setChecked(True)
         self.movie_labels_check.setToolTip(
-            "Print each frame's instrument and UTC observation date and time on a\n"
-            "thin stripe along the bottom of the movie, so they play along with the\n"
-            "frames. Difference movies also say which difference they show.\n"
-            "Untick for a clean movie."
+            tr("Print each frame's instrument and UTC observation date and time on a\n"
+               "thin stripe along the bottom of the movie, so they play along with the\n"
+               "frames. Difference movies also say which difference they show.\n"
+               "Untick for a clean movie.")
         )
-        self.export_movie_btn = QPushButton("Build Movie…")
+        self.export_movie_btn = QPushButton(tr("Build Movie…"))
 
         hint = QLabel(
-            "Movies use the playback speed (fps) under the viewer and the current "
-            "colormap, scale, clip and crop settings."
+            tr("Movies use the playback speed (fps) under the viewer and the current "
+               "colormap, scale, clip and crop settings.")
         )
         hint.setObjectName("SolarHintLabel")
         hint.setWordWrap(True)
 
-        layout.addWidget(self._field_label("Content"), 0, 0)
+        layout.addWidget(self._field_label(tr("Content")), 0, 0)
         layout.addWidget(self.movie_content_combo, 0, 1)
-        layout.addWidget(self._field_label("Format"), 1, 0)
+        layout.addWidget(self._field_label(tr("Format")), 1, 0)
         layout.addWidget(self.movie_format_combo, 1, 1)
         layout.addWidget(self.movie_labels_check, 2, 0, 1, 2)
         layout.addWidget(self.export_movie_btn, 3, 0, 1, 2)
@@ -3587,7 +3601,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         instruments that publish only one level (HMI, STEREO/SECCHI) rather than
         showing a combo with nothing to choose.
         """
-        group = QGroupBox("Processing Level")
+        group = QGroupBox(tr("Processing Level"))
         self.calibration_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -3596,20 +3610,20 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
         self.level_combo = QComboBox()
         self.level_combo.setToolTip(
-            "Processing level to visualise. Data is always downloaded at the\n"
-            "archive's base level; higher levels are either computed here or\n"
-            "re-downloaded, and each entry says which."
+            tr("Processing level to visualise. Data is always downloaded at the\n"
+               "archive's base level; higher levels are either computed here or\n"
+               "re-downloaded, and each entry says which.")
         )
-        self.level_status_label = QLabel("Level: no data loaded")
+        self.level_status_label = QLabel(tr("Level: no data loaded"))
         self.level_status_label.setWordWrap(True)
-        self.apply_level_btn = QPushButton("Apply Level")
+        self.apply_level_btn = QPushButton(tr("Apply Level"))
         self.apply_level_btn.setToolTip(
-            "Re-derive the loaded sequence at the selected level.\n"
-            "Any crop or derotation is re-applied afterwards."
+            tr("Re-derive the loaded sequence at the selected level.\n"
+               "Any crop or derotation is re-applied afterwards.")
         )
 
         row = 0
-        layout.addWidget(self._field_label("Level"), row, 0)
+        layout.addWidget(self._field_label(tr("Level")), row, 0)
         layout.addWidget(self.level_combo, row, 1)
         row += 1
         layout.addWidget(self.level_status_label, row, 0, 1, 2)
@@ -3624,76 +3638,76 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         rectangle: the crop fields say *where*, this says *how it should follow
         the Sun*.
         """
-        group = QGroupBox("Solar Derotation")
+        group = QGroupBox(tr("Solar Derotation"))
         self.derotation_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(8)
         parent_layout.addWidget(group)
 
-        self.derotate_check = QCheckBox("Derotate selected area")
+        self.derotate_check = QCheckBox(tr("Derotate selected area"))
         self.derotate_check.setToolTip(
-            "Follow solar differential rotation so the selected region stays on\n"
-            "the same piece of the Sun for the whole sequence. Without it a fixed\n"
-            "rectangle slowly drifts onto neighbouring surface."
+            tr("Follow solar differential rotation so the selected region stays on\n"
+               "the same piece of the Sun for the whole sequence. Without it a fixed\n"
+               "rectangle slowly drifts onto neighbouring surface.")
         )
 
         self.derotate_mode_combo = QComboBox()
         for mode in (MODE_TRACK, MODE_REPROJECT):
-            self.derotate_mode_combo.addItem(DEROTATION_MODE_LABELS[mode], mode)
+            self.derotate_mode_combo.addItem(tr(DEROTATION_MODE_LABELS[mode]), mode)
         self.derotate_mode_combo.setToolTip(
-            "Track — move the window with the rotation and keep the original\n"
-            "pixels. Nothing is resampled, so use it for photometry and light\n"
-            "curves.\n"
-            "Reproject — resample every frame onto the reference time's grid.\n"
-            "Corrects foreshortening and gives every frame one shared WCS, at\n"
-            "the cost of interpolating the data."
+            tr("Track — move the window with the rotation and keep the original\n"
+               "pixels. Nothing is resampled, so use it for photometry and light\n"
+               "curves.\n"
+               "Reproject — resample every frame onto the reference time's grid.\n"
+               "Corrects foreshortening and gives every frame one shared WCS, at\n"
+               "the cost of interpolating the data.")
         )
 
         self.derotate_ref_combo = QComboBox()
-        self.derotate_ref_combo.addItem("First frame", "first")
-        self.derotate_ref_combo.addItem("Current frame", "current")
-        self.derotate_ref_combo.addItem("Specific frame...", "index")
+        self.derotate_ref_combo.addItem(tr("First frame"), "first")
+        self.derotate_ref_combo.addItem(tr("Current frame"), "current")
+        self.derotate_ref_combo.addItem(tr("Specific frame..."), "index")
         self.derotate_ref_combo.setToolTip(
-            "The frame the region is read from, and the epoch every other frame\n"
-            "is rotated to."
+            tr("The frame the region is read from, and the epoch every other frame\n"
+               "is rotated to.")
         )
 
         self.derotate_ref_spin = QSpinBox()
         self.derotate_ref_spin.setRange(1, 1)
         self.derotate_ref_spin.setEnabled(False)
-        self.derotate_ref_spin.setToolTip("1-based index of the reference frame.")
+        self.derotate_ref_spin.setToolTip(tr("1-based index of the reference frame."))
 
         self.derotate_pad_spin = QDoubleSpinBox()
         self.derotate_pad_spin.setRange(0.0, 600.0)
         self.derotate_pad_spin.setDecimals(0)
         self.derotate_pad_spin.setValue(60.0)
-        self.derotate_pad_spin.setSuffix(" arcsec")
+        self.derotate_pad_spin.setSuffix(tr(" arcsec"))
         self.derotate_pad_spin.setToolTip(
-            "Extra margin cut around the region before reprojecting, so the\n"
-            "interpolation has data right up to the output edge. Reproject mode\n"
-            "only."
+            tr("Extra margin cut around the region before reprojecting, so the\n"
+               "interpolation has data right up to the output edge. Reproject mode\n"
+               "only.")
         )
 
-        self.apply_derotation_btn = QPushButton("Apply Derotation")
-        self.reset_derotation_btn = QPushButton("Reset to Full Frames")
+        self.apply_derotation_btn = QPushButton(tr("Apply Derotation"))
+        self.reset_derotation_btn = QPushButton(tr("Reset to Full Frames"))
         self.reset_derotation_btn.setToolTip(
-            "Discard the derotated cut-out and restore the full frames at the\n"
-            "current processing level."
+            tr("Discard the derotated cut-out and restore the full frames at the\n"
+               "current processing level.")
         )
-        self.derotation_status_label = QLabel("Derotation: off")
+        self.derotation_status_label = QLabel(tr("Derotation: off"))
         self.derotation_status_label.setWordWrap(True)
 
         row = 0
         layout.addWidget(self.derotate_check, row, 0, 1, 2)
         row += 1
-        layout.addWidget(self._field_label("Mode"), row, 0)
+        layout.addWidget(self._field_label(tr("Mode")), row, 0)
         layout.addWidget(self.derotate_mode_combo, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Reference"), row, 0)
-        layout.addWidget(self._two_widgets(self.derotate_ref_combo, self.derotate_ref_spin), row, 1)
+        layout.addWidget(self._field_label(tr("Reference")), row, 0)
+        layout.addWidget(self._two_widgets(self.derotate_ref_combo, self.derotate_ref_spin, left_stretch=1), row, 1)
         row += 1
-        layout.addWidget(self._field_label("Padding"), row, 0)
+        layout.addWidget(self._field_label(tr("Padding")), row, 0)
         layout.addWidget(self.derotate_pad_spin, row, 1)
         row += 1
         layout.addWidget(self.apply_derotation_btn, row, 0)
@@ -3702,7 +3716,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         layout.addWidget(self.derotation_status_label, row, 0, 1, 2)
 
     def _build_plot_controls_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Display & Crop")
+        group = QGroupBox(tr("Display & Crop"))
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(8)
@@ -3736,78 +3750,78 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.renderer_combo = QComboBox()
         self.renderer_combo.addItems(["PyQtGraph", "Matplotlib"])
         self.scale_combo = QComboBox()
-        self.scale_combo.addItems(["linear", "log"])
+        add_values(self.scale_combo, (QT_TRANSLATE_NOOP("", "linear"), QT_TRANSLATE_NOOP("", "log")))
         self.clip_low_slider = PercentSlider(1.0, minimum=0.0, maximum=99.0)
-        self.clip_low_slider.setToolTip("Lower percentile clip for image contrast. Drag for a live preview.")
+        self.clip_low_slider.setToolTip(tr("Lower percentile clip for image contrast. Drag for a live preview."))
         self.clip_high_slider = PercentSlider(99.9, minimum=1.0, maximum=100.0)
-        self.clip_high_slider.setToolTip("Upper percentile clip for image contrast. Drag for a live preview.")
+        self.clip_high_slider.setToolTip(tr("Upper percentile clip for image contrast. Drag for a live preview."))
 
-        self.crop_check = QCheckBox("Rectangle crop")
+        self.crop_check = QCheckBox(tr("Rectangle crop"))
         self.crop_check.setToolTip(
-            "Optional: show a draggable rectangle on the PyQtGraph image that fills in the\n"
-            "X/Y arcsec boxes for you. You can also just type the bounds and click Apply Crop."
+            tr("Optional: show a draggable rectangle on the PyQtGraph image that fills in the\n"
+               "X/Y arcsec boxes for you. You can also just type the bounds and click Apply Crop.")
         )
         self.crop_x0_spin = self._make_arcsec_spin(-1100.0)
         self.crop_x1_spin = self._make_arcsec_spin(1100.0)
         self.crop_y0_spin = self._make_arcsec_spin(-1100.0)
         self.crop_y1_spin = self._make_arcsec_spin(1100.0)
-        self.apply_crop_btn = QPushButton("Apply Crop")
-        self.apply_crop_btn.setToolTip("Crop all loaded frames to the X/Y arcsec bounds above.")
-        self.export_crop_btn = QPushButton("Export Cropped FITS")
+        self.apply_crop_btn = QPushButton(tr("Apply Crop"))
+        self.apply_crop_btn.setToolTip(tr("Crop all loaded frames to the X/Y arcsec bounds above."))
+        self.export_crop_btn = QPushButton(tr("Export Cropped FITS"))
 
-        self.solar_limb_check = QCheckBox("Solar Limb")
-        self.grid_check = QCheckBox("Coordinate Grid")
+        self.solar_limb_check = QCheckBox(tr("Solar Limb"))
+        self.grid_check = QCheckBox(tr("Coordinate Grid"))
         self.grid_check.setChecked(True)
         self.grid_check.setToolTip(
-            "Overlay a solar-coordinate graticule (meridians and parallels) on the\n"
-            "disk, projected from the selected reference frame."
+            tr("Overlay a solar-coordinate graticule (meridians and parallels) on the\n"
+               "disk, projected from the selected reference frame.")
         )
         self.grid_frame_combo = QComboBox()
         self.grid_frame_combo.addItems([SOLAR_FRAME_DISPLAY_NAMES[key] for key in SOLAR_FRAME_KEYS])
         self.grid_frame_combo.setCurrentText(SOLAR_FRAME_DISPLAY_NAMES["HCI"])
         self.grid_frame_combo.setToolTip(
-            "Reference frame for the coordinate grid and the live hover readout:\n"
-            "  • HCI  — Heliocentric Inertial (fixed in space)\n"
-            "  • Stonyhurst / Carrington — heliographic longitude systems"
+            tr("Reference frame for the coordinate grid and the live hover readout:\n"
+               "  • HCI  — Heliocentric Inertial (fixed in space)\n"
+               "  • Stonyhurst / Carrington — heliographic longitude systems")
         )
-        self.colorbar_check = QCheckBox("Colorbar")
+        self.colorbar_check = QCheckBox(tr("Colorbar"))
         self.colorbar_check.setChecked(True)
-        self.north_up_check = QCheckBox("North Up")
+        self.north_up_check = QCheckBox(tr("North Up"))
         self.north_up_check.setChecked(True)
         self.north_up_check.setToolTip(
-            "Turn every frame so solar north is up and east is left, as it is seen.\n"
-            "Raw SDO/HMI images are stored about 180 deg round; shown as stored, the\n"
-            "Sun is upside down and NOAA labels, the coordinate grid, the cursor\n"
-            "readout and position angles all land on the mirror image of the right\n"
-            "spot. A half-turn is an exact pixel flip; other angles are resampled.\n"
-            "Changing it reloads the frames."
+            tr("Turn every frame so solar north is up and east is left, as it is seen.\n"
+               "Raw SDO/HMI images are stored about 180 deg round; shown as stored, the\n"
+               "Sun is upside down and NOAA labels, the coordinate grid, the cursor\n"
+               "readout and position angles all land on the mirror image of the right\n"
+               "spot. A half-turn is an exact pixel flip; other angles are resampled.\n"
+               "Changing it reloads the frames.")
         )
-        self.region_overlay_check = QCheckBox("Region Overlays")
+        self.region_overlay_check = QCheckBox(tr("Region Overlays"))
         self.region_overlay_check.setChecked(True)
 
-        self.export_plot_btn = QPushButton("Export Plot")
-        self.export_regions_btn = QPushButton("Export Regions CSV")
+        self.export_plot_btn = QPushButton(tr("Export Plot"))
+        self.export_regions_btn = QPushButton(tr("Export Regions CSV"))
 
         row = 0
-        layout.addWidget(self._field_label("Renderer"), row, 0)
+        layout.addWidget(self._field_label(tr("Renderer")), row, 0)
         layout.addWidget(self.renderer_combo, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Colormap"), row, 0)
+        layout.addWidget(self._field_label(tr("Colormap")), row, 0)
         layout.addWidget(self.colormap_combo, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Scale"), row, 0)
+        layout.addWidget(self._field_label(tr("Scale")), row, 0)
         layout.addWidget(self.scale_combo, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Clip low"), row, 0)
+        layout.addWidget(self._field_label(tr("Clip low")), row, 0)
         layout.addWidget(self.clip_low_slider, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Clip high"), row, 0)
+        layout.addWidget(self._field_label(tr("Clip high")), row, 0)
         layout.addWidget(self.clip_high_slider, row, 1)
         row += 1
         layout.addWidget(self.solar_limb_check, row, 0)
         layout.addWidget(self.grid_check, row, 1)
         row += 1
-        layout.addWidget(self._field_label("Grid frame"), row, 0)
+        layout.addWidget(self._field_label(tr("Grid frame")), row, 0)
         layout.addWidget(self.grid_frame_combo, row, 1)
         row += 1
         layout.addWidget(self.colorbar_check, row, 0)
@@ -3815,20 +3829,20 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         row += 1
         layout.addWidget(self.north_up_check, row, 0, 1, 2)
         row += 1
-        layout.addWidget(self._subheading("Crop (arcsec)"), row, 0, 1, 2)
+        layout.addWidget(self._subheading(tr("Crop (arcsec)")), row, 0, 1, 2)
         row += 1
         layout.addWidget(self.crop_check, row, 0, 1, 2)
         row += 1
-        layout.addWidget(self._field_label("X min / max"), row, 0)
+        layout.addWidget(self._field_label(tr("X min / max")), row, 0)
         layout.addWidget(self._two_widgets(self.crop_x0_spin, self.crop_x1_spin), row, 1)
         row += 1
-        layout.addWidget(self._field_label("Y min / max"), row, 0)
+        layout.addWidget(self._field_label(tr("Y min / max")), row, 0)
         layout.addWidget(self._two_widgets(self.crop_y0_spin, self.crop_y1_spin), row, 1)
         row += 1
         layout.addWidget(self.apply_crop_btn, row, 0)
         layout.addWidget(self.export_crop_btn, row, 1)
         row += 1
-        layout.addWidget(self._subheading("Export stills"), row, 0, 1, 2)
+        layout.addWidget(self._subheading(tr("Export stills")), row, 0, 1, 2)
         row += 1
         layout.addWidget(self.export_plot_btn, row, 0)
         layout.addWidget(self.export_regions_btn, row, 1)
@@ -3839,29 +3853,29 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         CME height-time tracking lives in the Measure toolbar (it applies to
         every imager); this group keeps the coronagraph-specific display tool.
         """
-        group = QGroupBox("Coronagraph Tools")
+        group = QGroupBox(tr("Coronagraph Tools"))
         self.coronagraph_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(8)
         parent_layout.addWidget(group)
 
-        self.nrgf_check = QCheckBox("NRGF radial filter")
+        self.nrgf_check = QCheckBox(tr("NRGF radial filter"))
         self.nrgf_check.setToolTip(
-            "Normalizing-Radial-Graded Filter: flattens the corona's steep radial\n"
-            "brightness fall-off so faint CME fronts become visible at all heights.\n"
-            "Applies to the plain frame view (differences already remove the background)."
+            tr("Normalizing-Radial-Graded Filter: flattens the corona's steep radial\n"
+               "brightness fall-off so faint CME fronts become visible at all heights.\n"
+               "Applies to the plain frame view (differences already remove the background).")
         )
         self.nrgf_check.setEnabled(False)
         layout.addWidget(self.nrgf_check, 0, 0, 1, 2)
 
-        self.aia_sun_check = QCheckBox("AIA 193 Sun in the occulter")
+        self.aia_sun_check = QCheckBox(tr("AIA 193 Sun in the occulter"))
         self.aia_sun_check.setToolTip(
-            "Fill the occulted centre of SOHO/LASCO C2/C3 frames with the SDO/AIA 193 Å\n"
-            "image nearest each frame's time, so an eruption on the disk and the CME in\n"
-            "the corona are seen together. The whole AIA image is kept, corona included,\n"
-            "at true scale (small in C3). Frames come from Helioviewer's JP2 archive, and\n"
-            "the layer appears in Overlay Layers, where it can be tuned or rebuilt."
+            tr("Fill the occulted centre of SOHO/LASCO C2/C3 frames with the SDO/AIA 193 Å\n"
+               "image nearest each frame's time, so an eruption on the disk and the CME in\n"
+               "the corona are seen together. The whole AIA image is kept, corona included,\n"
+               "at true scale (small in C3). Frames come from Helioviewer's JP2 archive, and\n"
+               "the layer appears in Overlay Layers, where it can be tuned or rebuilt.")
         )
         self.aia_sun_check.setEnabled(False)
         self._syncing_aia_sun = False
@@ -3871,11 +3885,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.aia_sun_cmap_combo.addItems(list(AIA_SUN_COLORMAPS))
         self.aia_sun_cmap_combo.setCurrentText("sdoaia193")
         self.aia_sun_cmap_combo.setToolTip(
-            "Colormap of the AIA Sun image. Applies at once, without rebuilding;\n"
-            "the LASCO colormap is set under Display & Crop."
+            tr("Colormap of the AIA Sun image. Applies at once, without rebuilding;\n"
+               "the LASCO colormap is set under Display & Crop.")
         )
         self.aia_sun_cmap_combo.setEnabled(False)
-        layout.addWidget(self._field_label("AIA colormap"), 2, 0)
+        layout.addWidget(self._field_label(tr("AIA colormap")), 2, 0)
         layout.addWidget(self.aia_sun_cmap_combo, 2, 1)
         group.setVisible(False)
 
@@ -3887,7 +3901,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         loaded series, reprojected onto its WCS and blended into it, giving one
         continuous image from the disk out to the outer corona.
         """
-        group = QGroupBox("Overlay Layers")
+        group = QGroupBox(tr("Overlay Layers"))
         self.overlay_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -3897,25 +3911,25 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.overlay_add_combo = QComboBox()
         populate_observable_combo(self.overlay_add_combo)
         self.overlay_add_combo.setToolTip(
-            "Instrument to overlay on the loaded coronagraph series.\n"
-            "Disk imagers (AIA, EUVI) fill the occulted centre; another\n"
-            "coronagraph extends the field of view outward."
+            tr("Instrument to overlay on the loaded coronagraph series.\n"
+               "Disk imagers (AIA, EUVI) fill the occulted centre; another\n"
+               "coronagraph extends the field of view outward.")
         )
-        self.overlay_add_btn = QPushButton("Add")
-        self.overlay_add_btn.setToolTip("Add this observable to the layer stack.")
+        self.overlay_add_btn = QPushButton(tr("Add"))
+        self.overlay_add_btn.setToolTip(tr("Add this observable to the layer stack."))
         layout.addWidget(self.overlay_add_combo, 0, 0, 1, 2)
         layout.addWidget(self.overlay_add_btn, 0, 2)
 
         self.overlay_list = QListWidget()
         self.overlay_list.setToolTip(
-            "Layers blended over the loaded series, painted widest field of view\n"
-            "first. Un-tick a layer to leave it out without losing its settings."
+            tr("Layers blended over the loaded series, painted widest field of view\n"
+               "first. Un-tick a layer to leave it out without losing its settings.")
         )
         self.overlay_list.setMaximumHeight(110)
         layout.addWidget(self.overlay_list, 1, 0, 1, 3)
 
-        self.overlay_remove_btn = QPushButton("Remove")
-        self.overlay_remove_btn.setToolTip("Remove the selected layer from the stack.")
+        self.overlay_remove_btn = QPushButton(tr("Remove"))
+        self.overlay_remove_btn.setToolTip(tr("Remove the selected layer from the stack."))
         layout.addWidget(self.overlay_remove_btn, 2, 2)
         self.overlay_note_label = QLabel("")
         self.overlay_note_label.setWordWrap(True)
@@ -3931,19 +3945,19 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                     "euvi171", "euvi195", "euvi284", "euvi304", "gray", "inferno"})
         )
         self.overlay_scale_combo = QComboBox()
-        self.overlay_scale_combo.addItems(["log", "linear"])
+        add_values(self.overlay_scale_combo, (QT_TRANSLATE_NOOP("", "log"), QT_TRANSLATE_NOOP("", "linear")))
         self.overlay_opacity_slider = QSlider(Qt.Horizontal)
         self.overlay_opacity_slider.setRange(0, 100)
         self.overlay_opacity_slider.setValue(100)
-        self.overlay_opacity_slider.setToolTip("Blend strength of this layer over the ones beneath it.")
+        self.overlay_opacity_slider.setToolTip(tr("Blend strength of this layer over the ones beneath it."))
         self.overlay_gamma_slider = QSlider(Qt.Horizontal)
         self.overlay_gamma_slider.setRange(20, 200)   # gamma x100
         self.overlay_gamma_slider.setValue(50)
         self.overlay_gamma_slider.setToolTip(
-            "Midtone stretch (gamma x100). Solar EUV and white-light data are\n"
-            "bottom-heavy — the median pixel sits near 13% of its own range, so a\n"
-            "straight mapping paints the disk almost black. Values below 100\n"
-            "brighten the midtones; 50 is the usual choice for solar imagery."
+            tr("Midtone stretch (gamma x100). Solar EUV and white-light data are\n"
+               "bottom-heavy — the median pixel sits near 13% of its own range, so a\n"
+               "straight mapping paints the disk almost black. Values below 100\n"
+               "brighten the midtones; 50 is the usual choice for solar imagery.")
         )
         self.overlay_inner_spin = QDoubleSpinBox()
         self.overlay_inner_spin.setRange(0.0, 400.0)
@@ -3951,25 +3965,25 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.overlay_inner_spin.setSingleStep(0.1)
         self.overlay_inner_spin.setSuffix(" R☉")
         self.overlay_inner_spin.setToolTip(
-            "Inner edge of this layer, in solar radii — normally the instrument's\n"
-            "occulter. Pixels inside it stay transparent so the layer below shows."
+            tr("Inner edge of this layer, in solar radii — normally the instrument's\n"
+               "occulter. Pixels inside it stay transparent so the layer below shows.")
         )
         self.overlay_outer_spin = QDoubleSpinBox()
         self.overlay_outer_spin.setRange(0.1, 400.0)
         self.overlay_outer_spin.setDecimals(2)
         self.overlay_outer_spin.setSingleStep(0.1)
         self.overlay_outer_spin.setSuffix(" R☉")
-        self.overlay_outer_spin.setToolTip("Outer edge of this layer's usable field of view, in solar radii.")
+        self.overlay_outer_spin.setToolTip(tr("Outer edge of this layer's usable field of view, in solar radii."))
 
-        layout.addWidget(self._field_label("Colormap"), 3, 0)
+        layout.addWidget(self._field_label(tr("Colormap")), 3, 0)
         layout.addWidget(self.overlay_colormap_combo, 3, 1, 1, 2)
-        layout.addWidget(self._field_label("Scale"), 4, 0)
+        layout.addWidget(self._field_label(tr("Scale")), 4, 0)
         layout.addWidget(self.overlay_scale_combo, 4, 1, 1, 2)
-        layout.addWidget(self._field_label("Opacity"), 5, 0)
+        layout.addWidget(self._field_label(tr("Opacity")), 5, 0)
         layout.addWidget(self.overlay_opacity_slider, 5, 1, 1, 2)
-        layout.addWidget(self._field_label("Midtones"), 6, 0)
+        layout.addWidget(self._field_label(tr("Midtones")), 6, 0)
         layout.addWidget(self.overlay_gamma_slider, 6, 1, 1, 2)
-        layout.addWidget(self._field_label("Inner / outer"), 7, 0)
+        layout.addWidget(self._field_label(tr("Inner / outer")), 7, 0)
         layout.addWidget(self.overlay_inner_spin, 7, 1)
         layout.addWidget(self.overlay_outer_spin, 7, 2)
 
@@ -3978,22 +3992,22 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.overlay_window_spin.setValue(30)
         self.overlay_window_spin.setSuffix(" min")
         self.overlay_window_spin.setToolTip(
-            "How far from each loaded frame's time an overlay frame may be taken.\n"
-            "Widen it for instruments with a slow cadence or a patchy archive."
+            tr("How far from each loaded frame's time an overlay frame may be taken.\n"
+               "Widen it for instruments with a slow cadence or a patchy archive.")
         )
-        layout.addWidget(self._field_label("Time match"), 8, 0)
+        layout.addWidget(self._field_label(tr("Time match")), 8, 0)
         layout.addWidget(self.overlay_window_spin, 8, 1, 1, 2)
 
-        self.overlay_build_btn = QPushButton("Build Composite")
+        self.overlay_build_btn = QPushButton(tr("Build Composite"))
         self.overlay_build_btn.setEnabled(False)
         self.overlay_build_btn.setToolTip(
-            "Download each layer's matching frames, reproject them onto the loaded\n"
-            "series and blend. Runs in the background; the result replaces the view\n"
-            "and works with the measure tools, PNG save and movie export."
+            tr("Download each layer's matching frames, reproject them onto the loaded\n"
+               "series and blend. Runs in the background; the result replaces the view\n"
+               "and works with the measure tools, PNG save and movie export.")
         )
-        self.overlay_clear_btn = QPushButton("Clear")
+        self.overlay_clear_btn = QPushButton(tr("Clear"))
         self.overlay_clear_btn.setEnabled(False)
-        self.overlay_clear_btn.setToolTip("Drop the composite and restore the originally loaded frames.")
+        self.overlay_clear_btn.setToolTip(tr("Drop the composite and restore the originally loaded frames."))
         layout.addWidget(self.overlay_build_btn, 9, 0, 1, 2)
         layout.addWidget(self.overlay_clear_btn, 9, 2)
 
@@ -4009,7 +4023,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def _build_hi_group(self, parent_layout: QVBoxLayout) -> None:
         """Heliospheric Imager tools (STEREO HI1/HI2): starfield/F-corona
         background subtraction and time-elongation J-maps. Shown only for HI."""
-        group = QGroupBox("Heliospheric Imager (J-map)")
+        group = QGroupBox(tr("Heliospheric Imager (J-map)"))
         self.hi_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
@@ -4017,87 +4031,87 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         parent_layout.addWidget(group)
 
         self.hi_background_combo = QComboBox()
-        self.hi_background_combo.addItem("Median background", userData="median")
-        self.hi_background_combo.addItem("Previous frame", userData="previous")
+        self.hi_background_combo.addItem(tr("Median background"), userData="median")
+        self.hi_background_combo.addItem(tr("Previous frame"), userData="previous")
         self.hi_background_combo.setToolTip(
-            "Background removal before the J-map: the per-pixel temporal median\n"
-            "removes the static F-corona and star field; 'previous frame' is a\n"
-            "plain running difference."
+            tr("Background removal before the J-map: the per-pixel temporal median\n"
+               "removes the static F-corona and star field; 'previous frame' is a\n"
+               "plain running difference.")
         )
         self.hi_pa_spin = QSpinBox()
         self.hi_pa_spin.setRange(0, 359)
         self.hi_pa_spin.setValue(90)
         self.hi_pa_spin.setSuffix("°")
         self.hi_pa_spin.setToolTip(
-            "Position angle of the J-map slit, counter-clockwise from image +x\n"
-            "(90° points up). Track the CME direction."
+            tr("Position angle of the J-map slit, counter-clockwise from image +x\n"
+               "(90° points up). Track the CME direction.")
         )
-        self.hi_jmap_btn = QPushButton("Build J-map")
+        self.hi_jmap_btn = QPushButton(tr("Build J-map"))
         self.hi_jmap_btn.setEnabled(False)
         self.hi_jmap_btn.setToolTip(
-            "Stack per-frame slit profiles into a time–elongation map; an outward-\n"
-            "moving CME appears as a slanted bright track."
+            tr("Stack per-frame slit profiles into a time–elongation map; an outward-\n"
+               "moving CME appears as a slanted bright track.")
         )
-        layout.addWidget(self._field_label("Background"), 0, 0)
+        layout.addWidget(self._field_label(tr("Background")), 0, 0)
         layout.addWidget(self.hi_background_combo, 0, 1)
-        layout.addWidget(self._field_label("Position angle"), 1, 0)
+        layout.addWidget(self._field_label(tr("Position angle")), 1, 0)
         layout.addWidget(self.hi_pa_spin, 1, 1)
         layout.addWidget(self.hi_jmap_btn, 2, 0, 1, 2)
         group.setVisible(False)
 
     def _build_vector_field_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Magnetic Vector Field (HMI)")
+        group = QGroupBox(tr("Magnetic Vector Field (HMI)"))
         self.vector_group = group
         layout = QGridLayout(group)
         layout.setHorizontalSpacing(8)
         layout.setVerticalSpacing(8)
         parent_layout.addWidget(group)
 
-        self.vector_load_btn = QPushButton("Load Vector FITS…")
+        self.vector_load_btn = QPushButton(tr("Load Vector FITS…"))
         self.vector_load_btn.setToolTip(
-            "Load hmi.B_720s vector magnetogram segments from disk: the field,\n"
-            "inclination and azimuth FITS of each time step (plus the optional\n"
-            "disambig segment, applied automatically when present)."
+            tr("Load hmi.B_720s vector magnetogram segments from disk: the field,\n"
+               "inclination and azimuth FITS of each time step (plus the optional\n"
+               "disambig segment, applied automatically when present).")
         )
-        self.vector_download_btn = QPushButton("Download Vector (JSOC)")
+        self.vector_download_btn = QPushButton(tr("Download Vector (JSOC)"))
         self.vector_download_btn.setToolTip(
-            "Download the true measured vector field (hmi.B_720s) for the query\n"
-            "time window via the JSOC fast path. Needs the registered JSOC notify\n"
-            "e-mail above. Each 720 s time step is 4 segments ≈ 50 MB.\n"
-            "If no HMI image is loaded, the derived vertical-field (Bz) magnetogram\n"
-            "is plotted automatically with the vectors overlaid."
+            tr("Download the true measured vector field (hmi.B_720s) for the query\n"
+               "time window via the JSOC fast path. Needs the registered JSOC notify\n"
+               "e-mail above. Each 720 s time step is 4 segments ≈ 50 MB.\n"
+               "If no HMI image is loaded, the derived vertical-field (Bz) magnetogram\n"
+               "is plotted automatically with the vectors overlaid.")
         )
-        self.vector_show_check = QCheckBox("Show vector field")
+        self.vector_show_check = QCheckBox(tr("Show vector field"))
         self.vector_show_check.setToolTip(
-            "Overlay the magnetic vector field on the displayed HMI frame\n"
-            "(magnetogram, continuum or Doppler). Arrows show the transverse\n"
-            "component; red = vertical field toward the observer (+Bz), blue = away."
+            tr("Overlay the magnetic vector field on the displayed HMI frame\n"
+               "(magnetogram, continuum or Doppler). Arrows show the transverse\n"
+               "component; red = vertical field toward the observer (+Bz), blue = away.")
         )
-        self.vector_arrows_check = QCheckBox("Arrows")
+        self.vector_arrows_check = QCheckBox(tr("Arrows"))
         self.vector_arrows_check.setChecked(True)
-        self.vector_arrows_check.setToolTip("Quiver arrows of the transverse field (length ∝ strength).")
-        self.vector_stream_check = QCheckBox("Streamlines")
-        self.vector_stream_check.setToolTip("Field-direction streamlines traced through the transverse field.")
-        self.vector_mag_check = QCheckBox("|B| layer")
-        self.vector_mag_check.setToolTip("Semi-transparent tint by total field strength |B|.")
+        self.vector_arrows_check.setToolTip(tr("Quiver arrows of the transverse field (length ∝ strength)."))
+        self.vector_stream_check = QCheckBox(tr("Streamlines"))
+        self.vector_stream_check.setToolTip(tr("Field-direction streamlines traced through the transverse field."))
+        self.vector_mag_check = QCheckBox(tr("|B| layer"))
+        self.vector_mag_check.setToolTip(tr("Semi-transparent tint by total field strength |B|."))
 
         self.vector_spacing_spin = QSpinBox()
         self.vector_spacing_spin.setRange(16, 512)
         self.vector_spacing_spin.setSingleStep(8)
         self.vector_spacing_spin.setValue(64)
         self.vector_spacing_spin.setSuffix(" px")
-        self.vector_spacing_spin.setToolTip("Arrow grid spacing in detector pixels (smaller = denser).")
+        self.vector_spacing_spin.setToolTip(tr("Arrow grid spacing in detector pixels (smaller = denser)."))
         self.vector_threshold_spin = QSpinBox()
         self.vector_threshold_spin.setRange(50, 2000)
         self.vector_threshold_spin.setSingleStep(50)
         self.vector_threshold_spin.setValue(200)
         self.vector_threshold_spin.setSuffix(" G")
         self.vector_threshold_spin.setToolTip(
-            "Minimum transverse field strength to draw. The hmi.B_720s transverse\n"
-            "noise floor is ~100 G, so values below that mostly show noise."
+            tr("Minimum transverse field strength to draw. The hmi.B_720s transverse\n"
+               "noise floor is ~100 G, so values below that mostly show noise.")
         )
 
-        self.vector_status_label = QLabel("No vector field data loaded.")
+        self.vector_status_label = QLabel(tr("No vector field data loaded."))
         self.vector_status_label.setWordWrap(True)
 
         layout.addWidget(self.vector_load_btn, 0, 0)
@@ -4112,12 +4126,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         style_widget = QWidget()
         style_widget.setLayout(style_row)
         layout.addWidget(style_widget, 2, 0, 1, 2)
-        layout.addWidget(self._field_label("Spacing / Min B⊥"), 3, 0)
+        layout.addWidget(self._field_label(tr("Spacing / Min B⊥")), 3, 0)
         layout.addWidget(self._two_widgets(self.vector_spacing_spin, self.vector_threshold_spin), 3, 1)
         layout.addWidget(self.vector_status_label, 4, 0, 1, 2)
 
     def _build_region_group(self, parent_layout: QVBoxLayout) -> None:
-        group = QGroupBox("Active Regions")
+        group = QGroupBox(tr("Active Regions"))
         self.region_group = group
         layout = QVBoxLayout(group)
         parent_layout.addWidget(group)
@@ -4129,16 +4143,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.min_area_spin = QSpinBox()
         self.min_area_spin.setRange(1, 100000)
         self.min_area_spin.setValue(12)
-        self.metadata_status_label = QLabel("Metadata: not loaded")
-        settings.addWidget(self._field_label("Threshold"))
+        self.metadata_status_label = QLabel(tr("Metadata: not loaded"))
+        settings.addWidget(self._field_label(tr("Threshold")))
         settings.addWidget(self.threshold_spin)
-        settings.addWidget(self._field_label("Min px"))
+        settings.addWidget(self._field_label(tr("Min px")))
         settings.addWidget(self.min_area_spin)
         layout.addLayout(settings)
         layout.addWidget(self.metadata_status_label)
 
         self.region_table = QTableWidget(0, 7)
-        self.region_table.setHorizontalHeaderLabels(["ID", "Label", "NOAA", "Centroid", "Area", "Peak", "Source"])
+        self.region_table.setHorizontalHeaderLabels([tr("ID"), tr("Label"), tr("NOAA"), tr("Centroid"), tr("Area"), tr("Peak"), tr("Source")])
         self.region_table.setMaximumHeight(190)
         self.region_table.setColumnWidth(1, 90)
         self.region_table.setColumnWidth(3, 100)
@@ -4165,11 +4179,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         label.setObjectName("SolarSubheading")
         return label
 
-    def _two_widgets(self, left: QWidget, right: QWidget) -> QWidget:
+    def _two_widgets(self, left: QWidget, right: QWidget, *, left_stretch: int = 0) -> QWidget:
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(left)
+        layout.addWidget(left, left_stretch)
         layout.addWidget(right)
         return widget
 
@@ -4372,7 +4386,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         elif button == "right" and self._pfss_seed_mode() == "click":
             self._pfss_clicked = []
             self._sync_pfss_density_hint()
-            self.pfss_status_label.setText("Seed points cleared.")
+            self.pfss_status_label.setText(tr("Seed points cleared."))
 
     def _all_plot_canvases(self) -> tuple[Any, ...]:
         return (self.pyqt_canvas, self.matplotlib_canvas)
@@ -4521,8 +4535,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             if block_disk_tools:
                 widget.setEnabled(False)
                 widget.setToolTip(
-                    "Not applicable to white-light coronagraph / heliospheric imagery "
-                    "(solar-disk tool)."
+                    tr("Not applicable to white-light coronagraph / heliospheric imagery "
+                       "(solar-disk tool).")
                 )
             else:
                 widget.setToolTip(self._sdo_only_tooltips.get(widget, ""))
@@ -4531,9 +4545,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._sync_menu_action_state(loaded=bool(loaded))
 
     # -- JP2 quicklook frames ------------------------------------------------
-    QUICKLOOK_DISABLED_TIP = (
+    QUICKLOOK_DISABLED_TIP = QT_TRANSLATE_NOOP(
+        "",
         "Not available for JP2 quicklook frames: their pixels are 8-bit display "
-        "values, not calibrated data. Load FITS for this tool."
+        "values, not calibrated data. Load FITS for this tool.",
     )
 
     def _loaded_is_quicklook(self) -> bool:
@@ -4558,7 +4573,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         for widget in self._quicklook_gated_widgets():
             if quicklook:
                 widget.setEnabled(False)
-                widget.setToolTip(self.QUICKLOOK_DISABLED_TIP)
+                widget.setToolTip(tr(self.QUICKLOOK_DISABLED_TIP))
             else:
                 widget.setToolTip(self._quicklook_tooltips.get(widget, ""))
         if quicklook and self.stats_tool_btn.isCheckable() and self.stats_tool_btn.isChecked():
@@ -4571,7 +4586,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Explain and return True when an intensity tool is asked of JP2 frames."""
         if not self._loaded_is_quicklook():
             return False
-        QMessageBox.information(self, title, self.QUICKLOOK_DISABLED_TIP)
+        QMessageBox.information(self, title, tr(self.QUICKLOOK_DISABLED_TIP))
         return True
 
     def _set_busy(self, busy: bool, text: str = ""):
@@ -4707,11 +4722,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         window looks frozen.
         """
         self._byte_active = False
-        self._show_progress_value(98, f"Drawing {int(frame_count)} frame(s)…")
+        self._show_progress_value(98, tr("Drawing {frame_count} frame(s)…").format(frame_count=int(frame_count)))
         self.progress_panel.repaint()
 
     def _finish_progress(self) -> None:
-        self._show_progress_value(100, "Done.")
+        self._show_progress_value(100, tr("Done."))
 
     def _current_observable(self) -> tuple[str, Any]:
         """Return (instrument, value) for the selected observable.
@@ -4856,9 +4871,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         try:
             spec = self._build_query_spec()
         except Exception as exc:
-            QMessageBox.warning(self, "Solar Image Analysis", f"Invalid query inputs: {exc}")
+            QMessageBox.warning(self, tr("Solar Image Analysis"), tr("Invalid query inputs: {error}").format(error=exc))
             return
-        self._set_busy(True, "Searching solar image archives...")
+        self._set_busy(True, tr("Searching solar image archives..."))
         self._start_worker(SunPyWorker("search", query_spec=spec))
 
     def find_latest_data(self):
@@ -4872,12 +4887,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         try:
             spec = self._build_query_spec()
         except Exception as exc:
-            QMessageBox.warning(self, "Solar Image Analysis", f"Invalid query inputs: {exc}")
+            QMessageBox.warning(self, tr("Solar Image Analysis"), tr("Invalid query inputs: {error}").format(error=exc))
             return
         self._pending_latest = True
         self._set_busy(
             True,
-            "Scanning the archive for the latest available data (this can take up to a minute)...",
+            tr("Scanning the archive for the latest available data (this can take up to a minute)..."),
         )
         self._start_worker(SunPyWorker("find_latest", query_spec=spec))
 
@@ -4893,9 +4908,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if instrument not in HELIOVIEWER_OBSERVABLES:
             QMessageBox.information(
                 self,
-                "Live Preview",
-                "The near-real-time preview is available for SOHO/LASCO and SOHO/EIT. "
-                "Select a SOHO/LASCO C2 or C3, or SOHO/EIT observable first.",
+                tr("Live Preview"),
+                tr("The near-real-time preview is available for SOHO/LASCO and SOHO/EIT. "
+                   "Select a SOHO/LASCO C2 or C3, or SOHO/EIT observable first."),
             )
             return
         if instrument == "EIT":
@@ -4905,7 +4920,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         try:
             from src.ui.solar.helioviewer_preview_dialog import HelioviewerPreviewDialog
         except Exception as exc:  # noqa: BLE001 - surface an import/runtime failure cleanly
-            QMessageBox.critical(self, "Live Preview", f"The preview could not be opened:\n{exc}")
+            QMessageBox.critical(self, tr("Live Preview"), tr("The preview could not be opened:\n{error}").format(error=exc))
             return
         existing = self._helioviewer_dialog
         if existing is not None:
@@ -4923,12 +4938,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def save_selected_to_disk(self):
         """Download the selected rows into a user-chosen folder (kept on disk)."""
         if self._search_result is None:
-            QMessageBox.information(self, "Solar Image Analysis", "Run an archive search first.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("Run an archive search first."))
             return
         if not self._checked_rows():
-            QMessageBox.information(self, "Solar Image Analysis", "Select at least one result row to save.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("Select at least one result row to save."))
             return
-        target_dir = QFileDialog.getExistingDirectory(self, "Save Selected FITS To Folder")
+        target_dir = QFileDialog.getExistingDirectory(self, tr("Save Selected FITS To Folder"))
         if not target_dir:
             return
         self.download_and_load_selected(target_dir=Path(target_dir))
@@ -4939,11 +4954,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not isinstance(target_dir, (str, Path)):
             target_dir = None
         if self._search_result is None:
-            QMessageBox.information(self, "Solar Image Analysis", "Run an archive search first.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("Run an archive search first."))
             return
         selected_rows = self._checked_rows()
         if not selected_rows:
-            QMessageBox.information(self, "Solar Image Analysis", "Select at least one result row.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("Select at least one result row."))
             return
         if not self._confirm_high_resolution_download(selected_rows):
             return
@@ -4956,11 +4971,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._save_target_dir = str(effective_cache) if target_dir else None
             count = len(selected_rows)
             if target_dir:
-                text = f"Downloading {count} file(s) to {effective_cache}..."
+                text = tr("Downloading {count} file(s) to {folder}...").format(count=count, folder=effective_cache)
             elif archive == ARCHIVE_HELIOVIEWER_JP2:
-                text = f"Downloading {count} JP2 quicklook frame(s) from Helioviewer..."
+                text = tr("Downloading {count} JP2 quicklook frame(s) from Helioviewer...").format(count=count)
             else:
-                text = f"Downloading {count} AIA synoptic frame(s) from JSOC..."
+                text = tr("Downloading {count} AIA synoptic frame(s) from JSOC...").format(count=count)
             self._set_busy(True, text)
             self._start_worker(
                 SunPyWorker(
@@ -4985,17 +5000,17 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
             if (str(self.source_combo.currentData() or "") == "jsoc" or needs_jsoc) and not email:
                 reason = (
-                    f"The '{self.frame_size_combo.currentText()}' frame size is produced server-side by JSOC"
+                    tr("The '{size}' frame size is produced server-side by JSOC, which needs a registered notify e-mail.")
+                    .format(size=self.frame_size_combo.currentText())
                     if needs_jsoc
-                    else "The JSOC source"
+                    else tr("The JSOC source needs a registered notify e-mail.")
                 )
                 QMessageBox.information(
                     self,
-                    "Solar Image Analysis",
-                    f"{reason}, which needs a registered notify e-mail.\n"
-                    "Enter it in the JSOC Notify E-mail field, switch Frame Size to Full disk, "
-                    "or switch the source to VSO.\n\n"
-                    "Register once (free) at https://jsoc.stanford.edu/ajax/register_email.html",
+                    tr("Solar Image Analysis"),
+                    tr("{reason}\n"
+                       "Enter it in the JSOC Notify E-mail field, switch Frame Size to Full disk, or switch the "
+                       "source to VSO.\n\nRegister once (free) at https://jsoc.stanford.edu/ajax/register_email.html").format(reason=reason),
                 )
                 return
 
@@ -5013,21 +5028,21 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             try:
                 process = self._frame_size_process(t_ref=t_ref) if prefer_jsoc else None
             except JsocError as exc:
-                QMessageBox.warning(self, "Solar Image Analysis", f"Invalid cutout settings: {exc}")
+                QMessageBox.warning(self, tr("Solar Image Analysis"), tr("Invalid cutout settings: {error}").format(error=exc))
                 return
 
         effective_cache = Path(target_dir) if target_dir else self.cache_dir
         self._save_target_dir = str(effective_cache) if target_dir else None
         if target_dir:
-            text = f"Downloading selected files to {effective_cache} ..."
+            text = tr("Downloading selected files to {folder} ...").format(folder=effective_cache)
         elif process is not None:
-            text = "Downloading reduced frames via JSOC..."
+            text = tr("Downloading reduced frames via JSOC...")
         elif prefer_jsoc:
-            text = "Downloading frames via JSOC (fast path)..."
+            text = tr("Downloading frames via JSOC (fast path)...")
         elif self._search_result_is_high_resolution():
-            text = "Downloading high-resolution sequence..."
+            text = tr("Downloading high-resolution sequence...")
         else:
-            text = "Downloading selected files..."
+            text = tr("Downloading selected files...")
         self._set_busy(True, text)
         self._start_worker(
             SunPyWorker(
@@ -5177,8 +5192,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.download_load_btn.setEnabled(False)
         self._set_results_selection_controls_enabled(False)
         self.archive_results_status_label.setText(
-            f"Product changed to {self.product_combo.currentText()}. "
-            "Press Fetch Records to list its files."
+            tr("Product changed to {currenttext}. Press Fetch Records to list its files.").format(currenttext=self.product_combo.currentText())
         )
         self._sync_menu_action_state(loaded=bool(self._map_frames))
         self._update_size_estimate()
@@ -5221,7 +5235,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                     self.frame_size_combo,
                     index,
                     offered_size,
-                    "" if offered_size else "Not offered for this observable.",
+                    "" if offered_size else tr("Not offered for this observable."),
                 )
             if product == PRODUCT_FITS_REDUCED:
                 if self._preferred_reduced_size in sizes:
@@ -5263,7 +5277,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         product = self._current_product()
         n_frames = self._estimated_frame_count()
         if n_frames <= 0:
-            self.size_estimate_label.setText("Select frames to see a size estimate.")
+            self.size_estimate_label.setText(tr("Select frames to see a size estimate."))
             return
         instrument, value = self._current_observable()
         per_frame = frame_bytes_estimate(product, mode, instrument, value)
@@ -5273,15 +5287,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             total_bytes = n_frames * per_frame
             seconds = estimate_transfer_seconds(total_bytes)
         if product == PRODUCT_JP2:
-            suffix = "  (JP2 quicklook)"
+            suffix = "  (" + tr("JP2 quicklook") + ")"
         elif mode == SIZE_SYNOPTIC:
-            suffix = "  (no e-mail needed)"
+            suffix = "  (" + tr("no e-mail needed") + ")"
         elif mode in JSOC_SIZES:
-            suffix = "  (JSOC only)"
+            suffix = "  (" + tr("JSOC only") + ")"
         else:
             suffix = ""
         self.size_estimate_label.setText(
-            f"≈ {n_frames} frame(s) · ~{format_bytes(total_bytes)} · ~{format_eta(seconds)}{suffix}"
+            tr("≈ {n_frames} frame(s) · ~{format_bytes} · ~{format_eta}{suffix}").format(n_frames=n_frames, format_bytes=format_bytes(total_bytes), format_eta=format_eta(seconds), suffix=suffix)
         )
 
     def _frame_size_process(self, *, t_ref: str | None = None) -> dict | None:
@@ -5306,13 +5320,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return True
         response = QMessageBox.question(
             self,
-            "High Resolution AIA Download",
+            tr("High Resolution AIA Download"),
             (
-                f"You selected {len(selected_rows)} high-resolution AIA frame(s).\n\n"
-                "This can be slow because full-resolution files are large. The downloader will prioritize "
-                "the request and update progress continuously. If you press Stop, files already downloaded "
-                "will stay in the cache and will be loaded if possible.\n\n"
-                "Continue?"
+                tr("You selected {count} high-resolution AIA frame(s).\n\n"
+                   "This can be slow because full-resolution files are large. The downloader will prioritize the "
+                   "request and update progress continuously. If you press Stop, files already downloaded will "
+                   "stay in the cache and will be loaded if possible.\n\nContinue?").format(count=len(selected_rows))
             ),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
@@ -5324,7 +5337,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
     def _start_worker(self, worker: QObject):
         if self._active_thread is not None:
-            QMessageBox.information(self, "Solar Image Analysis", "Another operation is still running.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("Another operation is still running."))
             return
         thread = QThread(self)
         worker.moveToThread(thread)
@@ -5462,6 +5475,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # (worker maps downloading to the 5..85 band), ignore the coarse
         # file-count ticks so the honest byte bar is not overwritten. Search
         # (<5) and the post-download loading phase (>85) still flow through.
+        text = backend_text(text)
         if self._byte_active and value is not None and 5 <= int(value) <= 85:
             if text:
                 self.statusBar().showMessage(str(text))
@@ -5532,27 +5546,27 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._pending_session_restore = None
         self._pending_session_fetch = None
         self._pending_session_download = False
-        short = str(tb_text).strip().splitlines()[-1] if tb_text else "Unknown error"
-        self.statusBar().showMessage("Solar data operation failed.", 5000)
-        self.analysis_text.setPlainText("Operation failed.\n\n" + short)
+        short = str(tb_text).strip().splitlines()[-1] if tb_text else tr("Unknown error")
+        self.statusBar().showMessage(tr("Solar data operation failed."), 5000)
+        self.analysis_text.setPlainText(tr("Operation failed.") + "\n\n" + short)
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Critical)
-        msg.setWindowTitle("Solar Image Analysis")
+        msg.setWindowTitle(tr("Solar Image Analysis"))
         msg.setText(short)
         msg.setDetailedText(tb_text or "")
         msg.exec()
 
     @Slot(str)
     def _on_partial_warning(self, message: str):
-        QMessageBox.warning(self, "Partial Download", message)
+        QMessageBox.warning(self, tr("Partial Download"), backend_text(message))
 
     @Slot()
     def _on_worker_cancelled(self):
         self._pending_session_restore = None
         self._pending_session_fetch = None
         self._pending_session_download = False
-        self.statusBar().showMessage("Operation cancelled.", 5000)
-        self.analysis_text.setPlainText("Operation cancelled by user.")
+        self.statusBar().showMessage(tr("Operation cancelled."), 5000)
+        self.analysis_text.setPlainText(tr("Operation cancelled by user."))
 
     @Slot(object)
     def _spec_target_label(self, spec: Any) -> str:
@@ -5586,25 +5600,27 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         age_days = max(0, int((now - latest).total_seconds() // 86400))
         lines = [
-            f"Latest available {target} data in the VSO archive:",
-            f"  Newest frame: {latest:%Y-%m-%d %H:%M:%S} UTC  (~{age_days} day(s) behind real time)",
-            f"  Loaded window: {oldest:%Y-%m-%d %H:%M} → {latest:%Y-%m-%d %H:%M} UTC · {len(result.rows)} record(s).",
-            "Select rows and click Load Selected to download and plot the newest frames.",
+            tr("Latest available {target} data in the VSO archive:").format(target=target),
+            "  " + tr("Newest frame: {latest:%Y-%m-%d %H:%M:%S} UTC  (~{days} day(s) behind real time)").format(
+                latest=latest, days=age_days),
+            "  " + tr("Loaded window: {oldest:%Y-%m-%d %H:%M} → {latest:%Y-%m-%d %H:%M} UTC · {count} record(s).").format(
+                oldest=oldest, latest=latest, count=len(result.rows)),
+            tr("Select rows and click Load Selected to download and plot the newest frames."),
         ]
         if "LASCO" in target.upper():
-            lines.append(
+            lines.append(tr(
                 "Note: the calibrated SOHO/LASCO FITS archive lags real time by many months. "
                 "For near-real-time coronagraph movies, use Solar Events → CMEs → SOHO/LASCO CME Catalog."
-            )
+            ))
         self.analysis_text.setPlainText("\n".join(lines))
         self.statusBar().showMessage(
-            f"Latest {target}: {latest:%Y-%m-%d %H:%M} UTC (~{age_days} day(s) behind).", 8000
+            tr("Latest {target}: {latest:%Y-%m-%d %H:%M} UTC (~{age_days} day(s) behind).").format(target=target, latest=latest, age_days=age_days), 8000
         )
 
     def _on_search_finished(self, result_obj: object):
         result = result_obj if isinstance(result_obj, SunPySearchResult) else None
         if result is None:
-            self._on_worker_failed("Search worker returned an unexpected payload.")
+            self._on_worker_failed(tr("Search worker returned an unexpected payload."))
             return
         latest_mode = bool(getattr(self, "_pending_latest", False))
         self._pending_latest = False
@@ -5618,29 +5634,35 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._select_rows_for_project_restore(result)
         archive = str(getattr(result.spec, "archive", ARCHIVE_SUNPY) or ARCHIVE_SUNPY)
         if not result.rows:
-            self.archive_results_status_label.setText(f"No {target} archive records found for this query.")
+            self.archive_results_status_label.setText(tr("No {target} archive records found for this query.").format(target=target))
             if archive == ARCHIVE_HELIOVIEWER_JP2:
-                hint = (
-                    "\nTip: Helioviewer holds no JP2 quicklooks for this window. Use "
-                    "Data → Find Latest Available to jump to its newest frames"
+                hint = tr(
+                    "Tip: Helioviewer holds no JP2 quicklooks for this window. Use "
+                    "Data → Find Latest Available to jump to its newest frames."
                 )
             elif archive == ARCHIVE_AIA_SYNOPTIC:
-                hint = (
-                    "\nTip: the synoptic archive covers SDO/AIA from 2010 to about 20 minutes "
+                hint = tr(
+                    "Tip: the synoptic archive covers SDO/AIA from 2010 to about 20 minutes "
                     "ago; a gap in the window means AIA was not observing. Use "
-                    "Data → Find Latest Available to jump to the newest frames"
+                    "Data → Find Latest Available to jump to the newest frames."
                 )
-            else:
-                hint = (
-                    "\nTip: the calibrated archives lag real time — SOHO/LASCO is often a year "
+            elif archive == ARCHIVE_SUNPY and str(result.spec.instrument or "").upper() == "LASCO":
+                hint = tr(
+                    "Tip: the calibrated archives lag real time — SOHO/LASCO is often a year "
                     "or more behind — so recent windows can be empty even while the instrument "
                     "is observing. Use Data → Find Latest Available to jump to the newest records, "
-                    "or switch the product to JP2 quicklook, which is close to real time"
+                    "or switch the product to JP2 quicklook, which is close to real time, "
+                    "or the Live Preview button for near-real-time Helioviewer quicklooks."
                 )
-            if archive == ARCHIVE_SUNPY and str(result.spec.instrument or "").upper() == "LASCO":
-                hint += ", or the Live Preview button for near-real-time Helioviewer quicklooks"
+            else:
+                hint = tr(
+                    "Tip: the calibrated archives lag real time — SOHO/LASCO is often a year "
+                    "or more behind — so recent windows can be empty even while the instrument "
+                    "is observing. Use Data → Find Latest Available to jump to the newest records, "
+                    "or switch the product to JP2 quicklook, which is close to real time."
+                )
             self.analysis_text.setPlainText(
-                f"No {target} records found for the selected time range.{hint}."
+                tr("No {target} records found for the selected time range.").format(target=target) + "\n" + hint
             )
             return
         notice = getattr(result, "notice", None)
@@ -5649,24 +5671,30 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             # for a different window than requested — reflect the real one.
             self._sync_time_fields_from_spec(result.spec)
         if archive == ARCHIVE_HELIOVIEWER_JP2:
-            quality_text = " JP2 quicklook"
+            quality = tr("JP2 quicklook")
         elif archive == ARCHIVE_AIA_SYNOPTIC:
-            quality_text = " synoptic 1024²"
+            quality = tr("synoptic 1024²")
         else:
-            quality_text = " high-resolution" if result.spec.resolution is not None else ""
+            quality = tr("high-resolution") if result.spec.resolution is not None else ""
         self.archive_results_status_label.setText(
-            f"{len(result.rows)}{quality_text} record(s) found. Checked rows will be downloaded with Load Selected."
+            (
+                tr("{count} {quality} record(s) found. Checked rows will be downloaded with Load Selected.")
+                if quality
+                else tr("{count} record(s) found. Checked rows will be downloaded with Load Selected.")
+            ).format(count=len(result.rows), quality=quality)
         )
         if latest_mode:
             self._announce_latest(result, target)
         elif notice:
             self.analysis_text.setPlainText(
-                f"{notice}\n\nChecked rows will be downloaded with Load Selected."
+                tr("{notice}\n\nChecked rows will be downloaded with Load Selected.").format(notice=backend_text(notice))
             )
         else:
-            self.analysis_text.setPlainText(f"Found {len(result.rows)} {target}{quality_text} archive records.")
+            found = (tr("Found {count} {target} {quality} archive records.") if quality
+                     else tr("Found {count} {target} archive records."))
+            self.analysis_text.setPlainText(found.format(count=len(result.rows), target=target, quality=quality))
         self.statusBar().showMessage(
-            notice if notice else f"Found {len(result.rows)} {target} records.",
+            backend_text(notice) if notice else tr("Found {count} {target} records.").format(count=len(result.rows), target=target),
             8000 if notice else 5000,
         )
 
@@ -5675,10 +5703,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         fetch_result = fetch_obj if isinstance(fetch_obj, SunPyFetchResult) else None
         load_result = load_obj if isinstance(load_obj, SunPyLoadResult) else None
         if fetch_result is None or load_result is None:
-            self._on_worker_failed("Download worker returned an unexpected payload.")
+            self._on_worker_failed(tr("Download worker returned an unexpected payload."))
             return
         if load_result.data_kind != DATA_KIND_MAP:
-            self._on_worker_failed("Solar Data Analysis supports map products only.")
+            self._on_worker_failed(tr("Solar Data Analysis supports map products only."))
             return
         frames = extract_map_frames(load_result.maps_or_timeseries)
         metadata = dict(load_result.metadata or {})
@@ -5690,12 +5718,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     @Slot(object)
     def _on_metadata_finished(self, metadata_obj: object):
         self._metadata_regions = list(metadata_obj or [])
-        self.metadata_status_label.setText(f"Metadata: {len(self._metadata_regions)} region(s)")
+        self.metadata_status_label.setText(tr("Metadata: {count} region(s)").format(count=len(self._metadata_regions)))
         if self._regions:
             self._regions = label_regions_with_metadata(self._regions, self._metadata_regions)
             self._populate_region_table()
             self._refresh_region_overlays()
-        self.statusBar().showMessage("Active-region metadata updated.", 5000)
+        self.statusBar().showMessage(tr("Active-region metadata updated."), 5000)
 
     def _populate_results_table(self, result: SunPySearchResult):
         self.results_table.setRowCount(len(result.rows))
@@ -5747,7 +5775,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def load_local_files(self):
         paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Load Local Solar FITS",
+            tr("Load Local Solar FITS"),
             "",
             "Solar images (*.fit *.fits *.fit.gz *.fits.gz *.fts *.jp2);;"
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz *.fts);;"
@@ -5761,11 +5789,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not paths:
             return
         if self.is_operation_running():
-            QMessageBox.information(self, "Load Local Solar FITS", "Another operation is still running.")
+            QMessageBox.information(self, tr("Load Local Solar FITS"), tr("Another operation is still running."))
             return
         self._save_target_dir = None
-        self._set_busy(True, f"Loading {len(paths)} file(s)…")
-        self.progress_panel.set_phase("Reading files…")
+        self._set_busy(True, tr("Loading {count} file(s)…").format(count=len(paths)))
+        self.progress_panel.set_phase(tr("Reading files…"))
         max_px = self._jp2_max_px() if jp2_max_px is None else normalize_jp2_max_px(jp2_max_px)
         self._start_worker(MapLoadWorker(paths, jp2_max_px=max_px))
 
@@ -5774,8 +5802,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         total = max(1, int(total))
         # Reading the files fills the bar to 96%; drawing them takes the rest.
         pct = int(max(0, min(96, int(done) * 96 / total)))
-        self._show_progress_value(pct, f"Loading frame {int(done)} of {total}…")
-        self.statusBar().showMessage(f"Loading FITS: frame {int(done)}/{total}", 2000)
+        self._show_progress_value(pct, tr("Loading frame {done} of {total}…").format(done=int(done), total=total))
+        self.statusBar().showMessage(tr("Loading FITS: frame {done}/{total}").format(done=int(done), total=total), 2000)
 
     @Slot(object, object, object)
     def _on_local_maps_loaded(self, frames: object, paths: object, metadata: object):
@@ -5811,7 +5839,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
     def _apply_loaded_frames(self, frames: list[Any], *, paths: list[str], metadata: dict[str, Any]):
         if not frames:
-            QMessageBox.information(self, "Solar Image Analysis", "No map frames were loaded.")
+            QMessageBox.information(self, tr("Solar Image Analysis"), tr("No map frames were loaded."))
             return
         replaying_project = self._pending_session_restore is not None
         # Order frames chronologically so the time-lapse / movie plays in
@@ -5830,11 +5858,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._loaded_config_key = partition.kept_key
         if partition.dropped and len(partition.kept) >= 2:
             frames = partition.kept
-            dropped_note = f"\nNote: {partition.note}"
+            dropped_note = "\n" + tr("Note: {text}").format(text=backend_text(partition.note))
         elif partition.dropped:
             # Too few compatible frames to auto-filter; keep everything but warn.
-            dropped_note = (
-                "\nWarning: this sequence mixes observing configurations "
+            dropped_note = "\n" + tr(
+                "Warning: this sequence mixes observing configurations "
                 "(polarizer states, wavelengths or image sizes); running/base "
                 "differences may be unreliable."
             )
@@ -5850,7 +5878,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._stored_frames = list(frames)
         frames, turned = self._oriented_frames(frames)
         if turned:
-            dropped_note += f"\nTurned {turned} frame(s) north-up (North Up is on)."
+            dropped_note += "\n" + tr("Turned {count} frame(s) north-up (North Up is on).").format(count=turned)
         # Differencing frames with unequal exposure times in raw DN creates
         # false signal, so remember whether normalisation to DN/s is needed.
         self._exposure_varies = exposures_differ(frames)
@@ -5878,7 +5906,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._metadata_regions = []
         self._current_frame_index = 0
         self.region_table.setRowCount(0)
-        self.metadata_status_label.setText("Metadata: not loaded")
+        self.metadata_status_label.setText(tr("Metadata: not loaded"))
         self._set_crop_mode_checked(False)
         self._set_loaded_state(True)
         self.frame_slider.blockSignals(True)
@@ -5891,18 +5919,18 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         status = self._loaded_frame_status_text("Loaded", self._map_frames)
         save_dir = getattr(self, "_save_target_dir", None)
         if save_dir:
-            status += f"\nSaved {len(self._loaded_paths)} file(s) to {save_dir}."
-            self.statusBar().showMessage(f"Saved {len(self._loaded_paths)} file(s) to {save_dir}", 7000)
+            status += "\n" + tr("Saved {count} file(s) to {save_dir}.").format(count=len(self._loaded_paths), save_dir=save_dir)
+            self.statusBar().showMessage(tr("Saved {count} file(s) to {save_dir}").format(count=len(self._loaded_paths), save_dir=save_dir), 7000)
         else:
             self.statusBar().showMessage(
-                f"Loaded {len(self._map_frames)} {self._loaded_instrument_label()} frame(s).", 5000
+                tr("Loaded {count} {loaded_instrument_label} frame(s).").format(count=len(self._map_frames), loaded_instrument_label=tr(self._loaded_instrument_label())), 5000
             )
         self._save_target_dir = None
         if self._loaded_is_quicklook():
-            dropped_note += (
-                f"\n{QUICKLOOK_NOTE}. Processing levels, light curves, region statistics "
+            dropped_note += "\n" + tr(
+                "{note}. Processing levels, light curves, region statistics "
                 "and active-region detection are disabled; load FITS for photometry."
-            )
+            ).format(note=tr(QUICKLOOK_NOTE))
         self.analysis_text.setPlainText(status + dropped_note)
         details_bar = self.analysis_text.verticalScrollBar()
         details_bar.setValue(details_bar.maximum())
@@ -5919,9 +5947,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             except Exception as exc:  # noqa: BLE001 - a bad project must not crash the load
                 QMessageBox.warning(
                     self,
-                    "Open Project",
-                    f"Frames loaded, but the saved analysis state could not be fully "
-                    f"restored:\n{exc}",
+                    tr("Open Project"),
+                    tr("Frames loaded, but the saved analysis state could not be fully restored:\n{error}").format(error=exc),
                 )
         if not replaying_project:
             self._notify_project_modified()
@@ -5931,19 +5958,23 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not hasattr(self, "load_summary_label"):
             return
         if not self._map_frames:
-            self.load_summary_label.setText("No data loaded.")
+            self.load_summary_label.setText(tr("No data loaded."))
             return
-        parts = [f"Loaded: {self._loaded_instrument_label()}", f"{len(self._map_frames)} frame(s)"]
+        parts = [
+            tr("Loaded: {instrument}").format(instrument=tr(self._loaded_instrument_label())),
+            tr("{count} frame(s)").format(count=len(self._map_frames)),
+        ]
         key = self._loaded_config_key
         if key is not None and self._loaded_instrument_class() == CORONAGRAPH:
             polar_state = key[3]
             parts.append(
-                "total-brightness" if polar_state == "total" else f"polarizer {polar_state[3:]}°"
+                tr("total-brightness") if polar_state == "total"
+                else tr("polarizer {angle}°").format(angle=polar_state[3:])
             )
         if self._exposure_varies:
-            parts.append("differences in DN/s")
+            parts.append(tr("differences in DN/s"))
         if self._loaded_is_quicklook():
-            parts.append("JP2 quicklook (not calibrated)")
+            parts.append(tr("JP2 quicklook (not calibrated)"))
         self.load_summary_label.setText(" · ".join(parts))
 
     def _loaded_instrument_label(self, frames: list[Any] | None = None) -> str:
@@ -5951,7 +5982,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         'STEREO-A COR2', 'SUVI 171'."""
         frames = frames if frames is not None else self._map_frames
         if not frames:
-            return "image"
+            return QT_TRANSLATE_NOOP("", "image")
         frame = frames[0]
         inst = str(getattr(frame, "instrument", "") or "").upper()
         det = str(getattr(frame, "detector", "") or "").strip().upper()
@@ -5977,7 +6008,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def _frames_word(self) -> str:
         """Instrument word for dialogs: the loaded label, else a neutral term."""
         label = self._loaded_instrument_label()
-        return label if label != "image" else "solar image"
+        return label if label != "image" else QT_TRANSLATE_NOOP("", "solar image")
 
     def _export_basename(self, stem: str) -> str:
         """Instrument-aware default export filename, e.g. 'stereo_a_cor2_movie'."""
@@ -5988,23 +6019,27 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         return f"{slug}_{stem}" if slug else f"solar_{stem}"
 
     def _loaded_frame_status_text(self, action: str, frames: list[Any]) -> str:
+        """``action`` is ``"Loaded"`` or ``"Restored"``."""
         label = self._loaded_instrument_label(frames)
         if "LASCO" in label.upper():
-            tools = "Use the embedded timeline, crop, colormap, difference and movie tools in this window."
+            tools = tr("Use the embedded timeline, crop, colormap, difference and movie tools in this window.")
         else:
-            tools = "Use the embedded timeline, crop controls, colormap, and active-region tools in this window."
+            tools = tr("Use the embedded timeline, crop controls, colormap, and active-region tools in this window.")
+        heading = (
+            tr("Restored {count} {loaded_instrument_label} frame(s).") if action == "Restored"
+            else tr("Loaded {count} {loaded_instrument_label} frame(s).")
+        )
         return (
-            f"{action} {len(frames)} {label} frame(s).\n"
-            f"{self._frame_resolution_status(frames)}\n"
-            f"{tools}"
+            heading.format(count=len(frames), loaded_instrument_label=tr(label))
+            + f"\n{self._frame_resolution_status(frames)}\n{tools}"
         )
 
     def _frame_resolution_status(self, frames: list[Any]) -> str:
         if not frames:
-            return "Resolution: no frame loaded."
+            return tr("Resolution: no frame loaded.")
         shape = np.asarray(getattr(frames[0], "data", np.empty((0, 0)))).shape
         if len(shape) < 2:
-            return "Resolution: unknown."
+            return tr("Resolution: unknown.")
         height = int(shape[0])
         width = int(shape[1])
         if self._loaded_is_quicklook():
@@ -6014,15 +6049,17 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             except (TypeError, ValueError):
                 native = 0
             if native > max(width, height):
-                return f"Resolution: {width} x {height} px (JP2 quicklook, decoded down from {native} px)."
-            return f"Resolution: {width} x {height} px (JP2 quicklook at its native size)."
+                return tr("Resolution: {width} x {height} px (JP2 quicklook, decoded down from {native} px).").format(
+                    width=width, height=height, native=native)
+            return tr("Resolution: {width} x {height} px (JP2 quicklook at its native size).").format(
+                width=width, height=height)
         requested = bool(self._map_metadata.get("resolution_requested"))
-        quality = "full-resolution requested" if requested else "native archive/file resolution"
+        quality = tr("full-resolution requested") if requested else tr("native archive/file resolution")
         if min(width, height) >= 3000:
-            quality += ", high-detail frame"
+            quality += ", " + tr("high-detail frame")
         elif max(width, height) <= 1200:
-            quality += ", reduced-size frame"
-        return f"Resolution: {width} x {height} px ({quality})."
+            quality += ", " + tr("reduced-size frame")
+        return tr("Resolution: {width} x {height} px ({quality}).").format(width=width, height=height, quality=quality)
 
     def _radio_reference_window(self) -> tuple[datetime, datetime] | None:
         """The e-Callisto radio burst time window from the parent analyzer."""
@@ -6043,25 +6080,25 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         return (start, end)
 
     def _report_region_stats(self) -> None:
-        if self._refuse_for_quicklook("Region Stats"):
+        if self._refuse_for_quicklook(tr("Region Stats")):
             return
         self._measure.report_region_stats()
 
     def show_region_lightcurve(self) -> None:
-        if self._refuse_for_quicklook("Region Light Curve"):
+        if self._refuse_for_quicklook(tr("Region Light Curve")):
             return
         if not self._map_frames:
             QMessageBox.information(
                 self,
-                "Region Light Curve",
-                f"Load or upload {self._frames_word()} frames first. The light curve needs the time sequence.",
+                tr("Region Light Curve"),
+                tr("Load or upload {frames_word} frames first. The light curve needs the time sequence.").format(frames_word=tr(self._frames_word())),
             )
             return
         if len(self._map_frames) < 2:
             QMessageBox.information(
                 self,
-                "Region Light Curve",
-                "A light curve needs at least two frames over time. Download a longer sequence.",
+                tr("Region Light Curve"),
+                tr("A light curve needs at least two frames over time. Download a longer sequence."),
             )
             return
         bounds = None
@@ -6070,7 +6107,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         try:
             lightcurve = extract_region_lightcurve(self._map_frames, bounds, normalize=True)
         except Exception as exc:
-            QMessageBox.critical(self, "Region Light Curve", f"Could not build the light curve:\n{exc}")
+            QMessageBox.critical(self, tr("Region Light Curve"), tr("Could not build the light curve:\n{error}").format(error=exc))
             return
         dialog = RegionLightcurveDialog(
             lightcurve,
@@ -6086,16 +6123,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not self._map_frames:
             QMessageBox.information(
                 self,
-                "Plot Solar Images",
-                "Load selected archive records or upload local FITS files before plotting.",
+                tr("Plot Solar Images"),
+                tr("Load selected archive records or upload local FITS files before plotting."),
             )
             return
         if mode == "running":
-            self.movie_content_combo.setCurrentText("Running Difference")
+            select_value(self.movie_content_combo, "Running Difference")
         elif mode == "base":
-            self.movie_content_combo.setCurrentText("Base Difference")
+            select_value(self.movie_content_combo, "Base Difference")
         else:
-            self.movie_content_combo.setCurrentText("Frames")
+            select_value(self.movie_content_combo, "Frames")
         self._render_current_frame()
 
     def _on_frame_slider_changed(self, value: int) -> None:
@@ -6225,9 +6262,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not self._map_frames:
             for canvas in self._all_plot_canvases():
                 canvas.clear_plot()
-                canvas.set_map_title("No image data loaded.")
-            self.frame_label.setText("Frame 0 / 0")
-            self.plot_title_label.setText("No image data loaded.")
+                canvas.set_map_title(tr("No image data loaded."))
+            self.frame_label.setText(tr("Frame 0 / 0"))
+            self.plot_title_label.setText(tr("No image data loaded."))
             return
 
         idx = max(0, min(self._current_frame_index, len(self._map_frames) - 1))
@@ -6249,7 +6286,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         else:
             # Shared with the movie exporter so the preview and the exported video
             # use identical scaling.
-            display_data = apply_display_scale(current, self.scale_combo.currentText())
+            display_data = apply_display_scale(current, self.scale_combo.currentData())
 
             vmin = None
             vmax = None
@@ -6277,7 +6314,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         canvas.set_colorbar_visible(self.colorbar_check.isChecked() and composite is None)
         canvas.set_colormap_name(self._resolved_colormap_name())
         canvas.plot_map_data(display_data, title=title, vmin=vmin, vmax=vmax, axis_transform=self._current_axis_transform)
-        self.frame_label.setText(f"Frame {idx + 1} / {len(self._map_frames)}")
+        self.frame_label.setText(tr("Frame {idx} / {count}").format(idx=idx + 1, count=len(self._map_frames)))
         self.plot_title_label.setText(title)
         self._refresh_limb_overlay()
         self._refresh_region_overlays()
@@ -6389,7 +6426,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             instrument="BASE",
             label=self._loaded_instrument_label(),
             colormap=self._resolved_colormap_name(),
-            scale=self.scale_combo.currentText(),
+            scale=self.scale_combo.currentData(),
             clip_low=low,
             clip_high=high,
             gamma=1.0,
@@ -6421,7 +6458,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         return current
 
     def _movie_mode(self) -> str:
-        text = self.movie_content_combo.currentText().lower()
+        text = str(self.movie_content_combo.currentData()).lower()
         if "running" in text:
             return "running"
         if "base" in text:
@@ -6554,7 +6591,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         pa_deg = ruler_measurement((0.0, 0.0), (x_arcsec, y_arcsec)).position_angle_deg
         lonlat_text = self._hover_lonlat_text(frame, float(x_arcsec), float(y_arcsec), int(x_pix), int(y_pix))
         self.coord_readout_label.setText(
-            f"{lonlat_text}r = {r_rsun:.2f} R☉  ·  PA {pa_deg:.1f}°  ·  x={int(x_pix)} y={int(y_pix)} px"
+            tr("{lonlat_text}r = {r_rsun:.2f} R☉  ·  PA {pa_deg:.1f}°  ·  x={x_pix} y={y_pix} px").format(lonlat_text=lonlat_text, r_rsun=r_rsun, pa_deg=pa_deg, x_pix=int(x_pix), y_pix=int(y_pix))
         )
 
     def _hover_lonlat_text(self, frame: Any, x_arcsec: float, y_arcsec: float, x_pix: int, y_pix: int) -> str:
@@ -6603,17 +6640,17 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._measure.set_mode(mode)
         self._sync_tracking_panel_visibility()
         hints = {
-            "ruler": "Ruler: click the first point on the image.",
-            "profile": "Profile: click the start of the cut.",
-            "height_time": (
+            "ruler": tr("Ruler: click the first point on the image."),
+            "profile": tr("Profile: click the start of the cut."),
+            "height_time": tr(
                 "Tracking: click the CME leading edge — the frame auto-advances and "
                 "each pick lands in the table."
             ),
-            "circle_fit": (
+            "circle_fit": tr(
                 "Circle fit: click ≥3 points along the CME front, then Commit Circle "
                 "(Ctrl+Return) to record this frame."
             ),
-            "length": "Length: click along the feature, then double-click the last point.",
+            "length": tr("Length: click along the feature, then double-click the last point."),
             "area": self.surface_panel.hint_label.text(),
         }
         self.statusBar().showMessage(hints[mode], 8000)
@@ -6646,15 +6683,17 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 out.append(frame)
         if not checks:
             return out, ""
-        note = f"\nPixel check: {checks[0].summary()}"
+        note = "\n" + tr("Pixel check: {summary}").format(summary=backend_parts(checks[0].summary()))
         fixed = sum(1 for c in checks if c.binning_fix)
         errors = [c for c in checks if c.error]
         if len(checks) > 1:
-            note += f" (first of {len(checks)} frames)"
+            note += " " + tr("(first of {count} frames)").format(count=len(checks))
         if fixed:
-            note += f"\nCorrected the header of {fixed} frame(s): pixels binned but CDELT/CRPIX left at full resolution."
+            note += "\n" + tr("Corrected the header of {count} frame(s): pixels binned but CDELT/CRPIX left at "
+                              "full resolution.").format(count=fixed)
         if errors:
-            note += f"\n⚠ {len(errors)} frame(s) fail the pixel check and cannot be measured: {errors[0].error}."
+            note += "\n⚠ " + tr("{count} frame(s) fail the pixel check and cannot be measured: {error}.").format(
+                count=len(errors), error=backend_text(errors[0].error))
         return out, note
 
     def _oriented_frames(self, frames: list[Any]) -> tuple[list[Any], int]:
@@ -6698,9 +6737,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if self._has_any_measurement():
             reply = QMessageBox.question(
                 self,
-                "North Up",
-                "Changing the orientation reloads the frames and clears the measurements "
-                "(CME picks, circle fits and the Surface table). Continue?",
+                tr("North Up"),
+                tr("Changing the orientation reloads the frames and clears the measurements "
+                   "(CME picks, circle fits and the Surface table). Continue?"),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -6714,7 +6753,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if 0 <= frame_index < len(self._map_frames):
             self._set_frame_index(frame_index)
         self.statusBar().showMessage(
-            "Frames shown north-up." if checked else "Frames shown as stored (not rotated).", 6000
+            tr("Frames shown north-up.") if checked else tr("Frames shown as stored (not rotated)."), 6000
         )
         self._notify_project_modified()
 
@@ -6738,8 +6777,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return
         reply = QMessageBox.question(
             self,
-            "Clear Table",
-            f"Remove all {len(surface.records)} recorded surface measurement(s)?",
+            tr("Clear Table"),
+            tr("Remove all {count} recorded surface measurement(s)?").format(count=len(surface.records)),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -6908,7 +6947,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         from src.ui.solar.solar_measure_tools import JMapDialog
 
         if len(self._map_frames) < 2:
-            QMessageBox.information(self, "HI J-map", "Load at least two HI frames first.")
+            QMessageBox.information(self, tr("HI J-map"), tr("Load at least two HI frames first."))
             return
         try:
             arrays = [np.asarray(getattr(f, "data"), dtype=float) for f in self._map_frames]
@@ -6924,13 +6963,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             scale = abs(float(self._current_axis_transform.get("x_scale_arcsec_per_pix", 1.0))) or 1.0
             radii_arcsec = jmap.radii_pixels * scale
         except Exception as exc:
-            QMessageBox.critical(self, "HI J-map", f"Could not build the J-map:\n{exc}")
+            QMessageBox.critical(self, tr("HI J-map"), tr("Could not build the J-map:\n{error}").format(error=exc))
             return
         title = f"{self._frames_word()}  ·  PA {int(self.hi_pa_spin.value())}°  ·  {method} background"
         dialog = JMapDialog(jmap.image, radii_arcsec, title=title, parent=self)
         self._jmap_dialog = dialog
         dialog.show()
-        self.statusBar().showMessage("J-map built from the loaded HI sequence.", 6000)
+        self.statusBar().showMessage(tr("J-map built from the loaded HI sequence."), 6000)
 
     # ----------------------------------------------------------- overlay layers
     def _overlay_set_editor_enabled(self, enabled: bool) -> None:
@@ -6965,9 +7004,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             item.setCheckState(Qt.Checked if spec.enabled else Qt.Unchecked)
             if spec.is_approximate():
                 item.setToolTip(
-                    "Reprojected with a spherical-screen assumption because this is\n"
-                    "optically-thin coronal emission with no single line-of-sight depth.\n"
-                    "Good for morphology and event identification, not for photometry."
+                    tr("Reprojected with a spherical-screen assumption because this is\n"
+                       "optically-thin coronal emission with no single line-of-sight depth.\n"
+                       "Good for morphology and event identification, not for photometry.")
                 )
             self.overlay_list.addItem(item)
         if 0 <= current < self.overlay_list.count():
@@ -6983,13 +7022,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """One-line summary under the list: layer count and the approximate flag."""
         specs = [s for s in self._overlay_specs if s.enabled]
         if not self._overlay_specs:
-            self.overlay_note_label.setText("No layers yet — pick an observable and Add.")
+            self.overlay_note_label.setText(tr("No layers yet — pick an observable and Add."))
         elif any(s.is_approximate() for s in specs):
             self.overlay_note_label.setText(
-                f"{len(specs)} active. '~' marks an approximate cross-observer reprojection."
+                tr("{count} active. '~' marks an approximate cross-observer reprojection.").format(count=len(specs))
             )
         else:
-            self.overlay_note_label.setText(f"{len(specs)} active layer(s).")
+            self.overlay_note_label.setText(tr("{count} active layer(s).").format(count=len(specs)))
         has_layers = bool(specs) and bool(self._map_frames)
         self.overlay_build_btn.setEnabled(has_layers and not self._busy)
         self.overlay_clear_btn.setEnabled(self._composite_stack is not None)
@@ -7004,7 +7043,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         inner, outer = spec.resolved_fov()
         for widget, setter, value in (
             (self.overlay_colormap_combo, "setCurrentText", spec.colormap),
-            (self.overlay_scale_combo, "setCurrentText", spec.scale),
+            (self.overlay_scale_combo, "setCurrentIndex", max(0, self.overlay_scale_combo.findData(spec.scale))),
             (self.overlay_opacity_slider, "setValue", int(round(spec.opacity * 100))),
             (self.overlay_gamma_slider, "setValue", int(round(spec.gamma * 100))),
             (self.overlay_inner_spin, "setValue", float(inner)),
@@ -7025,7 +7064,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         edited = _replace(
             self._overlay_specs[index],
             colormap=self.overlay_colormap_combo.currentText().strip() or "inferno",
-            scale=self.overlay_scale_combo.currentText().strip() or "log",
+            scale=self.overlay_scale_combo.currentData() or "log",
             opacity=float(self.overlay_opacity_slider.value()) / 100.0,
             gamma=max(0.05, float(self.overlay_gamma_slider.value()) / 100.0),
             inner_rsun=float(self.overlay_inner_spin.value()),
@@ -7049,7 +7088,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             built = next((s for s in stack.specs if layer_identity(s) == layer_identity(edited)), None)
         self._sync_aia_sun_control()
         if built is None or edited.resolved_fov()[1] > built.resolved_fov()[1] + 1e-6:
-            self._invalidate_composite("layer settings changed")
+            self._invalidate_composite(tr("layer settings changed"))
             return
         self._refresh_overlay_note()
         self._render_current_frame()
@@ -7086,7 +7125,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         value = tuple(data[1]) if isinstance(data[1], list) else data[1]
         label = self.overlay_add_combo.currentText()
         if any(s.instrument == instrument and s.value == value for s in self._overlay_specs):
-            QMessageBox.information(self, "Overlay Layers", f"{label} is already in the stack.")
+            QMessageBox.information(self, tr("Overlay Layers"), tr("{label} is already in the stack.").format(label=label))
             return
         inner, outer = default_fov_rsun(instrument, value)
         self._overlay_specs.append(
@@ -7101,7 +7140,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 outer_rsun=outer,
             )
         )
-        self._invalidate_composite("layer added")
+        self._invalidate_composite(tr("layer added"))
         self._refresh_overlay_list()
         self.overlay_list.setCurrentRow(len(self._overlay_specs) - 1)
 
@@ -7110,7 +7149,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not (0 <= index < len(self._overlay_specs)):
             return
         self._overlay_specs.pop(index)
-        self._invalidate_composite("layer removed")
+        self._invalidate_composite(tr("layer removed"))
         self._refresh_overlay_list()
 
     def _invalidate_composite(self, reason: str = "") -> None:
@@ -7123,7 +7162,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._composite_labels = []
         self._refresh_overlay_note()
         if reason:
-            self.plot_title_label.setText(f"Composite cleared — {reason}. Rebuild to apply.")
+            self.plot_title_label.setText(tr("Composite cleared — {reason}. Rebuild to apply.").format(reason=reason))
         self._render_current_frame()
 
     def clear_composite(self) -> None:
@@ -7142,24 +7181,24 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         from src.backend.solar.coronagraph_composite import layer_config_hash
 
         if self.is_operation_running():
-            QMessageBox.information(self, "Overlay Layers", "Another operation is still running.")
+            QMessageBox.information(self, tr("Overlay Layers"), tr("Another operation is still running."))
             return False
         base_frames = self._original_frames or self._map_frames
         if not base_frames:
-            QMessageBox.information(self, "Overlay Layers", "Load a coronagraph series first.")
+            QMessageBox.information(self, tr("Overlay Layers"), tr("Load a coronagraph series first."))
             return False
         if not hasattr(base_frames[0], "reproject_to"):
             QMessageBox.warning(
                 self,
-                "Overlay Layers",
-                "The loaded frames are derived arrays without full world coordinates,\n"
-                "so other instruments cannot be reprojected onto them. Reload the\n"
-                "series from the archive and build the composite before cropping.",
+                tr("Overlay Layers"),
+                tr("The loaded frames are derived arrays without full world coordinates,\n"
+                   "so other instruments cannot be reprojected onto them. Reload the\n"
+                   "series from the archive and build the composite before cropping."),
             )
             return False
         specs = [s for s in self._overlay_specs if s.enabled]
         if not specs:
-            QMessageBox.information(self, "Overlay Layers", "Add at least one layer first.")
+            QMessageBox.information(self, tr("Overlay Layers"), tr("Add at least one layer first."))
             return False
 
         # Only what reprojection depends on: the base's styling and difference
@@ -7173,10 +7212,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if megabytes > 2048:
             QMessageBox.warning(
                 self,
-                "Overlay Layers",
-                f"This series would need about {megabytes / 1024.0:.1f} GB of composited "
-                f"images ({len(base_frames)} frames at {shape[1]}x{shape[0]}).\n\n"
-                "Load a shorter time range, a coarser cadence, or crop before building.",
+                tr("Overlay Layers"),
+                tr("This series would need about {megabytes:.1f} GB of composited images ({count} frames at "
+                   "{shape}x{shape2}).\n\nLoad a shorter time range, a coarser cadence, or crop before building.").format(megabytes=megabytes / 1024.0, count=len(base_frames), shape=shape[1], shape2=shape[0]),
             )
             return False
 
@@ -7185,12 +7223,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if estimate > 60 or megabytes > 512:
             answer = QMessageBox.question(
                 self,
-                "Overlay Layers",
-                f"{len(base_frames)} frames x {len(specs)} layer(s).\n\n"
-                f"Up to {reprojections} reprojections, roughly "
-                f"{reprojections * 0.5 / 60:.0f}-{reprojections * 1.5 / 60:.0f} minutes plus "
-                f"downloads, and about {megabytes:.0f} MB of composited images.\n\n"
-                "Continue?",
+                tr("Overlay Layers"),
+                tr("{count} frames x {count2} layer(s).\n\nUp to {reprojections} reprojections, roughly "
+                   "{reprojections2:.0f}-{reprojections3:.0f} minutes plus downloads, and about {megabytes:.0f} "
+                   "MB of composited images.\n\nContinue?").format(count=len(base_frames), count2=len(specs), reprojections=reprojections, reprojections2=reprojections * 0.5 / 60, reprojections3=reprojections * 1.5 / 60, megabytes=megabytes),
             )
             if answer != QMessageBox.Yes:
                 return False
@@ -7198,7 +7234,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._composite_pending_labels = [str(s.label) for s in specs]
         self.overlay_progress.setValue(0)
         self.overlay_progress.setVisible(True)
-        self._set_busy(True, "Building the overlay composite…")
+        self._set_busy(True, tr("Building the overlay composite…"))
         self._start_worker(
             CompositeBuildWorker(
                 base_frames,
@@ -7221,8 +7257,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._composite_stack = None
             QMessageBox.warning(
                 self,
-                "Overlay Layers",
-                "No composite could be built.\n\n" + ("\n".join(notes) or "No layers produced data."),
+                tr("Overlay Layers"),
+                tr("No composite could be built.") + "\n\n" + ("\n".join(notes) or tr("No layers produced data.")),
             )
             self._render_current_frame()
             return
@@ -7235,12 +7271,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._render_current_frame()
         if notes:
             self.analysis_text.setPlainText(
-                "Overlay composite built with warnings:\n  " + "\n  ".join(notes)
+                tr("Overlay composite built with warnings:") + "\n  " + "\n  ".join(notes)
             )
             QMessageBox.information(
                 self,
-                "Overlay Layers",
-                "The composite was built, but some layers were skipped:\n\n" + "\n".join(notes[:8]),
+                tr("Overlay Layers"),
+                tr("The composite was built, but some layers were skipped:") + "\n\n" + "\n".join(notes[:8]),
             )
 
     def _restore_overlay_layers(self, saved: Any) -> None:
@@ -7284,14 +7320,14 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._refresh_overlay_list()
         if specs:
             self.statusBar().showMessage(
-                f"Restored {len(specs)} overlay layer(s) — click Build Composite to render them.",
+                tr("Restored {count} overlay layer(s) — click Build Composite to render them.").format(count=len(specs)),
                 8000,
             )
 
     def open_multiview_dialog(self) -> None:
         """Compare the loaded view against a second observable's viewpoint."""
         if not self._map_frames:
-            QMessageBox.information(self, "Compare Viewpoint", "Load frames first.")
+            QMessageBox.information(self, tr("Compare Viewpoint"), tr("Load frames first."))
             return
         from src.ui.solar.multiview_dialog import MultiViewpointDialog
 
@@ -7583,7 +7619,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return
         self._set_crop_fields_from_pixel_bounds(bounds)
         x0, x1, y0, y1 = bounds
-        self.statusBar().showMessage(f"Crop rectangle: x=[{x0},{x1}], y=[{y0},{y1}] px", 4000)
+        self.statusBar().showMessage(tr("Crop rectangle: x=[{x0},{x1}], y=[{y0},{y1}] px").format(x0=x0, x1=x1, y0=y0, y1=y1), 4000)
 
     def _set_crop_fields_from_pixel_bounds(self, bounds: tuple[int, int, int, int]) -> None:
         x0, x1, y0, y1 = self._axis_bounds_from_pixel_bounds(bounds)
@@ -7658,8 +7694,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not self._map_frames or self._current_map_data is None:
             QMessageBox.information(
                 self,
-                "Apply Crop",
-                "Load or upload solar frames first, then enter the X/Y arcsec bounds to crop.",
+                tr("Apply Crop"),
+                tr("Load or upload solar frames first, then enter the X/Y arcsec bounds to crop."),
             )
             return
         try:
@@ -7698,12 +7734,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 float(self.crop_y1_spin.value()),
             ]
             self.analysis_text.setPlainText(
-                f"Applied crop x=[{bounds[0]},{bounds[1]}], y=[{bounds[2]},{bounds[3]}].\n"
-                + self._frame_resolution_status(self._map_frames)
+                tr("Applied crop x=[{x0},{x1}], y=[{y0},{y1}].").format(
+                    x0=bounds[0], x1=bounds[1], y0=bounds[2], y1=bounds[3])
+                + "\n" + self._frame_resolution_status(self._map_frames)
             )
             self._notify_project_modified()
         except Exception as exc:
-            QMessageBox.critical(self, "Apply Crop", str(exc))
+            QMessageBox.critical(self, tr("Apply Crop"), str(exc))
 
     # ------------------------------------------------------------------
     # Processing level
@@ -7744,9 +7781,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.level_combo.blockSignals(True)
         self.level_combo.clear()
         for option in options:
-            self.level_combo.addItem(option.label, option.key)
+            self.level_combo.addItem(tr(option.label), option.key)
             index = self.level_combo.count() - 1
-            self.level_combo.setItemData(index, option.description, Qt.ToolTipRole)
+            self.level_combo.setItemData(index, tr(option.description), Qt.ToolTipRole)
         if self._current_level:
             match = self.level_combo.findData(self._current_level)
             if match >= 0:
@@ -7759,32 +7796,32 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def _level_status_text(self) -> str:
         """One line saying which level is on screen and where it came from."""
         if not self._map_frames:
-            return "Level: no data loaded"
+            return tr("Level: no data loaded")
         if not self._current_level:
-            return "Level: not recorded by the archive or the file header"
+            return tr("Level: not recorded by the archive or the file header")
 
         frames = self._leveled_frames or self._map_frames
         option = find_level_option(frames[0], self._current_level)
         if option is None:
-            return f"Level: {self._current_level}"
-        origin = "computed locally" if option.is_local else "as downloaded"
-        text = f"Current: {option.label} — {origin}"
+            return tr("Level: {level}").format(level=self._current_level)
+        origin = tr("computed locally") if option.is_local else tr("as downloaded")
+        text = tr("Current: {level} — {origin}").format(level=tr(option.label), origin=origin)
         if option.is_local and self._level_warnings:
-            text += "\n⚠ " + self._level_warnings[0]
+            text += "\n⚠ " + backend_text(self._level_warnings[0])
         return text
 
     def apply_calibration_level(self) -> None:
         """Re-derive the sequence at the level chosen in the combo."""
-        if self._refuse_for_quicklook("Processing Level"):
+        if self._refuse_for_quicklook(tr("Processing Level")):
             return
         if self.is_operation_running():
             QMessageBox.information(
-                self, "Processing Level", "Another operation is still running."
+                self, tr("Processing Level"), tr("Another operation is still running.")
             )
             return
         if not self._original_frames:
             QMessageBox.information(
-                self, "Processing Level", "Load or upload solar frames first."
+                self, tr("Processing Level"), tr("Load or upload solar frames first.")
             )
             return
 
@@ -7796,7 +7833,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return
 
         if target == self._current_level:
-            self.statusBar().showMessage(f"Already showing {option.label}.", 4000)
+            self.statusBar().showMessage(tr("Already showing {label}.").format(label=tr(option.label)), 4000)
             return
 
         # An archive level we cannot derive locally means going back to the
@@ -7817,10 +7854,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not _has_world_coordinates(self._original_frames[0]):
             QMessageBox.warning(
                 self,
-                "Processing Level",
-                "The loaded frames are derived arrays without full world "
-                "coordinates, so they cannot be re-processed. Reload the series "
-                "and change the level before cropping.",
+                tr("Processing Level"),
+                tr("The loaded frames are derived arrays without full world "
+                   "coordinates, so they cannot be re-processed. Reload the series "
+                   "and change the level before cropping."),
             )
             return
 
@@ -7834,10 +7871,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Offer to re-query the archive for a level that must be downloaded."""
         answer = QMessageBox.question(
             self,
-            "Processing Level",
-            f"{option.label} is a separate archive product, so it cannot be "
-            "computed from the frames already loaded.\n\n"
-            "Search the archive again at this level and download it?",
+            tr("Processing Level"),
+            tr("{label} is a separate archive product, so it cannot be computed from the frames already "
+               "loaded.\n\nSearch the archive again at this level and download it?").format(label=tr(option.label)),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )
@@ -7856,7 +7892,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._current_level = self._base_level
         self._level_warnings = []
         self._after_frames_replaced(
-            f"Restored {option.label}.", discarded=discarded
+            tr("Restored {label}.").format(label=tr(option.label)), discarded=discarded
         )
 
     def _on_level_finished(self, result: LevelResult) -> None:
@@ -7868,10 +7904,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._level_warnings = list(result.warnings)
 
         option = find_level_option(self._map_frames[0], result.level)
-        label = option.label if option else f"Level {result.level}"
-        message = f"Applied {label} to {len(self._map_frames)} frame(s)."
+        label = tr(option.label) if option else tr("Level {level}").format(level=result.level)
+        message = tr("Applied {label} to {count} frame(s).").format(label=label, count=len(self._map_frames))
         if result.warnings:
-            message += "\n" + "\n".join(result.warnings)
+            message += "\n" + "\n".join(backend_text(warning) for warning in result.warnings)
         self._after_frames_replaced(message, discarded=discarded)
 
     # ------------------------------------------------------------------
@@ -7904,11 +7940,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
         if frames and len(frames) >= 2 and not _has_world_coordinates(frames[0]):
             self.derotation_status_label.setText(
-                "Derotation needs frames with full world coordinates. Reload the "
-                "series and derotate before cropping."
+                tr("Derotation needs frames with full world coordinates. Reload the "
+                   "series and derotate before cropping.")
             )
         elif not self._derotation_applied:
-            self.derotation_status_label.setText("Derotation: off")
+            self.derotation_status_label.setText(tr("Derotation: off"))
 
     def _on_derotate_toggled(self, checked: bool) -> None:
         # The region comes from the crop rectangle, so offer it straight away.
@@ -7929,22 +7965,22 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Cut the selected region out of every frame, following solar rotation."""
         if self.is_operation_running():
             QMessageBox.information(
-                self, "Solar Derotation", "Another operation is still running."
+                self, tr("Solar Derotation"), tr("Another operation is still running.")
             )
             return
         frames = self._leveled_frames or self._map_frames
         if len(frames) < 2:
             QMessageBox.information(
-                self, "Solar Derotation", "Load at least two frames to derotate."
+                self, tr("Solar Derotation"), tr("Load at least two frames to derotate.")
             )
             return
         if not _has_world_coordinates(frames[0]):
             QMessageBox.warning(
                 self,
-                "Solar Derotation",
-                "These frames are derived arrays without full world coordinates, "
-                "so solar rotation cannot be computed for them. Reload the series "
-                "and derotate before cropping.",
+                tr("Solar Derotation"),
+                tr("These frames are derived arrays without full world coordinates, "
+                   "so solar rotation cannot be computed for them. Reload the series "
+                   "and derotate before cropping."),
             )
             return
 
@@ -7957,9 +7993,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if bounds[0] == bounds[1] or bounds[2] == bounds[3]:
             QMessageBox.information(
                 self,
-                "Solar Derotation",
-                "Draw a rectangle on the image (or type X/Y arcsec bounds) to "
-                "choose the area to derotate.",
+                tr("Solar Derotation"),
+                tr("Draw a rectangle on the image (or type X/Y arcsec bounds) to "
+                   "choose the area to derotate."),
             )
             return
 
@@ -7996,16 +8032,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._applied_crop_arcsec = None
         self._applied_crop_pixels = None
 
-        mode_label = DEROTATION_MODE_LABELS.get(result.mode, result.mode)
+        mode_label = tr(DEROTATION_MODE_LABELS.get(result.mode, result.mode))
         message = (
-            f"Derotated {len(result.frames)} frame(s) — {mode_label}, "
-            f"reference {result.reference_time or 'frame 1'}."
+            tr("Derotated {count} frame(s) — {mode}, reference {reference}.").format(
+                count=len(result.frames), mode=mode_label, reference=result.reference_time or tr("frame 1"))
         )
         if result.warnings:
-            message += "\n" + "\n".join(result.warnings)
+            message += "\n" + "\n".join(backend_text(warning) for warning in result.warnings)
         self._after_frames_replaced(message, discarded=False)
         self.derotation_status_label.setText(
-            f"Derotation: on — {mode_label}, {len(result.frames)} frame(s)"
+            tr("Derotation: on — {mode_label}, {count} frame(s)").format(mode_label=mode_label, count=len(result.frames))
         )
         self._set_crop_mode_checked(False)
 
@@ -8013,7 +8049,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Discard the cut-out and go back to the full frames."""
         if self.is_operation_running():
             QMessageBox.information(
-                self, "Solar Derotation", "Another operation is still running."
+                self, tr("Solar Derotation"), tr("Another operation is still running.")
             )
             return
         if not self._leveled_frames:
@@ -8025,8 +8061,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._crop_applied = False
         self._applied_crop_arcsec = None
         self._applied_crop_pixels = None
-        self._after_frames_replaced("Restored the full frames.", discarded=False)
-        self.derotation_status_label.setText("Derotation: off")
+        self._after_frames_replaced(tr("Restored the full frames."), discarded=False)
+        self.derotation_status_label.setText(tr("Derotation: off"))
 
     def _after_frames_replaced(self, message: str, *, discarded: bool) -> None:
         """Shared clean-up for any operation that swaps out ``_map_frames``.
@@ -8042,7 +8078,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._applied_crop_pixels = None
             self._composite_stack = None
             self._composite_token = ""
-            message += "\nThe previous crop/derotation was cleared — re-apply it if you need it."
+            message += "\n" + tr("The previous crop/derotation was cleared — re-apply it if you need it.")
 
         self._regions = []
         self._metadata_regions = []
@@ -8107,23 +8143,22 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._update_load_summary()
         self._apply_instrument_visibility()
         self._refresh_level_controls()
-        self.derotation_status_label.setText("Derotation: off")
+        self.derotation_status_label.setText(tr("Derotation: off"))
         self._refresh_derotation_controls()
 
     def reset_all(self):
         """Return the tool to a clean slate: clear data + UI defaults + cache."""
         if self._busy or self.is_operation_running():
             QMessageBox.information(
-                self, "Reset All", "Wait for the current operation to finish before resetting."
+                self, tr("Reset All"), tr("Wait for the current operation to finish before resetting.")
             )
             return
         reply = QMessageBox.question(
             self,
-            "Reset All",
-            "Reset Solar Image Analysis to defaults and delete the download cache?\n\n"
-            f"Cache folder:\n{self.cache_dir}\n\n"
-            "Loaded frames, search results and active regions will be cleared. "
-            "Your saved JSOC e-mail is kept.",
+            tr("Reset All"),
+            tr("Reset Solar Image Analysis to defaults and delete the download cache?\n\nCache folder:\n"
+               "{cache_dir}\n\nLoaded frames, search results and active regions will be cleared. Your saved "
+               "JSOC e-mail is kept.").format(cache_dir=self.cache_dir),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -8141,7 +8176,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
 
         # 4) Delete the download cache.
         removed = self._clear_cache_folder()
-        self.statusBar().showMessage(f"Reset complete. Cache cleared ({removed}).", 6000)
+        self.statusBar().showMessage(tr("Reset complete. Cache cleared ({removed}).").format(removed=removed), 6000)
 
     def _clear_loaded_data(self) -> None:
         """Forget every loaded frame and the analysis derived from it."""
@@ -8170,8 +8205,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._vector_geometry_cache = {}
         self.results_table.setRowCount(0)
         self.region_table.setRowCount(0)
-        self.archive_results_status_label.setText("Run Fetch to list matching archive files.")
-        self.metadata_status_label.setText("Metadata: not loaded")
+        self.archive_results_status_label.setText(tr("Run Fetch to list matching archive files."))
+        self.metadata_status_label.setText(tr("Metadata: not loaded"))
         self.download_load_btn.setEnabled(False)
         self._set_results_selection_controls_enabled(False)
 
@@ -8199,7 +8234,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.clip_low_slider.setValue(1.0)
         self.clip_high_slider.setValue(99.9)
         self.colormap_combo.setCurrentText("sdoaia193")
-        self.scale_combo.setCurrentText("linear")
+        select_value(self.scale_combo, "linear")
         self.renderer_combo.setCurrentText("PyQtGraph")
         self.solar_limb_check.setChecked(False)
         self.grid_check.setChecked(True)
@@ -8220,25 +8255,25 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         )
         self.derotate_ref_spin.setValue(1)
         self.derotate_pad_spin.setValue(60.0)
-        self.derotation_status_label.setText("Derotation: off")
-        self.level_status_label.setText("Level: no data loaded")
+        self.derotation_status_label.setText(tr("Derotation: off"))
+        self.level_status_label.setText(tr("Level: no data loaded"))
         self.vector_show_check.setChecked(False)
         self.vector_arrows_check.setChecked(True)
         self.vector_stream_check.setChecked(False)
         self.vector_mag_check.setChecked(False)
         self.vector_spacing_spin.setValue(64)
         self.vector_threshold_spin.setValue(200)
-        self.vector_status_label.setText("No vector field data loaded.")
+        self.vector_status_label.setText(tr("No vector field data loaded."))
 
     def _clear_plot_panels(self) -> None:
         self._set_loaded_state(False)
         for canvas in self._all_plot_canvases():
             try:
                 canvas.clear_plot()
-                canvas.set_map_title("No image data loaded.")
+                canvas.set_map_title(tr("No image data loaded."))
             except Exception:
                 pass
-        self.plot_title_label.setText("No image data loaded.")
+        self.plot_title_label.setText(tr("No image data loaded."))
         self.analysis_text.clear()
         self._update_load_summary()
         self._apply_instrument_visibility()
@@ -8264,13 +8299,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             cache_path.mkdir(parents=True, exist_ok=True)
         except Exception:
             pass
-        return "some items in use were skipped" if skipped else f"{cache_path}"
+        return tr("some items in use were skipped") if skipped else f"{cache_path}"
 
     def detect_active_regions(self):
-        if self._refuse_for_quicklook("Active Regions"):
+        if self._refuse_for_quicklook(tr("Active Regions")):
             return
         if self._current_map_data is None:
-            QMessageBox.information(self, "Active Regions", "Load or render a solar disk frame first.")
+            QMessageBox.information(self, tr("Active Regions"), tr("Load or render a solar disk frame first."))
             return
         try:
             regions = detect_active_regions(
@@ -8285,19 +8320,19 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._regions = list(regions)
             self._populate_region_table()
             self._refresh_region_overlays()
-            self.analysis_text.setPlainText(f"Detected {len(self._regions)} active-region candidate(s) in the current frame.")
+            self.analysis_text.setPlainText(tr("Detected {count} active-region candidate(s) in the current frame.").format(count=len(self._regions)))
             self.export_regions_btn.setEnabled(bool(self._regions))
             self._sync_menu_action_state(loaded=bool(self._map_frames))
         except Exception as exc:
-            QMessageBox.critical(self, "Active Regions", str(exc))
+            QMessageBox.critical(self, tr("Active Regions"), str(exc))
 
     def fetch_active_region_labels(self):
         try:
             spec = self._build_query_spec()
         except Exception as exc:
-            QMessageBox.warning(self, "NOAA/HEK Labels", str(exc))
+            QMessageBox.warning(self, tr("NOAA/HEK Labels"), str(exc))
             return
-        self._set_busy(True, "Fetching active-region metadata...")
+        self._set_busy(True, tr("Fetching active-region metadata..."))
         self._start_worker(SolarMetadataWorker(spec.start_dt, spec.end_dt))
 
     def _populate_region_table(self):
@@ -8386,7 +8421,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def load_magnetogram_overlay(self):
         paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Load HMI Magnetogram (overlay)",
+            tr("Load HMI Magnetogram (overlay)"),
             "",
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz)",
         )
@@ -8396,10 +8431,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             frame_set = load_aia_maps_streaming([paths[0]])
             self._overlay_magnetogram = frame_set.maps[0]
         except Exception as exc:
-            QMessageBox.critical(self, "Magnetogram Overlay", str(exc))
+            QMessageBox.critical(self, tr("Magnetogram Overlay"), str(exc))
             return
         self.statusBar().showMessage(
-            f"Magnetogram overlay loaded: {Path(paths[0]).name}. Click Composite to apply.", 6000
+            tr("Magnetogram overlay loaded: {name}. Click Composite to apply.").format(name=Path(paths[0]).name), 6000
         )
         if self._map_frames:
             self.show_composite_plot()
@@ -8408,39 +8443,39 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """Load hmi.B_720s vector segments (field/inclination/azimuth[/disambig])
         from disk and assemble them into overlay time steps."""
         if self.is_operation_running():
-            QMessageBox.information(self, "Vector Field", "Another operation is still running.")
+            QMessageBox.information(self, tr("Vector Field"), tr("Another operation is still running."))
             return
         paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Load HMI Vector FITS (hmi.B_720s segments)",
+            tr("Load HMI Vector FITS (hmi.B_720s segments)"),
             "",
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz)",
         )
         if not paths:
             return
-        self._set_busy(True, "Loading HMI vector field segments...")
+        self._set_busy(True, tr("Loading HMI vector field segments..."))
         self._start_worker(VectorFieldLoadWorker(list(paths)))
 
     def download_vector_field(self):
         """Download the measured full-disk vector field (hmi.B_720s) for the
         query time window via the JSOC fast path."""
         if self.is_operation_running():
-            QMessageBox.information(self, "Vector Field", "Another operation is still running.")
+            QMessageBox.information(self, tr("Vector Field"), tr("Another operation is still running."))
             return
         email, _prefer = self._jsoc_params()
         if not email:
             QMessageBox.information(
                 self,
-                "Vector Field",
-                "The hmi.B_720s vector field is served by JSOC, which needs a registered "
-                "notify e-mail.\nEnter it in the JSOC Notify E-mail field first.\n\n"
-                "Register once (free) at https://jsoc.stanford.edu/ajax/register_email.html",
+                tr("Vector Field"),
+                tr("The hmi.B_720s vector field is served by JSOC, which needs a registered "
+                   "notify e-mail.\nEnter it in the JSOC Notify E-mail field first.\n\n"
+                   "Register once (free) at https://jsoc.stanford.edu/ajax/register_email.html"),
             )
             return
         start_dt = self.start_dt_edit.dateTime().toPython().replace(tzinfo=None)
         end_dt = self.end_dt_edit.dateTime().toPython().replace(tzinfo=None)
         if end_dt <= start_dt:
-            QMessageBox.warning(self, "Vector Field", "End time must be after start time.")
+            QMessageBox.warning(self, tr("Vector Field"), tr("End time must be after start time."))
             return
         sample = int(self.sample_seconds_spin.value() or 0)
         # The vector pipeline runs at a fixed 720 s cadence; honour a coarser
@@ -8451,15 +8486,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             approx_mb = steps * 4 * 13
             reply = QMessageBox.question(
                 self,
-                "Vector Field",
-                f"This window covers about {steps} vector time steps "
-                f"(4 segments each, ≈ {approx_mb} MB total).\n\nDownload anyway?",
+                tr("Vector Field"),
+                tr("This window covers about {steps} vector time steps (4 segments each, ≈ {approx_mb} MB "
+                   "total).\n\nDownload anyway?").format(steps=steps, approx_mb=approx_mb),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
             if reply != QMessageBox.Yes:
                 return
-        self._set_busy(True, "Downloading hmi.B_720s vector field via JSOC...")
+        self._set_busy(True, tr("Downloading hmi.B_720s vector field via JSOC..."))
         self._start_worker(
             VectorFieldDownloadWorker(
                 start_dt=start_dt,
@@ -8474,12 +8509,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
     def _on_vector_frames_loaded(self, frames_obj: object):
         frames = list(frames_obj or [])
         if not frames:
-            self._on_worker_failed("The vector field worker returned no usable time steps.")
+            self._on_worker_failed(tr("The vector field worker returned no usable time steps."))
             return
         self._vector_frames = frames
         self._vector_geometry_cache = {}
         times = sorted(frame.time for frame in frames if frame.time is not None)
-        label = f"{len(frames)} vector time step(s) loaded"
+        label = tr("{count} vector time step(s) loaded").format(count=len(frames))
         if times:
             label += f" · {times[0]:%Y-%m-%d %H:%M} → {times[-1]:%H:%M} UTC"
         self.vector_status_label.setText(label)
@@ -8492,17 +8527,15 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         else:
             self._refresh_vector_overlay()
         extra = (
-            "\nPlotted the vertical-field (Bz) magnetogram derived from the vector data "
-            "as the base image."
+            "\n" + tr("Plotted the vertical-field (Bz) magnetogram derived from the vector data as the base image.")
             if plotted_base
             else ""
         )
         self.analysis_text.setPlainText(
-            "Loaded the HMI vector magnetic field (hmi.B_720s Milne-Eddington inversion).\n"
-            f"{label}.{extra}\n"
-            "Arrows show the transverse component (red = vertical field toward the "
-            "observer, blue = away); the nearest time step is matched to each displayed "
-            "HMI frame automatically."
+            tr("Loaded the HMI vector magnetic field (hmi.B_720s Milne-Eddington inversion).\n"
+               "{label}.{extra}\nArrows show the transverse component (red = vertical field toward the "
+               "observer, blue = away); the nearest time step is matched to each displayed HMI frame "
+               "automatically.").format(label=label, extra=extra)
         )
         self.statusBar().showMessage(label, 6000)
 
@@ -8517,24 +8550,25 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         """
         latest_text = str(latest_obj or "").strip()
         latest_dt = parse_trec_time(latest_text) if latest_text else None
-        base = (
+        base = tr(
             "JSOC has no hmi.B_720s vector magnetic field records in the requested "
             "time window.\nThe definitive vector pipeline lags real time by days to "
             "weeks, so very recent windows are usually empty."
         )
-        self.statusBar().showMessage("No hmi.B_720s vector records in the requested window.", 8000)
+        self.statusBar().showMessage(tr("No hmi.B_720s vector records in the requested window."), 8000)
         self.analysis_text.setPlainText(base)
         if latest_dt is None:
             QMessageBox.information(
-                self, "Vector Field", base + "\n\nChoose an earlier time window and try again."
+                self, tr("Vector Field"), base + "\n\n" + tr("Choose an earlier time window and try again.")
             )
             return
         reply = QMessageBox.question(
             self,
-            "Vector Field",
+            tr("Vector Field"),
             base
-            + f"\n\nNewest available record: {latest_text}\n"
-            "Move the query time window there and download the newest vector data?",
+            + "\n\n"
+            + tr("Newest available record: {record}\n"
+                 "Move the query time window there and download the newest vector data?").format(record=latest_text),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )
@@ -8568,10 +8602,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 return False
             reply = QMessageBox.question(
                 self,
-                "Vector Field",
-                "The loaded frames are not HMI, so the vector field cannot be overlaid "
-                "on them.\n\nPlot the vector field's own vertical-field (Bz) magnetogram "
-                "instead? This replaces the currently loaded frames.",
+                tr("Vector Field"),
+                tr("The loaded frames are not HMI, so the vector field cannot be overlaid "
+                   "on them.\n\nPlot the vector field's own vertical-field (Bz) magnetogram "
+                   "instead? This replaces the currently loaded frames."),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.Yes,
             )
@@ -8580,7 +8614,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         try:
             base_frames = [vector_display_frame(vf) for vf in vframes]
         except Exception as exc:  # noqa: BLE001 - overlay data is still usable
-            self.statusBar().showMessage(f"Could not build Bz base frames: {exc}", 6000)
+            self.statusBar().showMessage(tr("Could not build Bz base frames: {error}").format(error=exc), 6000)
             return False
         paths = [str(vf.source_paths[0]) for vf in vframes if vf.source_paths]
         times = [vf.time for vf in vframes if vf.time is not None]
@@ -8619,8 +8653,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if self._frame_hmi_product(frame) is None:
             setter(None)
             self.vector_status_label.setText(
-                "Vector field overlay applies to HMI frames only — load or select an "
-                "HMI observable to see it."
+                tr("Vector field overlay applies to HMI frames only — load or select an "
+                   "HMI observable to see it.")
             )
             return
         target_time = frame_observation_time(frame)
@@ -8639,23 +8673,23 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 geometry = build_overlay_geometry(vframe, options)
             except Exception as exc:  # noqa: BLE001 - never take the render loop down
                 setter(None)
-                self.statusBar().showMessage(f"Vector field overlay failed: {exc}", 6000)
+                self.statusBar().showMessage(tr("Vector field overlay failed: {error}").format(error=exc), 6000)
                 return
             if len(self._vector_geometry_cache) > 24:
                 self._vector_geometry_cache.clear()
             self._vector_geometry_cache[key] = geometry
         setter(geometry)
-        status = f"Overlaying {geometry.arrow_count} arrow(s)"
+        status = tr("Overlaying {count} arrow(s)").format(count=geometry.arrow_count)
         if geometry.streamline_count:
-            status += f", {geometry.streamline_count} streamline(s)"
+            status += ", " + tr("{count} streamline(s)").format(count=geometry.streamline_count)
         if vframe.time is not None and target_time is not None:
             delta = abs((vframe.time - target_time).total_seconds())
-            status += f" · Δt to frame {delta:.0f} s"
+            status += " · " + tr("Δt to frame {seconds:.0f} s").format(seconds=delta)
         self.vector_status_label.setText(status)
 
     def show_composite_plot(self):
         if not self._map_frames:
-            QMessageBox.information(self, "Composite", "Load or upload EUV disk frames first.")
+            QMessageBox.information(self, tr("Composite"), tr("Load or upload EUV disk frames first."))
             return
         try:
             if self._overlay_magnetogram is not None:
@@ -8664,18 +8698,18 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                     base,
                     self._overlay_magnetogram,
                     base_colormap=self._resolved_colormap_name(),
-                    base_scale=self.scale_combo.currentText(),
+                    base_scale=self.scale_combo.currentData(),
                     base_percentile_low=float(self.clip_low_slider.value()),
                     base_percentile_high=float(self.clip_high_slider.value()),
                     threshold_gauss=float(self.mag_threshold_spin.value()),
                 )
-                note = (
+                note = tr(
                     "Composited the current AIA frame with HMI magnetogram polarity contours "
-                    f"(red = +, blue = −, ±{int(self.mag_threshold_spin.value())} G)."
-                )
+                    "(red = +, blue = −, ±{gauss} G)."
+                ).format(gauss=int(self.mag_threshold_spin.value()))
             else:
                 composite = make_composite(self._map_frames, AiaCompositeSpec(frame_indexes=(0, 1, 2)))
-                note = "Rendered an RGB AIA composite from the first three loaded frames."
+                note = tr("Rendered an RGB AIA composite from the first three loaded frames.")
             self._map_frames = [composite]
             self._current_frame_index = 0
             self.frame_slider.blockSignals(True)
@@ -8686,7 +8720,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._render_current_frame()
             self.analysis_text.setPlainText(note)
         except Exception as exc:
-            QMessageBox.critical(self, "Composite Plot", str(exc))
+            QMessageBox.critical(self, tr("Composite Plot"), str(exc))
 
     # ------------------------------------------------------------- project
     def _project_host(self) -> Any:
@@ -8755,10 +8789,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         view = {
             "renderer": self.renderer_combo.currentText(),
             "colormap": self.colormap_combo.currentText(),
-            "scale": self.scale_combo.currentText(),
+            "scale": self.scale_combo.currentData(),
             "clip_low": float(self.clip_low_slider.value()),
             "clip_high": float(self.clip_high_slider.value()),
-            "difference_mode": self.movie_content_combo.currentText(),
+            "difference_mode": self.movie_content_combo.currentData(),
             "movie_format": self.movie_format_combo.currentText(),
             "movie_labels": bool(self.movie_labels_check.isChecked()),
             "nrgf": bool(self.nrgf_check.isChecked()),
@@ -8923,7 +8957,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return ThumbnailImage(stamp, self._loaded_instrument_label(), data, "loaded")
         step = max(1, int(max(data.shape) // 512))
         data = np.asarray(data[::step, ::step], dtype=float)
-        if self.scale_combo.currentText().strip() == "log":
+        if self.scale_combo.currentData() == "log":
             with np.errstate(invalid="ignore", divide="ignore"):
                 data = np.where(data > 0, np.log10(data), np.nan)
         finite = data[np.isfinite(data)]
@@ -8962,7 +8996,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if self._crop_applied and self._applied_crop_arcsec:
             x0, x1, y0, y1 = self._applied_crop_arcsec
             crop = f'x {x0:.0f}″ to {x1:.0f}″, y {y0:.0f}″ to {y1:.0f}″'
-        kinematics = self.tracking_panel.speed_label.text().strip() if (picks or circles) else ""
+        kinematics = self.tracking_panel.report_text.strip() if (picks or circles) else ""
         pairs = [
             ("Instrument", self._loaded_instrument_label()),
             ("Product", "JP2 quicklook (8-bit display values, not calibrated)" if self._loaded_is_quicklook() else "FITS"),
@@ -8971,8 +9005,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             ("Derotation", DEROTATION_MODE_LABELS.get(self._derotation_meta.get("mode"), "Applied")
              if self._derotation_applied else "None"),
             ("Crop", crop),
-            ("View", f"{self.movie_content_combo.currentText()}, {self.colormap_combo.currentText()}, "
-                     f"{self.scale_combo.currentText()} scale"),
+            ("View", f"{self.movie_content_combo.currentData()}, {self.colormap_combo.currentText()}, "
+                     f"{self.scale_combo.currentData()} scale"),
             ("Overlay layers", ", ".join(layers) + ("" if self._has_live_composite() else " (not built)")
              if layers else "None"),
             ("Height–time picks", picks),
@@ -9053,8 +9087,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if self._busy or self.is_operation_running():
             QMessageBox.information(
                 self,
-                "Open Project",
-                "Solar Image Analysis is busy; stop the current operation and open the project again.",
+                tr("Open Project"),
+                tr("Solar Image Analysis is busy; stop the current operation and open the project again."),
             )
             return
         self.clear_for_project()
@@ -9080,13 +9114,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._restore_source_widgets(dict(meta.get("source") or {}))
             QMessageBox.warning(
                 self,
-                "Open Project",
-                "The project's solar frames could not be found and cannot be fetched again; "
-                "only the query settings were restored.",
+                tr("Open Project"),
+                tr("The project's solar frames could not be found and cannot be fetched again; "
+                   "only the query settings were restored."),
             )
             return
         self._pending_session_restore = meta
-        self.statusBar().showMessage(f"Opening project: loading {len(paths)} solar frame(s)…", 6000)
+        self.statusBar().showMessage(tr("Opening project: loading {count} solar frame(s)…").format(count=len(paths)), 6000)
         # Frames load asynchronously; _apply_loaded_frames applies the restore.
         query = dict(dict(meta.get("source") or {}).get("query") or {})
         if query.get("jp2_max_px") is not None and any(is_jp2_path(path) for path in paths):
@@ -9126,7 +9160,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self._pending_session_restore = meta
         self._pending_session_fetch = {"frame_times": list(source.get("frame_times") or [])}
         self.statusBar().showMessage(
-            f"{missing} linked solar frame(s) are missing; fetching them from the archive again…", 8000
+            tr("{missing} linked solar frame(s) are missing; fetching them from the archive again…").format(missing=missing), 8000
         )
         self.search_archives()
 
@@ -9138,8 +9172,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             self._pending_session_restore = None
             QMessageBox.warning(
                 self,
-                "Open Project",
-                "The archive no longer lists the project's solar frames; the measurements were not restored.",
+                tr("Open Project"),
+                tr("The archive no longer lists the project's solar frames; the measurements were not restored."),
             )
             return
         wanted = [self._parse_frame_time(value) for value in (pending or {}).get("frame_times") or []]
@@ -9294,18 +9328,18 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             elif len(picks) >= 2:
                 self._measure.finish_height_time()
 
-        restored = f"{len(picks)} CME pick(s)"
+        restored = tr("{count} CME pick(s)").format(count=len(picks))
         if circles:
-            restored += f", {len(circles)} circle fit(s)"
+            restored += ", " + tr("{count} circle fit(s)").format(count=len(circles))
         if surface_kept:
-            restored += f", {surface_kept} surface measurement(s)"
-        message = f"Solar analysis restored: {n} frame(s), {restored}."
+            restored += ", " + tr("{count} surface measurement(s)").format(count=surface_kept)
+        message = tr("Solar analysis restored: {count} frame(s), {restored}.").format(count=n, restored=restored)
         if unmatched:
-            message += (
-                f" {unmatched} measurement(s) were dropped: no reloaded frame within "
+            message += " " + tr(
+                "{count} measurement(s) were dropped: no reloaded frame within "
                 "the time tolerance of the frame they were made on."
-            )
-            QMessageBox.warning(self, "Open Project", message)
+            ).format(count=unmatched)
+            QMessageBox.warning(self, tr("Open Project"), message)
         self.statusBar().showMessage(message, 9000)
 
     @staticmethod
@@ -9439,24 +9473,24 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 self.level_combo.setCurrentIndex(index)
                 self.level_combo.blockSignals(was)
 
-        pending = []
-        if saved_level and str(saved_level) != str(self._current_level or ""):
-            pending.append(f"processing level {saved_level}")
+        other_level = bool(saved_level and str(saved_level) != str(self._current_level or ""))
         if view.get("derotation"):
             self.derotate_check.setChecked(True)
-            pending.append("derotation")
         self._refresh_derotation_controls()
+        pending = ""
+        if other_level and view.get("derotation"):
+            pending = tr("Saved processing level {level} and derotation — click Apply to reproduce it.")
+        elif other_level:
+            pending = tr("Saved processing level {level} — click Apply to reproduce it.")
+        elif view.get("derotation"):
+            pending = tr("Saved derotation — click Apply to reproduce it.")
         if pending:
-            self.derotation_status_label.setText(
-                "Saved " + " and ".join(pending) + " — click Apply to reproduce it."
-            )
+            self.derotation_status_label.setText(pending.format(level=saved_level))
 
     def _restore_view_widgets(self, view: dict[str, Any]) -> None:
         for combo, text in (
             (self.renderer_combo, view.get("renderer")),
             (self.colormap_combo, view.get("colormap")),
-            (self.scale_combo, view.get("scale")),
-            (self.movie_content_combo, view.get("difference_mode")),
             (self.movie_format_combo, view.get("movie_format")),
             (self.grid_frame_combo, view.get("grid_frame")),
         ):
@@ -9464,6 +9498,12 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 was = combo.blockSignals(True)
                 combo.setCurrentText(str(text))
                 combo.blockSignals(was)
+        was = self.movie_content_combo.blockSignals(True)
+        select_value(self.movie_content_combo, view.get("difference_mode"))
+        self.movie_content_combo.blockSignals(was)
+        was = self.scale_combo.blockSignals(True)
+        select_value(self.scale_combo, view.get("scale"))
+        self.scale_combo.blockSignals(was)
         for check, value in (
             (self.grid_check, view.get("grid")),
             (self.colorbar_check, view.get("colorbar")),
@@ -9505,11 +9545,11 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         else:
             has_content = getattr(getattr(canvas, "map_image", None), "image", None) is not None
         if not has_content:
-            QMessageBox.information(self, "Export Plot", "No plot is available yet.")
+            QMessageBox.information(self, tr("Export Plot"), tr("No plot is available yet."))
             return
         path, _ = pick_export_path(
             self,
-            "Export Solar Plot",
+            tr("Export Solar Plot"),
             f"{self._export_basename('solar_analysis')}.png",
             "PNG (*.png);;PDF (*.pdf);;SVG (*.svg);;TIFF (*.tiff *.tif);;JPG (*.jpg *.jpeg)",
         )
@@ -9517,9 +9557,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             return
         try:
             self._save_canvas_plot(path)
-            self.statusBar().showMessage(f"Plot saved: {path}", 5000)
+            self.statusBar().showMessage(tr("Plot saved: {path}").format(path=path), 5000)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Plot", str(exc))
+            QMessageBox.critical(self, tr("Export Plot"), str(exc))
 
     def _save_canvas_plot(self, path: str) -> None:
         """Save the frame as it is displayed, with every display adjustment.
@@ -9533,13 +9573,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if not self._map_frames or self._current_map_data is None:
             QMessageBox.information(
                 self,
-                "Export Cropped FITS",
-                "Load or upload solar frames first, then enter the X/Y arcsec bounds to export a crop.",
+                tr("Export Cropped FITS"),
+                tr("Load or upload solar frames first, then enter the X/Y arcsec bounds to export a crop."),
             )
             return
         path, _ = pick_export_path(
             self,
-            "Export Cropped FITS",
+            tr("Export Cropped FITS"),
             f"{self._export_basename('crop')}.fits",
             "FITS (*.fits *.fit);;Compressed FITS (*.fits.gz *.fit.gz)",
         )
@@ -9549,16 +9589,16 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             bounds = self._crop_bounds_from_axis_fields(self._current_map_data.shape)
             frame = self._map_frames[self._current_frame_index]
             write_cropped_fits(frame, bounds, path)
-            self.statusBar().showMessage(f"Cropped FITS saved: {path}", 5000)
+            self.statusBar().showMessage(tr("Cropped FITS saved: {path}").format(path=path), 5000)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Cropped FITS", str(exc))
+            QMessageBox.critical(self, tr("Export Cropped FITS"), str(exc))
 
     def export_regions_csv(self):
         if not self._regions:
-            QMessageBox.information(self, "Export Regions", "Detect active regions first.")
+            QMessageBox.information(self, tr("Export Regions"), tr("Detect active regions first."))
             return
         path, _ = pick_export_path(
-            self, "Export Regions CSV", f"{self._export_basename('active_regions')}.csv", "CSV (*.csv)"
+            self, tr("Export Regions CSV"), f"{self._export_basename('active_regions')}.csv", "CSV (*.csv)"
         )
         if not path:
             return
@@ -9569,19 +9609,19 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 writer.writeheader()
                 for region in self._regions:
                     writer.writerow(asdict(region))
-            self.statusBar().showMessage(f"Region CSV saved: {path}", 5000)
+            self.statusBar().showMessage(tr("Region CSV saved: {path}").format(path=path), 5000)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Regions", str(exc))
+            QMessageBox.critical(self, tr("Export Regions"), str(exc))
 
     def export_movie(self, *, default_suffix: str | None = None):
         if not self._map_frames:
             return
         if self.is_operation_running():
-            QMessageBox.information(self, "Export Movie", "Another operation is still running.")
+            QMessageBox.information(self, tr("Export Movie"), tr("Another operation is still running."))
             return
         suffix = default_suffix or (".gif" if self.movie_format_combo.currentText().upper() == "GIF" else ".mp4")
         default_name = f"{self._export_basename('movie')}{suffix}"
-        path, _ = pick_export_path(self, "Export Movie", default_name, "MP4 (*.mp4);;GIF (*.gif)")
+        path, _ = pick_export_path(self, tr("Export Movie"), default_name, "MP4 (*.mp4);;GIF (*.gif)")
         if not path:
             return
 
@@ -9590,9 +9630,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if path.lower().endswith(".mp4") and not _imageio_ffmpeg_available():
             reply = QMessageBox.question(
                 self,
-                "Export Movie",
-                "MP4 export needs the 'imageio-ffmpeg' package, which isn't available.\n\n"
-                "Export an animated GIF instead?",
+                tr("Export Movie"),
+                tr("MP4 export needs the 'imageio-ffmpeg' package, which isn't available.\n\n"
+                   "Export an animated GIF instead?"),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.Yes,
             )
@@ -9628,13 +9668,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             percentile_low=float(self.clip_low_slider.value()),
             percentile_high=float(self.clip_high_slider.value()),
             colormap_name=self._resolved_colormap_name(),
-            scale=self.scale_combo.currentText(),
+            scale=self.scale_combo.currentData(),
             # Match the preview: difference movies normalise unequal exposures.
             normalize_exposure=bool(self._exposure_varies) and movie_mode != "raw",
             frame_labels=self._movie_frame_labels(label_frames, self._movie_mode()),
         )
-        self._set_busy(True, f"Exporting movie ({len(movie_frames)} frame(s))…")
-        self.progress_panel.set_status_text("Preparing export…")
+        self._set_busy(True, tr("Exporting movie ({count} frame(s))…").format(count=len(movie_frames)))
+        self.progress_panel.set_status_text(tr("Preparing export…"))
         self._start_worker(MovieExportWorker(movie_frames, spec))
 
     def _composite_renderer(self) -> Any:
@@ -9679,13 +9719,13 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if self.progress.maximum() <= 0:
             self.progress.setRange(0, 100)
         self.progress.setValue(pct)
-        self.progress_panel.set_status_text(f"Rendering frame {int(done)} of {total}  ·  {pct}%")
-        self.statusBar().showMessage(f"Exporting movie: frame {int(done)}/{total}", 2000)
+        self.progress_panel.set_status_text(tr("Rendering frame {done} of {total}  ·  {pct}%").format(done=int(done), total=total, pct=pct))
+        self.statusBar().showMessage(tr("Exporting movie: frame {done}/{total}").format(done=int(done), total=total), 2000)
 
     @Slot(str)
     def _on_export_finished(self, out_path: str):
-        self.statusBar().showMessage(f"Movie saved: {out_path}", 6000)
-        self.analysis_text.setPlainText(f"Movie exported to:\n{out_path}")
+        self.statusBar().showMessage(tr("Movie saved: {out_path}").format(out_path=out_path), 6000)
+        self.analysis_text.setPlainText(tr("Movie exported to:\n{out_path}").format(out_path=out_path))
 
     def stop_active_operation(self):
         worker = self._active_worker
@@ -9700,7 +9740,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if hasattr(self, "stop_action"):
             self.stop_action.setEnabled(False)
         self.statusBar().showMessage(
-            "Cancelling... completed downloads stay in cache and will load if available.",
+            tr("Cancelling... completed downloads stay in cache and will load if available."),
             7000,
         )
 
@@ -9723,8 +9763,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             if hasattr(self, "stop_action"):
                 self.stop_action.setEnabled(False)
             self.statusBar().showMessage(
-                "Cancelling download… the window will close once it stops. "
-                "Completed files stay in the cache.",
+                tr("Cancelling download… the window will close once it stops. "
+                   "Completed files stay in the cache."),
                 7000,
             )
             self._play_timer.stop()

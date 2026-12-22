@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QDateTime, QObject, QSettings, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QDateTime, QObject, QSettings, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -69,6 +69,8 @@ from src.backend.solar.sunpy_archive import (
     search,
 )
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotWindow
 from src.ui.widgets.responsive import flow_row
 from src.version import APP_NAME, APP_ORG
@@ -145,14 +147,14 @@ class SunPyWorker(QObject):
                 if self.query_spec is None:
                     raise ValueError("Search mode requires a query spec.")
                 if is_direct_archive(getattr(self.query_spec, "archive", None)):
-                    self.progress.emit(None, "Listing files...")
+                    self.progress.emit(None, tr("Listing files..."))
                     result = search_direct(
                         self.query_spec,
                         progress_cb=self.progress.emit,
                         cancel_cb=self._cancel_event.is_set,
                     )
                 else:
-                    self.progress.emit(None, "Searching SunPy archives...")
+                    self.progress.emit(None, tr("Searching SunPy archives..."))
                     # For lagging archives (the SOHO instruments) an empty selected
                     # window falls back to the nearest available data, not nothing.
                     result = search(
@@ -164,14 +166,14 @@ class SunPyWorker(QObject):
                 if self._cancel_event.is_set():
                     self.cancelled.emit()
                     return
-                self.progress.emit(100, f"Found {len(result.rows)} candidate files.")
+                self.progress.emit(100, tr("Found {count} candidate files.").format(count=len(result.rows)))
                 self.search_finished.emit(result)
                 return
 
             if self.mode == "find_latest":
                 if self.query_spec is None:
                     raise ValueError("Find-latest mode requires a query spec.")
-                self.progress.emit(None, "Scanning the archive for the latest available data...")
+                self.progress.emit(None, tr("Scanning the archive for the latest available data..."))
                 finder = (
                     find_latest_direct
                     if is_direct_archive(getattr(self.query_spec, "archive", None))
@@ -187,37 +189,36 @@ class SunPyWorker(QObject):
                     return
                 if result is None or not result.rows:
                     self.failed.emit(
-                        "No records were found in the archive within the look-back horizon.\n"
-                        "The archive latency may exceed the search window, or this target has no data."
+                        tr("No records were found in the archive within the look-back horizon.\n"
+                           "The archive latency may exceed the search window, or this target has no data.")
                     )
                     return
-                self.progress.emit(100, f"Latest data located: {len(result.rows)} record(s).")
+                self.progress.emit(100, tr("Latest data located: {count} record(s).").format(count=len(result.rows)))
                 self.search_finished.emit(result)
                 return
 
             if self.mode == "fetch_load":
                 if self.search_result is None:
                     raise ValueError("Fetch/load mode requires a search result.")
-                self.progress.emit(2, "Preparing download session...")
+                self.progress.emit(2, tr("Preparing download session..."))
                 fetch_result = self._run_fetch_load()
                 if getattr(fetch_result, "cancelled", False) and not fetch_result.paths:
                     self.cancelled.emit()
                     return
                 if getattr(fetch_result, "cancelled", False) and fetch_result.paths:
                     self.partial_warning.emit(
-                        "Download was cancelled. Already downloaded files were kept in the cache and will be loaded."
+                        tr("Download was cancelled. Already downloaded files were kept in the cache and will be loaded.")
                     )
                 if fetch_result.failed_count > 0:
                     details = "\n".join(fetch_result.errors[:8])
-                    more = "" if fetch_result.failed_count <= 8 else f"\n...and {fetch_result.failed_count - 8} more."
+                    more = "" if fetch_result.failed_count <= 8 else "\n" + tr("...and {count} more.").format(count=fetch_result.failed_count - 8)
                     self.partial_warning.emit(
-                        "Some downloads failed, but at least one file was retrieved.\n"
-                        f"{details}{more}"
+                        tr("Some downloads failed, but at least one file was retrieved.\n{details}{more}").format(details=details, more=more)
                     )
                 if not fetch_result.paths:
                     details = "\n".join(fetch_result.errors[:6])
-                    more = "" if fetch_result.failed_count <= 6 else f"\n...and {fetch_result.failed_count - 6} more."
-                    hint = (
+                    more = "" if fetch_result.failed_count <= 6 else "\n" + tr("...and {count} more.").format(count=fetch_result.failed_count - 6)
+                    hint = tr(
                         "Try selecting fewer rows or increasing sample cadence for SDO/AIA "
                         "(for example 120s or 300s)."
                     )
@@ -229,7 +230,7 @@ class SunPyWorker(QObject):
                 load_result = self._load_fetched(list(fetch_result.paths))
                 # Not 100%: the window still has to draw the frames. It
                 # finishes the bar itself once they are on screen.
-                self.progress.emit(97, "Preparing the display...")
+                self.progress.emit(97, tr("Preparing the display..."))
                 self.load_finished.emit(fetch_result, load_result)
                 return
 
@@ -245,11 +246,11 @@ class SunPyWorker(QObject):
         """Read the downloaded files, reporting each one inside the load band."""
         low, high = self.LOAD_BAND
         total = len(paths)
-        self.progress.emit(low, f"Loading {total} downloaded file(s)...")
+        self.progress.emit(low, tr("Loading {total} downloaded file(s)...").format(total=total))
 
         def _loading(done: int, count: int) -> None:
             value = low + int(round((high - low) * done / max(1, count)))
-            self.progress.emit(value, f"Loading frame {done} of {count}...")
+            self.progress.emit(value, tr("Loading frame {done} of {count}...").format(done=done, count=count))
 
         spec = self.search_result.spec
         if getattr(spec, "archive", None) == ARCHIVE_HELIOVIEWER_JP2:
@@ -300,11 +301,11 @@ class SunPyWorker(QObject):
                 )
                 if result.paths or getattr(result, "cancelled", False):
                     return result
-                self.progress.emit(5, "JSOC returned no files; falling back to VSO...")
+                self.progress.emit(5, tr("JSOC returned no files; falling back to VSO..."))
             except JsocError as exc:
-                self.progress.emit(5, f"JSOC fast path unavailable ({exc}); using VSO...")
+                self.progress.emit(5, tr("JSOC fast path unavailable ({error}); using VSO...").format(error=exc))
             except Exception as exc:  # noqa: BLE001 - never strand the user on JSOC
-                self.progress.emit(5, f"JSOC fast path failed ({exc}); using VSO...")
+                self.progress.emit(5, tr("JSOC fast path failed ({error}); using VSO...").format(error=exc))
 
         # VSO path: per-file percentages through progress_cb, and the bytes in
         # flight (direct URLs chunk by chunk, Fido by watching the cache folder)
@@ -332,7 +333,7 @@ class SunPyWorker(QObject):
 class SunPySolarViewer(QMainWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("SunPy Multi-Mission Solar Explorer v1.0")
+        self.setWindowTitle(tr("SunPy Multi-Mission Solar Explorer v1.0"))
         fit_window_to_screen(self, 1220, 900)
 
         self.theme = _get_theme()
@@ -377,7 +378,7 @@ class SunPySolarViewer(QMainWindow):
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
 
-        query_group = QGroupBox("Archive Query")
+        query_group = QGroupBox(tr("Archive Query"))
         qlayout = QGridLayout(query_group)
         root.addWidget(query_group)
 
@@ -387,14 +388,14 @@ class SunPySolarViewer(QMainWindow):
 
         self.instrument_combo = QComboBox()
 
-        self.detector_label = QLabel("Detector")
+        self.detector_label = QLabel(tr("Detector"))
         self.detector_combo = QComboBox()
 
-        self.wavelength_label = QLabel("Wavelength (A)")
+        self.wavelength_label = QLabel(tr("Wavelength (A)"))
         self.wavelength_combo = QComboBox()
         self.wavelength_combo.setEditable(True)
 
-        self.satellite_label = QLabel("GOES Satellite")
+        self.satellite_label = QLabel(tr("GOES Satellite"))
         self.satellite_combo = QComboBox()
         # sunpy 7.1's GOES dataretriever clients register satellites up to 18;
         # GOES-18 is the operational choice for current dates (16 retired 2025).
@@ -403,10 +404,10 @@ class SunPySolarViewer(QMainWindow):
         self.satellite_combo.setCurrentText("18")
 
         # Processing level (currently GOES/SUVI only: L1b raw vs L2 composites).
-        self.level_label = QLabel("Level")
+        self.level_label = QLabel(tr("Level"))
         self.level_combo = QComboBox()
         self.level_combo.setToolTip(
-            "GOES/SUVI processing level: '1b' (raw, full cadence) or '2' (science-ready composites)."
+            tr("GOES/SUVI processing level: '1b' (raw, full cadence) or '2' (science-ready composites).")
         )
 
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
@@ -420,28 +421,28 @@ class SunPySolarViewer(QMainWindow):
         self.sample_seconds_spin = QSpinBox()
         self.sample_seconds_spin.setRange(0, 3600)
         self.sample_seconds_spin.setValue(60)
-        self.sample_seconds_spin.setToolTip("Sample cadence in seconds (0 = full archive cadence, slower).")
+        self.sample_seconds_spin.setToolTip(tr("Sample cadence in seconds (0 = full archive cadence, slower)."))
 
         self.max_records_spin = QSpinBox()
         self.max_records_spin.setRange(1, 5000)
         self.max_records_spin.setValue(100)
 
-        self.search_btn = QPushButton("Search Archives")
-        self.retry_btn = QPushButton("Retry Last Query")
+        self.search_btn = QPushButton(tr("Search Archives"))
+        self.retry_btn = QPushButton(tr("Retry Last Query"))
         self.retry_btn.setEnabled(False)
-        self.open_cache_btn = QPushButton("Open Cache Folder")
-        self.clear_cache_btn = QPushButton("Clear Cache")
-        self.cache_size_label = QLabel("Cache: 0 B")
-        self.cache_size_label.setToolTip("Total size of downloaded files kept in the cache folder.")
-        self.use_analyzer_btn = QPushButton("Use Analyzer Time Window")
+        self.open_cache_btn = QPushButton(tr("Open Cache Folder"))
+        self.clear_cache_btn = QPushButton(tr("Clear Cache"))
+        self.cache_size_label = QLabel(tr("Cache: 0 B"))
+        self.cache_size_label.setToolTip(tr("Total size of downloaded files kept in the cache folder."))
+        self.use_analyzer_btn = QPushButton(tr("Use Analyzer Time Window"))
         self.use_analyzer_btn.setToolTip(
-            "Set the query time range from the spectrogram currently open in the main analyzer and search."
+            tr("Set the query time range from the spectrogram currently open in the main analyzer and search.")
         )
 
         row = 0
-        qlayout.addWidget(QLabel("Spacecraft"), row, 0)
+        qlayout.addWidget(QLabel(tr("Spacecraft")), row, 0)
         qlayout.addWidget(self.spacecraft_combo, row, 1)
-        qlayout.addWidget(QLabel("Instrument"), row, 2)
+        qlayout.addWidget(QLabel(tr("Instrument")), row, 2)
         qlayout.addWidget(self.instrument_combo, row, 3)
         qlayout.addWidget(self.detector_label, row, 4)
         qlayout.addWidget(self.detector_combo, row, 5)
@@ -453,15 +454,15 @@ class SunPySolarViewer(QMainWindow):
         qlayout.addWidget(self.wavelength_combo, row, 1)
         qlayout.addWidget(self.satellite_label, row, 2)
         qlayout.addWidget(self.satellite_combo, row, 3)
-        qlayout.addWidget(QLabel("Sample (s)"), row, 4)
+        qlayout.addWidget(QLabel(tr("Sample (s)")), row, 4)
         qlayout.addWidget(self.sample_seconds_spin, row, 5)
 
         row += 1
-        qlayout.addWidget(QLabel("Start (UTC)"), row, 0)
+        qlayout.addWidget(QLabel(tr("Start (UTC)")), row, 0)
         qlayout.addWidget(self.start_dt_edit, row, 1)
-        qlayout.addWidget(QLabel("End (UTC)"), row, 2)
+        qlayout.addWidget(QLabel(tr("End (UTC)")), row, 2)
         qlayout.addWidget(self.end_dt_edit, row, 3)
-        qlayout.addWidget(QLabel("Max Records"), row, 4)
+        qlayout.addWidget(QLabel(tr("Max Records")), row, 4)
         qlayout.addWidget(self.max_records_spin, row, 5)
         for column in (1, 3, 5):
             qlayout.setColumnStretch(column, 1)
@@ -482,13 +483,13 @@ class SunPySolarViewer(QMainWindow):
         self.progress.setVisible(False)
         root.addWidget(self.progress)
 
-        results_group = QGroupBox("Search Results")
+        results_group = QGroupBox(tr("Search Results"))
         results_layout = QVBoxLayout(results_group)
         root.addWidget(results_group)
 
         self.results_table = QTableWidget(0, 8)
         self.results_table.setHorizontalHeaderLabels(
-            ["Use", "Start", "End", "Source", "Instrument", "Provider", "File ID", "Size"]
+            [tr("Use"), tr("Start", "of a range"), tr("End"), tr("Source"), tr("Instrument"), tr("Provider"), tr("File ID"), tr("Size")]
         )
         self.results_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.results_table.setSelectionMode(QTableWidget.ExtendedSelection)
@@ -503,15 +504,15 @@ class SunPySolarViewer(QMainWindow):
         results_layout.addWidget(self.results_table)
 
         results_actions = QHBoxLayout()
-        self.select_all_btn = QPushButton("Select All")
-        self.clear_selection_btn = QPushButton("Clear Selection")
-        self.retry_failed_btn = QPushButton("Retry Failed")
+        self.select_all_btn = QPushButton(tr("Select All"))
+        self.clear_selection_btn = QPushButton(tr("Clear Selection"))
+        self.retry_failed_btn = QPushButton(tr("Retry Failed"))
         self.retry_failed_btn.setEnabled(False)
-        self.retry_failed_btn.setToolTip("Re-download only the rows that failed in the last download.")
-        self.stop_btn = QPushButton("Stop")
+        self.retry_failed_btn.setToolTip(tr("Re-download only the rows that failed in the last download."))
+        self.stop_btn = QPushButton(tr("Stop", "button"))
         self.stop_btn.setEnabled(False)
-        self.stop_btn.setToolTip("Cancel the running search or download.")
-        self.download_load_btn = QPushButton("Download && Load Selected")
+        self.stop_btn.setToolTip(tr("Cancel the running search or download."))
+        self.download_load_btn = QPushButton(tr("Download && Load Selected"))
         self.download_load_btn.setEnabled(False)
         results_actions.addWidget(self.select_all_btn)
         results_actions.addWidget(self.clear_selection_btn)
@@ -521,19 +522,19 @@ class SunPySolarViewer(QMainWindow):
         results_actions.addWidget(self.download_load_btn)
         results_layout.addLayout(results_actions)
 
-        analysis_group = QGroupBox("Analysis and Export")
+        analysis_group = QGroupBox(tr("Analysis and Export"))
         analysis_layout = QVBoxLayout(analysis_group)
         root.addWidget(analysis_group, 1)
 
         actions_row = QHBoxLayout()
-        self.open_plot_btn = QPushButton("Open Plot Window")
+        self.open_plot_btn = QPushButton(tr("Open Plot Window"))
         self.open_plot_btn.setEnabled(False)
-        self.save_files_btn = QPushButton("Save Files As...")
+        self.save_files_btn = QPushButton(tr("Save Files As..."))
         self.save_files_btn.setEnabled(False)
-        self.save_files_btn.setToolTip("Copy the downloaded data files to a folder of your choice.")
-        self.export_plot_btn = QPushButton("Export Plot")
+        self.save_files_btn.setToolTip(tr("Copy the downloaded data files to a folder of your choice."))
+        self.export_plot_btn = QPushButton(tr("Export Plot"))
         self.export_plot_btn.setEnabled(False)
-        self.export_analysis_btn = QPushButton("Export Analysis CSV")
+        self.export_analysis_btn = QPushButton(tr("Export Analysis CSV"))
         self.export_analysis_btn.setEnabled(False)
         actions_row.addWidget(self.open_plot_btn)
         actions_row.addWidget(self.save_files_btn)
@@ -547,7 +548,7 @@ class SunPySolarViewer(QMainWindow):
         analysis_layout.addWidget(self.analysis_text, 1)
 
         self.setStatusBar(QStatusBar())
-        self.statusBar().showMessage("Ready.")
+        self.statusBar().showMessage(tr("Ready."))
 
     def _connect_signals(self):
         self.spacecraft_combo.currentTextChanged.connect(self._on_spacecraft_changed)
@@ -724,7 +725,7 @@ class SunPySolarViewer(QMainWindow):
 
     def _start_worker(self, worker: SunPyWorker):
         if self._active_thread is not None:
-            QMessageBox.information(self, "SunPy", "Another SunPy operation is still running.")
+            QMessageBox.information(self, tr("SunPy"), tr("Another SunPy operation is still running."))
             return
 
         thread = QThread(self)
@@ -777,36 +778,36 @@ class SunPySolarViewer(QMainWindow):
             if not self._progress_timer.isActive():
                 self._progress_timer.start()
         if text:
-            self.statusBar().showMessage(str(text))
+            self.statusBar().showMessage(backend_text(text))
 
     @Slot(str)
     def _on_worker_failed(self, tb_text: str):
-        self.statusBar().showMessage("SunPy operation failed.", 5000)
-        short = str(tb_text).strip().splitlines()[-1] if tb_text else "Unknown error"
+        self.statusBar().showMessage(tr("SunPy operation failed."), 5000)
+        short = str(tb_text).strip().splitlines()[-1] if tb_text else tr("Unknown error")
         log_path = get_fetch_log_path()
-        log_hint = f"\n\nDiagnostics log: {log_path}" if log_path else ""
-        self.analysis_text.setPlainText("Operation failed.\n\n" + short + log_hint)
+        log_hint = "\n\n" + tr("Diagnostics log: {path}").format(path=log_path) if log_path else ""
+        self.analysis_text.setPlainText(tr("Operation failed.") + "\n\n" + short + log_hint)
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Critical)
-        msg.setWindowTitle("SunPy Error")
+        msg.setWindowTitle(tr("SunPy Error"))
         msg.setText(short)
         msg.setDetailedText((tb_text or "") + log_hint)
         msg.exec()
 
     @Slot(str)
     def _on_partial_warning(self, message: str):
-        QMessageBox.warning(self, "Partial Download", message)
+        QMessageBox.warning(self, tr("Partial Download"), backend_text(message))
 
     @Slot()
     def _on_worker_cancelled(self):
-        self.statusBar().showMessage("Operation cancelled.", 5000)
-        self.analysis_text.setPlainText("Operation cancelled by user.")
+        self.statusBar().showMessage(tr("Operation cancelled."), 5000)
+        self.analysis_text.setPlainText(tr("Operation cancelled by user."))
 
     @Slot(object)
     def _on_search_finished(self, result_obj: object):
         result = result_obj if isinstance(result_obj, SunPySearchResult) else None
         if result is None:
-            self._on_worker_failed("Search worker returned an unexpected payload.")
+            self._on_worker_failed(tr("Search worker returned an unexpected payload."))
             return
 
         self._search_result = result
@@ -818,8 +819,8 @@ class SunPySolarViewer(QMainWindow):
         self.export_analysis_btn.setEnabled(False)
 
         if not result.rows:
-            self.analysis_text.setPlainText("No results found.\nTry a different time range or instrument setup.")
-            self.statusBar().showMessage("No archive matches found.", 5000)
+            self.analysis_text.setPlainText(tr("No results found.\nTry a different time range or instrument setup."))
+            self.statusBar().showMessage(tr("No archive matches found."), 5000)
             return
 
         notice = getattr(result, "notice", None)
@@ -827,11 +828,11 @@ class SunPySolarViewer(QMainWindow):
             # The selected date was empty; nearest available data was substituted.
             self.statusBar().showMessage(notice, 8000)
             self.analysis_text.setPlainText(
-                f"{notice}\n\nSelect rows and click 'Download & Load Selected'."
+                tr("{notice}\n\nSelect rows and click 'Download & Load Selected'.").format(notice=notice)
             )
         else:
-            self.statusBar().showMessage(f"Found {len(result.rows)} records.", 5000)
-            self.analysis_text.setPlainText("Search complete. Select rows and click 'Download & Load Selected'.")
+            self.statusBar().showMessage(tr("Found {count} records.").format(count=len(result.rows)), 5000)
+            self.analysis_text.setPlainText(tr("Search complete. Select rows and click 'Download & Load Selected'."))
 
     @Slot(object, object)
     def _on_load_finished(self, fetch_obj: object, load_obj: object):
@@ -839,7 +840,7 @@ class SunPySolarViewer(QMainWindow):
             fetch_result = fetch_obj if isinstance(fetch_obj, SunPyFetchResult) else None
             load_result = load_obj if isinstance(load_obj, SunPyLoadResult) else None
             if fetch_result is None or load_result is None:
-                self._on_worker_failed("Fetch/load worker returned an unexpected payload.")
+                self._on_worker_failed(tr("Fetch/load worker returned an unexpected payload."))
                 return
 
             self._loaded_result = load_result
@@ -850,14 +851,14 @@ class SunPySolarViewer(QMainWindow):
             elif load_result.data_kind == DATA_KIND_TIMESERIES:
                 self._apply_loaded_timeseries_result(load_result)
             else:
-                self._on_worker_failed(f"Unsupported loaded data kind: {load_result.data_kind}")
+                self._on_worker_failed(tr("Unsupported loaded data kind: {data_kind}").format(data_kind=load_result.data_kind))
                 return
 
             msg = (
-                f"Loaded {len(fetch_result.paths)} file(s)."
+                tr("Loaded {count} file(s).")
                 if fetch_result.failed_count == 0
-                else f"Loaded {len(fetch_result.paths)} file(s), with {fetch_result.failed_count} failures."
-            )
+                else tr("Loaded {count} file(s), with {failed} failures.")
+            ).format(count=len(fetch_result.paths), failed=fetch_result.failed_count)
             self.statusBar().showMessage(msg, 6000)
             self.open_plot_btn.setEnabled(True)
             self.save_files_btn.setEnabled(bool(self._loaded_paths))
@@ -914,32 +915,32 @@ class SunPySolarViewer(QMainWindow):
         try:
             spec = self._build_query_spec()
         except Exception as exc:
-            QMessageBox.warning(self, "SunPy Query", f"Invalid query inputs: {exc}")
+            QMessageBox.warning(self, tr("SunPy Query"), tr("Invalid query inputs: {error}").format(error=exc))
             return
 
         self._last_query_spec = spec
         self.retry_btn.setEnabled(True)
-        self._set_busy(True, "Searching SunPy archives...")
+        self._set_busy(True, tr("Searching SunPy archives..."))
         self._start_worker(SunPyWorker("search", query_spec=spec))
 
     def retry_last_query(self):
         if self._last_query_spec is None:
-            QMessageBox.information(self, "SunPy", "No previous query is available.")
+            QMessageBox.information(self, tr("SunPy"), tr("No previous query is available."))
             return
-        self._set_busy(True, "Retrying last query...")
+        self._set_busy(True, tr("Retrying last query..."))
         self._start_worker(SunPyWorker("search", query_spec=self._last_query_spec))
 
     def download_and_load_selected(self):
         if self._search_result is None:
-            QMessageBox.information(self, "SunPy", "Run a search first.")
+            QMessageBox.information(self, tr("SunPy"), tr("Run a search first."))
             return
 
         selected_rows = self._checked_rows()
         if not selected_rows:
-            QMessageBox.information(self, "SunPy", "Select at least one result row.")
+            QMessageBox.information(self, tr("SunPy"), tr("Select at least one result row."))
             return
 
-        self._set_busy(True, "Downloading selected rows...")
+        self._set_busy(True, tr("Downloading selected rows..."))
         self._start_worker(
             SunPyWorker(
                 "fetch_load",
@@ -951,13 +952,13 @@ class SunPySolarViewer(QMainWindow):
 
     def retry_failed_rows(self):
         if self._search_result is None or not self._failed_rows:
-            QMessageBox.information(self, "SunPy", "There are no failed rows to retry.")
+            QMessageBox.information(self, tr("SunPy"), tr("There are no failed rows to retry."))
             return
         rows = [r for r in self._failed_rows if 0 <= r < len(self._search_result.rows)]
         if not rows:
-            QMessageBox.information(self, "SunPy", "There are no failed rows to retry.")
+            QMessageBox.information(self, tr("SunPy"), tr("There are no failed rows to retry."))
             return
-        self._set_busy(True, f"Retrying {len(rows)} failed row(s)...")
+        self._set_busy(True, tr("Retrying {count} failed row(s)...").format(count=len(rows)))
         self._start_worker(
             SunPyWorker(
                 "fetch_load",
@@ -976,7 +977,7 @@ class SunPySolarViewer(QMainWindow):
         except Exception:
             return
         self.stop_btn.setEnabled(False)
-        self.statusBar().showMessage("Cancelling... (finishing the current item)", 5000)
+        self.statusBar().showMessage(tr("Cancelling... (finishing the current item)"), 5000)
 
     def _ensure_plot_window(self) -> SunPyPlotWindow:
         if self._plot_window is None:
@@ -987,7 +988,7 @@ class SunPySolarViewer(QMainWindow):
 
     def open_plot_window(self):
         if self._plot_window is None:
-            QMessageBox.information(self, "SunPy", "No data loaded yet. Load data first.")
+            QMessageBox.information(self, tr("SunPy"), tr("No data loaded yet. Load data first."))
             return
         self._plot_window.show()
         self._plot_window.raise_()
@@ -1078,20 +1079,20 @@ class SunPySolarViewer(QMainWindow):
             return
         summary = summarize_map_roi(self._current_map_data, roi_bounds=self._map_roi_bounds)
 
-        roi_text = "Full frame"
+        roi_text = QT_TRANSLATE_NOOP("", "Full frame")  # exported with the analysis
         if self._map_roi_bounds is not None:
             x0, x1, y0, y1 = self._map_roi_bounds
             roi_text = f"x=[{x0},{x1}], y=[{y0},{y1}]"
 
         lines = [
-            "Map Analysis",
-            f"ROI: {roi_text}",
-            f"Pixels: {summary.n_pixels}",
-            f"Min: {summary.min:.6g}",
-            f"Max: {summary.max:.6g}",
-            f"Mean: {summary.mean:.6g}",
-            f"Median: {summary.median:.6g}",
-            f"Std: {summary.std:.6g}",
+            tr("Map Analysis"),
+            tr("ROI: {region}").format(region=tr(roi_text)),
+            tr("Pixels: {count}").format(count=summary.n_pixels),
+            tr("Min: {value:.6g}").format(value=summary.min),
+            tr("Max: {value:.6g}").format(value=summary.max),
+            tr("Mean: {value:.6g}").format(value=summary.mean),
+            tr("Median: {value:.6g}").format(value=summary.median),
+            tr("Std: {value:.6g}").format(value=summary.std),
             f"P95: {summary.p95:.6g}",
             f"P99: {summary.p99:.6g}",
         ]
@@ -1138,16 +1139,16 @@ class SunPySolarViewer(QMainWindow):
         summary = summarize_xrs_interval(analysis_flux, times=times)
         peak_time = summary.peak_time.strftime("%Y-%m-%d %H:%M:%S") if summary.peak_time else "N/A"
         lines = [
-            "XRS Analysis",
-            f"Samples: {len(times)}",
-            f"Short channel: {short_col or 'N/A'}",
-            f"Long channel: {long_col or 'N/A'}",
-            f"Peak flux: {summary.peak_flux:.6e} W/m^2",
-            f"Peak time: {peak_time} UTC",
-            f"Median flux: {summary.median_flux:.6e} W/m^2",
-            f"Rise time: {summary.rise_seconds:.1f} s",
-            f"Decay time: {summary.decay_seconds:.1f} s",
-            f"Flare class: {summary.flare_class}",
+            tr("XRS Analysis"),
+            tr("Samples: {count}").format(count=len(times)),
+            tr("Short channel: {name}").format(name=short_col or "N/A"),
+            tr("Long channel: {name}").format(name=long_col or "N/A"),
+            tr("Peak flux: {value:.6e} W/m^2").format(value=summary.peak_flux),
+            tr("Peak time: {time} UTC").format(time=peak_time),
+            tr("Median flux: {value:.6e} W/m^2").format(value=summary.median_flux),
+            tr("Rise time: {seconds:.1f} s").format(seconds=summary.rise_seconds),
+            tr("Decay time: {seconds:.1f} s").format(seconds=summary.decay_seconds),
+            tr("Flare class: {name}").format(name=summary.flare_class),
         ]
         self.analysis_text.setPlainText("\n".join(lines))
         self._analysis_payload = {
@@ -1179,12 +1180,12 @@ class SunPySolarViewer(QMainWindow):
 
     def export_plot(self):
         if self._plot_window is None or not self._plot_window.has_plot_content():
-            QMessageBox.information(self, "Export Plot", "No plot is available yet.")
+            QMessageBox.information(self, tr("Export Plot"), tr("No plot is available yet."))
             return
 
         path, _ = pick_export_path(
             self,
-            "Export Plot",
+            tr("Export Plot"),
             "sunpy_plot.png",
             "PNG (*.png);;PDF (*.pdf);;SVG (*.svg);;TIFF (*.tiff *.tif);;JPG (*.jpg *.jpeg)",
         )
@@ -1192,17 +1193,17 @@ class SunPySolarViewer(QMainWindow):
             return
         try:
             self._plot_window.save_current_plot(path)
-            self.statusBar().showMessage(f"Plot saved: {path}", 5000)
+            self.statusBar().showMessage(tr("Plot saved: {path}").format(path=path), 5000)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Plot", str(exc))
+            QMessageBox.critical(self, tr("Export Plot"), str(exc))
 
     def export_analysis_csv(self):
         if not self._analysis_payload:
-            QMessageBox.information(self, "Export Analysis", "No analysis is available yet.")
+            QMessageBox.information(self, tr("Export Analysis"), tr("No analysis is available yet."))
             return
         path, _ = pick_export_path(
             self,
-            "Export Analysis",
+            tr("Export Analysis"),
             "sunpy_analysis.csv",
             "CSV (*.csv)",
         )
@@ -1214,9 +1215,9 @@ class SunPySolarViewer(QMainWindow):
                 writer = csv.DictWriter(handle, fieldnames=keys)
                 writer.writeheader()
                 writer.writerow(self._analysis_payload)
-            self.statusBar().showMessage(f"Analysis saved: {path}", 5000)
+            self.statusBar().showMessage(tr("Analysis saved: {path}").format(path=path), 5000)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Analysis", str(exc))
+            QMessageBox.critical(self, tr("Export Analysis"), str(exc))
 
     def open_cache_folder(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.cache_dir)))
@@ -1244,17 +1245,17 @@ class SunPySolarViewer(QMainWindow):
         return f"{size:.1f} TB"
 
     def _update_cache_size_label(self):
-        self.cache_size_label.setText(f"Cache: {self._format_size(self._cache_size_bytes())}")
+        self.cache_size_label.setText(tr("Cache: {format_size}").format(format_size=self._format_size(self._cache_size_bytes())))
 
     def clear_cache(self):
         if self._busy:
-            QMessageBox.information(self, "SunPy", "Cannot clear the cache while an operation is running.")
+            QMessageBox.information(self, tr("SunPy"), tr("Cannot clear the cache while an operation is running."))
             return
         size_text = self._format_size(self._cache_size_bytes())
         reply = QMessageBox.question(
             self,
-            "Clear Cache",
-            f"Delete all downloaded files in the cache folder?\n\n{self.cache_dir}\n({size_text})",
+            tr("Clear Cache"),
+            tr("Delete all downloaded files in the cache folder?\n\n{cache_dir}\n({size_text})").format(cache_dir=self.cache_dir, size_text=size_text),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -1277,16 +1278,16 @@ class SunPySolarViewer(QMainWindow):
         self._update_cache_size_label()
         if removed_errors:
             self.statusBar().showMessage(
-                f"Cache cleared with {removed_errors} item(s) skipped (in use).", 6000
+                tr("Cache cleared with {removed_errors} item(s) skipped (in use).").format(removed_errors=removed_errors), 6000
             )
         else:
-            self.statusBar().showMessage("Cache cleared.", 4000)
+            self.statusBar().showMessage(tr("Cache cleared."), 4000)
 
     def save_files_as(self):
         if not self._loaded_paths:
-            QMessageBox.information(self, "Save Files", "No downloaded files are available yet.")
+            QMessageBox.information(self, tr("Save Files"), tr("No downloaded files are available yet."))
             return
-        target_dir = QFileDialog.getExistingDirectory(self, "Save Downloaded Files To Folder")
+        target_dir = QFileDialog.getExistingDirectory(self, tr("Save Downloaded Files To Folder"))
         if not target_dir:
             return
         target = Path(target_dir)
@@ -1302,9 +1303,9 @@ class SunPySolarViewer(QMainWindow):
             except Exception:
                 errors += 1
         if errors:
-            self.statusBar().showMessage(f"Copied {copied} file(s); {errors} failed.", 6000)
+            self.statusBar().showMessage(tr("Copied {copied} file(s); {errors} failed.").format(copied=copied, errors=errors), 6000)
         else:
-            self.statusBar().showMessage(f"Copied {copied} file(s) to {target_dir}", 6000)
+            self.statusBar().showMessage(tr("Copied {copied} file(s) to {target_dir}").format(copied=copied, target_dir=target_dir), 6000)
 
     def _save_settings(self):
         s = self.settings
@@ -1370,8 +1371,8 @@ class SunPySolarViewer(QMainWindow):
         if main_window is None:
             QMessageBox.information(
                 self,
-                "SunPy",
-                "Open this window from the main analyzer to use its time window.",
+                tr("SunPy"),
+                tr("Open this window from the main analyzer to use its time window."),
             )
             return
         try:
@@ -1381,8 +1382,8 @@ class SunPySolarViewer(QMainWindow):
         if not window:
             QMessageBox.information(
                 self,
-                "SunPy",
-                "No spectrogram time range is available. Load a file in the main analyzer first.",
+                tr("SunPy"),
+                tr("No spectrogram time range is available. Load a file in the main analyzer first."),
             )
             return
         self.set_time_window(window[0], window[1], auto_query=True)
@@ -1390,19 +1391,19 @@ class SunPySolarViewer(QMainWindow):
     def set_time_window(self, start_dt: datetime, end_dt: datetime, auto_query: bool = True) -> bool:
         try:
             if end_dt <= start_dt:
-                self.statusBar().showMessage("Sync skipped: End time must be after start time.", 4000)
+                self.statusBar().showMessage(tr("Sync skipped: End time must be after start time."), 4000)
                 return False
             self.start_dt_edit.setDateTime(QDateTime(start_dt.replace(tzinfo=None)))
             self.end_dt_edit.setDateTime(QDateTime(end_dt.replace(tzinfo=None)))
             self.statusBar().showMessage(
-                f"Synced time window: {start_dt:%Y-%m-%d %H:%M:%S} - {end_dt:%Y-%m-%d %H:%M:%S} UTC",
+                tr("Synced time window: {start_dt:%Y-%m-%d %H:%M:%S} - {end_dt:%Y-%m-%d %H:%M:%S} UTC").format(start_dt=start_dt, end_dt=end_dt),
                 5000,
             )
             if auto_query:
                 self.search_archives()
             return True
         except Exception as exc:
-            self.statusBar().showMessage(f"Sync failed: {exc}", 5000)
+            self.statusBar().showMessage(tr("Sync failed: {error}").format(error=exc), 5000)
             return False
 
     def closeEvent(self, event):
@@ -1415,7 +1416,7 @@ class SunPySolarViewer(QMainWindow):
                 pass
             if self.is_operation_running():
                 self.statusBar().showMessage(
-                    "SunPy operation still running. Please wait for it to finish before closing.",
+                    tr("SunPy operation still running. Please wait for it to finish before closing."),
                     5000,
                 )
                 self._close_blocked_notice_active = True

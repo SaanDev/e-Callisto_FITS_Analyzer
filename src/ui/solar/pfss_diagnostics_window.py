@@ -34,6 +34,7 @@ from typing import Any
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from PySide6.QtCore import QT_TRANSLATE_NOOP
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -44,8 +45,10 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
+from src.ui.common.backend_texts import backend_parts
+from src.ui.common.i18n import tr
 
-WINDOW_TITLE = "PFSS Diagnostics"
+WINDOW_TITLE = QT_TRANSLATE_NOOP("", "PFSS Diagnostics")
 
 #: Diverging map for signed radial field, the convention for magnetograms.
 BR_CMAP = "RdBu_r"
@@ -64,7 +67,7 @@ class PfssDiagnosticsWindow(QMainWindow):
         theme: Any = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle(WINDOW_TITLE)
+        self.setWindowTitle(tr(WINDOW_TITLE))
         self.theme = theme
         self._solution = solution
         self._traced = traced
@@ -86,8 +89,8 @@ class PfssDiagnosticsWindow(QMainWindow):
         self.caption_label = QLabel("")
         self.caption_label.setObjectName("SolarHintLabel")
         self.caption_label.setWordWrap(True)
-        self.save_btn = QPushButton("Save Figure…")
-        self.save_btn.setToolTip("Save all four panels as a single image.")
+        self.save_btn = QPushButton(tr("Save Figure…"))
+        self.save_btn.setToolTip(tr("Save all four panels as a single image."))
         self.save_btn.clicked.connect(self._on_save)
         footer_layout.addWidget(self.caption_label, 1)
         footer_layout.addWidget(self.save_btn, 0)
@@ -103,7 +106,7 @@ class PfssDiagnosticsWindow(QMainWindow):
         if self._solution is None:
             axes = self.figure.add_subplot(111)
             axes.axis("off")
-            axes.text(0.5, 0.5, "No PFSS solution.", ha="center", va="center")
+            axes.text(0.5, 0.5, tr("No PFSS solution."), ha="center", va="center")
             self.canvas.draw_idle()
             return
 
@@ -314,9 +317,9 @@ class PfssDiagnosticsWindow(QMainWindow):
         from src.backend.solar.pfss_magnetograms import describe_magnetogram
 
         return (
-            f"{describe_magnetogram(self._provenance)}  —  a synoptic map spans a whole "
-            "Carrington rotation, so this describes the global field around the "
-            "observation, not the instantaneous field."
+            tr("{magnetogram}  —  a synoptic map spans a whole Carrington rotation, so this describes "
+               "the global field around the observation, not the instantaneous field.")
+            .format(magnetogram=backend_parts(describe_magnetogram(self._provenance), " - "))
         )
 
     def _apply_theme(self) -> None:
@@ -335,7 +338,7 @@ class PfssDiagnosticsWindow(QMainWindow):
         from src.backend.common.figure_export import save_figure
 
         path, _ext = pick_export_path(
-            self, "Save PFSS diagnostics", "pfss_diagnostics.png",
+            self, tr("Save PFSS diagnostics"), "pfss_diagnostics.png",
             "PNG image (*.png);;PDF document (*.pdf);;SVG image (*.svg)",
         )
         if not path:
@@ -343,9 +346,9 @@ class PfssDiagnosticsWindow(QMainWindow):
         try:
             save_figure(self.figure, path)
         except Exception as exc:
-            self.caption_label.setText(f"Could not save the figure: {exc}")
+            self.caption_label.setText(tr("Could not save the figure: {error}").format(error=exc))
             return
-        self.caption_label.setText(f"Saved {path}")
+        self.caption_label.setText(tr("Saved {path}").format(path=path))
 
     # ----------------------------------------------------------------- update
     def set_solution(

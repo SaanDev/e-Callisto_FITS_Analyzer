@@ -14,7 +14,7 @@ be carried between the two.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -33,6 +33,7 @@ from src.backend.gcs.shock_model import (
     ShockParameters,
     shock_semi_axes,
 )
+from src.ui.common.i18n import tr
 from src.ui.solar.solar_measure_tools import GCSParameterSlider
 
 #: The shock the window starts from: just outside the default GCS shell's apex,
@@ -54,17 +55,23 @@ class ShockParameterPanel(QWidget):
 
     #: ``name -> (label, minimum, maximum, unit, decimals, tooltip)``, in PyThea's ranges.
     _SPECS: tuple[tuple[str, str, float, float, str, int, str], ...] = (
-        ("lon_deg", "Lon", -180.0, 180.0, "°", 1, "Stonyhurst longitude of the shock centre and apex."),
-        ("lat_deg", "Lat", -89.0, 89.0, "°", 1, "Stonyhurst latitude of the shock centre and apex."),
-        ("tilt_deg", "Tilt", -90.0, 90.0, "°", 1,
-         "Ellipsoid only: rotation about the radial axis. At 0 the b axis is parallel to the equator."),
-        ("height_rsun", "Height", 1.05, 30.0, " R☉", 2,
-         "Heliocentric distance of the shock apex (centre distance + radial semi-axis a)."),
+        ("lon_deg", QT_TRANSLATE_NOOP("", "Lon"), -180.0, 180.0, "°", 1,
+         QT_TRANSLATE_NOOP("", "Stonyhurst longitude of the shock centre and apex.")),
+        ("lat_deg", QT_TRANSLATE_NOOP("", "Lat"), -89.0, 89.0, "°", 1,
+         QT_TRANSLATE_NOOP("", "Stonyhurst latitude of the shock centre and apex.")),
+        ("tilt_deg", QT_TRANSLATE_NOOP("", "Tilt"), -90.0, 90.0, "°", 1,
+         QT_TRANSLATE_NOOP("", "Ellipsoid only: rotation about the radial axis. "
+                               "At 0 the b axis is parallel to the equator.")),
+        ("height_rsun", QT_TRANSLATE_NOOP("", "Height"), 1.05, 30.0, " R☉", 2,
+         QT_TRANSLATE_NOOP("", "Heliocentric distance of the shock apex (centre distance + radial semi-axis a).")),
         ("kappa", "κ", 0.05, 2.0, "", 3,
-         "Self-similar constant κ = b / (height − 1 R☉): the lateral size for a given apex height."),
+         QT_TRANSLATE_NOOP("", "Self-similar constant κ = b / (height − 1 R☉): "
+                               "the lateral size for a given apex height.")),
         ("epsilon", "ε", -0.99, 0.99, "", 3,
-         "Signed eccentricity: positive stretches the shock radially (a > b), negative flattens it (a < b)."),
-        ("alpha", "α (b/c)", 0.5, 1.5, "", 3, "Ellipsoid only: ratio of the two lateral semi-axes, b / c."),
+         QT_TRANSLATE_NOOP("", "Signed eccentricity: positive stretches the shock radially (a > b), "
+                               "negative flattens it (a < b).")),
+        ("alpha", "α (b/c)", 0.5, 1.5, "", 3,
+         QT_TRANSLATE_NOOP("", "Ellipsoid only: ratio of the two lateral semi-axes, b / c.")),
     )
     #: Parameters a spheroid does not have.
     ELLIPSOID_ONLY = ("tilt_deg", "alpha")
@@ -80,40 +87,40 @@ class ShockParameterPanel(QWidget):
 
         self.shape_combo = QComboBox()
         for model in SHOCK_MODELS:
-            self.shape_combo.addItem(SHOCK_MODEL_LABELS[model], model)
+            self.shape_combo.addItem(tr(SHOCK_MODEL_LABELS[model]), model)
         self.shape_combo.setToolTip(
-            "Spheroid: two equal lateral semi-axes, so no tilt — the simpler model and the\n"
-            "safer choice with fewer than three views. Ellipsoid: adds the second lateral\n"
-            "axis (α = b/c) and the tilt about the radial direction."
+            tr("Spheroid: two equal lateral semi-axes, so no tilt — the simpler model and the\n"
+               "safer choice with fewer than three views. Ellipsoid: adds the second lateral\n"
+               "axis (α = b/c) and the tilt about the radial direction.")
         )
         self.shape_combo.currentIndexChanged.connect(self._on_shape_changed)
 
         self.sliders: dict[str, GCSParameterSlider] = {}
         for name, label, low, high, unit, decimals, tip in self._SPECS:
-            slider = GCSParameterSlider(label, low, minimum=low, maximum=high, unit=unit, decimals=decimals)
-            slider.setToolTip(tip)
+            slider = GCSParameterSlider(tr(label), low, minimum=low, maximum=high, unit=unit, decimals=decimals)
+            slider.setToolTip(tr(tip))
             slider.valueChanged.connect(lambda value, key=name: self._on_slider_changed(key, value))
             self.sliders[name] = slider
             layout.addWidget(slider)
 
         self.derived_label = QLabel("—")
         self.derived_label.setToolTip(
-            "Centre distance and semi-axes implied by the parameters (PyThea's rcenter,\n"
-            "radaxis a, orthoaxis1 b and orthoaxis2 c), in solar radii."
+            tr("Centre distance and semi-axes implied by the parameters (PyThea's rcenter,\n"
+               "radaxis a, orthoaxis1 b and orthoaxis2 c), in solar radii.")
         )
         layout.addWidget(self.derived_label)
 
-        self.refine_btn = QPushButton("Refine fit")
+        self.refine_btn = QPushButton(tr("Refine fit"))
         self.refine_btn.setToolTip(
-            "Least-squares polish of the shock against the front points you clicked: the\n"
-            "model's projected outline is pulled through them in every view. It fits as\n"
-            "many parameters as the points support: 2 points fit the apex height, 4 in two\n"
-            "separated views add the direction, then κ and ε (and an ellipsoid's b/c and\n"
-            "tilt). A refinement, not a fit — align the shock by hand first. Errors are\n"
-            "formal only; ε and tilt are weakly constrained with fewer than three views."
+            tr("Least-squares polish of the shock against the front points you clicked: the\n"
+               "model's projected outline is pulled through them in every view. It fits as\n"
+               "many parameters as the points support: 2 points fit the apex height, 4 in two\n"
+               "separated views add the direction, then κ and ε (and an ellipsoid's b/c and\n"
+               "tilt). A refinement, not a fit — align the shock by hand first. Errors are\n"
+               "formal only; ε and tilt are weakly constrained with fewer than three views.")
         )
-        self.commit_btn = QPushButton("Commit Shock")
-        self.commit_btn.setToolTip("Record this shock fit at the current time.")
+        self.commit_btn = QPushButton(tr("Commit Shock"))
+        self.commit_btn.setToolTip(tr("Record this shock fit at the current time."))
         # The shape selector shares the button row: the panel must be no taller
         # than the GCS one it is stacked with, or the images give up height.
         buttons = QHBoxLayout()
@@ -185,7 +192,7 @@ class ShockParameterPanel(QWidget):
         )
         # One short fixed line, for the reason GCSParameterPanel gives, and so the
         # panel stays no taller than the GCS one.
-        self.derived_label.setText(f"centre {axes.rcenter_rsun:.2f} · a {axes.radaxis_rsun:.2f} · {lateral} R☉")
+        self.derived_label.setText(tr("centre {rcenter_rsun:.2f} · a {radaxis_rsun:.2f} · {lateral} R☉").format(rcenter_rsun=axes.rcenter_rsun, radaxis_rsun=axes.radaxis_rsun, lateral=lateral))
 
 
 def default_shock(lon_deg: float, lat_deg: float = 0.0) -> ShockParameters:

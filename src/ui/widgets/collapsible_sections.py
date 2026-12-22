@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QGroupBox, QSizePolicy, QToolButton, QVBoxLayout, 
 _BASE_TITLE_PROPERTY = "baseTitle"
 _SECTION_BODY_PROPERTY = "sectionBody"
 _COLLAPSED_PROPERTY = "collapsed"
+_STATE_KEY_PROPERTY = "stateKey"
 
 
 def _header_text(title: str) -> str:
@@ -43,7 +44,27 @@ def _header_text(title: str) -> str:
     return "  " + str(title or "").replace("&", "&&")
 
 
-class CollapsibleSection(QWidget):
+class _HeightOfItsWidth(QWidget):
+    """Asks for the height its wrapped text takes at the width it has.
+
+    A layout never makes a widget with the Maximum policy taller than its size
+    hint, and Qt works that hint out without knowing the width: a line that
+    wraps once more was hidden, mostly in the longer Spanish and German text.
+    """
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        hint = super().sizeHint()
+        if self.testAttribute(Qt.WA_Resized) and self.hasHeightForWidth():
+            hint.setHeight(max(hint.height(), self.heightForWidth(self.width())))
+        return hint
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()
+
+
+class CollapsibleSection(_HeightOfItsWidth):
     """A card whose header row expands and collapses its content."""
 
     toggled = Signal(bool)
@@ -74,7 +95,7 @@ class CollapsibleSection(QWidget):
         self._header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._header.clicked.connect(self._on_header_clicked)
 
-        self._body = QWidget(self)
+        self._body = _HeightOfItsWidth(self)
         self._body.setObjectName("SectionBody")
         self._body.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         self._body_layout = QVBoxLayout(self._body)
@@ -199,6 +220,15 @@ def card_panel_qss(dark: bool, panel: str, content: str) -> str:
 # -----------------------------
 # Working with wrapped group boxes
 # -----------------------------
+def set_state_key(group: QGroupBox, key: str) -> None:
+    """Name under which a section's open or closed state is saved.
+
+    It is the English title, so that changing the language keeps the state and
+    the states saved by older versions still apply.
+    """
+    group.setProperty(_STATE_KEY_PROPERTY, str(key))
+
+
 def group_base_title(group: QGroupBox) -> str:
     """Return a section's title, whether or not it has been wrapped."""
     base = group.property(_BASE_TITLE_PROPERTY)
@@ -294,11 +324,13 @@ def make_groups_collapsible(
         _repolish(group)
 
         section = CollapsibleSection(title, container)
+        state_key = str(group.property(_STATE_KEY_PROPERTY) or title)
+        section.setProperty(_STATE_KEY_PROPERTY, state_key)
         layout.removeWidget(group)
         section.setContentWidget(group)
         layout.insertWidget(index, section)
 
-        section.setExpanded(bool(stored.get(title, True)), notify=False)
+        section.setExpanded(bool(stored.get(state_key, True)), notify=False)
         section.toggled.connect(
             lambda expanded, s=section: _on_section_toggled(
                 s,
@@ -335,9 +367,9 @@ def _save_states(container, settings, settings_key: str) -> None:
     if settings is None or not settings_key:
         return
     payload = {
-        section.title(): bool(section.isExpanded())
+        str(section.property(_STATE_KEY_PROPERTY)): bool(section.isExpanded())
         for section in collapsible_sections(container)
-        if section.title()
+        if section.property(_STATE_KEY_PROPERTY)
     }
     try:
         settings.setValue(settings_key, json.dumps(payload))

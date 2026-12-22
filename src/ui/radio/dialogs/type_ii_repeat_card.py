@@ -14,7 +14,7 @@ from __future__ import annotations
 import html
 from typing import Any, Mapping
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -29,17 +29,18 @@ from PySide6.QtWidgets import (
 )
 
 from src.backend.session.type_ii_events import MIN_ATTEMPTS, repeat_texts
+from src.ui.common.i18n import plural, tr
 
 _INTRO = (
-    "Pick the same lanes again to see how much the results depend on where you click. "
-    "Your earlier points and results are hidden while you pick."
+    QT_TRANSLATE_NOOP("", "Pick the same lanes again to see how much the results depend on where you click. "
+       "Your earlier points and results are hidden while you pick.")
 )
 _NOTE = (
-    "The shock speed is the same in every attempt, so the spread covers the band picking only. "
-    "It is not part of the error of the results."
+    QT_TRANSLATE_NOOP("", "The shock speed is the same in every attempt, so the spread covers the band picking only. "
+       "It is not part of the error of the results.")
 )
 _SYMBOLS = {"M_A": "Mᴀ", "V_A": "Vᴀ"}
-_SPEEDS = {"initial": "init.", "average": "avg."}
+_SPEEDS = {"initial": QT_TRANSLATE_NOOP("", "init."), "average": QT_TRANSLATE_NOOP("", "avg.")}
 
 
 class RepeatPicksPanel(QWidget):
@@ -52,13 +53,13 @@ class RepeatPicksPanel(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.text_label = QLabel(_INTRO)
+        self.text_label = QLabel(tr(_INTRO))
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Value", "Mean", "Spread", "Error"])
+        self.table.setHorizontalHeaderLabels([tr("Value"), tr("Mean"), tr("Spread"), tr("Error")])
         for column, tip in (
-            (1, "Mean of the attempts, the event's own points included."),
-            (2, "Standard deviation of the attempts."),
-            (3, "The error shown under Results: the fits and, for V_A and B, the shock speed."),
+            (1, tr("Mean of the attempts, the event's own points included.")),
+            (2, tr("Standard deviation of the attempts.")),
+            (3, tr("The error shown under Results: the fits and, for V_A and B, the shock speed.")),
         ):
             self.table.horizontalHeaderItem(column).setToolTip(tip)
         self.table.verticalHeader().hide()
@@ -74,17 +75,17 @@ class RepeatPicksPanel(QWidget):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.values_label = QLabel("")
         self.values_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.note_label = QLabel(_NOTE)
+        self.note_label = QLabel(tr(_NOTE))
         for label in (self.text_label, self.values_label, self.note_label):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.RichText)
 
-        self.start_button = QPushButton("Repeat Picks")
-        self.save_button = QPushButton("Save Attempt")
+        self.start_button = QPushButton(tr("Repeat Picks"))
+        self.save_button = QPushButton(tr("Save Attempt"))
         self.save_button.setProperty("primary", True)
-        self.cancel_button = QPushButton("Cancel")
-        self.remove_button = QPushButton("Remove Last")
-        self.remove_button.setToolTip("Delete the last repeated attempt. The event's own points stay.")
+        self.cancel_button = QPushButton(tr("Cancel"))
+        self.remove_button = QPushButton(tr("Remove Last"))
+        self.remove_button.setToolTip(tr("Delete the last repeated attempt. The event's own points stay."))
         buttons = QWidget()
         row = QHBoxLayout(buttons)
         row.setContentsMargins(0, 0, 0, 0)
@@ -109,8 +110,11 @@ class RepeatPicksPanel(QWidget):
     def show_attempt(self, number: int, *, can_save: bool, reason: str = "") -> None:
         """While an attempt is being picked."""
         self._show_buttons(picking=True)
-        of = f" of at least {MIN_ATTEMPTS}" if number <= MIN_ATTEMPTS else ""
-        text = f"<b>Attempt {number}{of}.</b> Pick the upper band, then the lower band, and press Save Attempt."
+        text = (
+            tr("<b>Attempt {number} of at least {least}.</b> Pick the upper band, then the lower band, and press Save Attempt.")
+            if number <= MIN_ATTEMPTS
+            else tr("<b>Attempt {number}.</b> Pick the upper band, then the lower band, and press Save Attempt.")
+        ).format(number=number, least=MIN_ATTEMPTS)
         if reason:
             text += f"<br><span style='color:#b26a00;'>{html.escape(reason)}</span>"
         self.text_label.setText(text)
@@ -122,7 +126,7 @@ class RepeatPicksPanel(QWidget):
         """Between attempts: the spread, or how many attempts are still needed."""
         self._show_buttons(picking=False)
         self.start_button.setEnabled(ready and not full)
-        self.start_button.setText("Repeat Again" if saved else "Repeat Picks")
+        self.start_button.setText(tr("Repeat Again") if saved else tr("Repeat Picks"))
         self.remove_button.setVisible(saved > 0)
         rows = [row for row in (repeats.get("rows") or []) if row["spread"] is not None]
         for widget in (self.table, self.note_label):
@@ -131,28 +135,35 @@ class RepeatPicksPanel(QWidget):
         self.values_label.setVisible(bool(ratio))
         if ratio:
             listed = ", ".join(f"{value:.3f}" for value in ratio["values"])
-            self.values_label.setText(f"X in each attempt: {listed}")
+            self.values_label.setText(tr("X in each attempt: {listed}").format(listed=listed))
         done = int(repeats.get("attempts") or (saved + 1 if saved else 0))
         if not ready:
-            text = "Pick both bands and get the results first." if not saved else (
-                f"{saved} repeated {'attempt is' if saved == 1 else 'attempts are'} kept with this event. "
-                "They are compared once it has current results."
+            text = tr("Pick both bands and get the results first.") if not saved else (
+                plural(
+                    saved,
+                    tr("{count} repeated attempt is kept with this event. They are compared once it has current results."),
+                    tr("{count} repeated attempts are kept with this event. They are compared once it has current results."),
+                ).format(count=saved)
             )
         elif rows:
-            text = f"<b>{done} attempts</b>, the event's own points included."
+            text = tr("<b>{count} attempts</b>, the event's own points included.").format(count=done)
         elif saved:
-            text = f"<b>{done} of at least {MIN_ATTEMPTS} attempts.</b> The spread is shown after the next."
+            text = tr("<b>{done} of at least {min_attempts} attempts.</b> The spread is shown after the next.").format(done=done, min_attempts=MIN_ATTEMPTS)
         else:
-            text = _INTRO
+            text = tr(_INTRO)
         failed = int(repeats.get("failed") or 0)
         if failed:
-            text += f" {failed} gave no result and {'is' if failed == 1 else 'are'} left out."
+            text += " " + plural(
+                failed,
+                tr("{count} gave no result and is left out."),
+                tr("{count} gave no result and are left out."),
+            ).format(count=failed)
         if full:
-            text += " No more attempts can be added."
+            text += " " + tr("No more attempts can be added.")
         self.text_label.setText(text)
         self.table.setRowCount(len(rows))
         for index, row in enumerate(rows):
-            name = _SYMBOLS.get(row["name"], row["name"]) + (f" {_SPEEDS[row['speed_mode']]}" if row["speed_mode"] else "")
+            name = _SYMBOLS.get(row["name"], row["name"]) + (f" {tr(_SPEEDS[row['speed_mode']])}" if row["speed_mode"] else "")
             name += f" ({row['unit']})" if row["unit"] else ""
             for column, cell in enumerate((name, *repeat_texts(row))):
                 item = QTableWidgetItem(cell)

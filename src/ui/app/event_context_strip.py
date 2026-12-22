@@ -48,6 +48,8 @@ from src.backend.space_weather.event_catalogs import (
     load_event_context,
     nearby_counts,
 )
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.version import APP_NAME, APP_ORG
 
 ENABLED_KEY = "event_context/enabled"
@@ -352,13 +354,13 @@ class EventContextController(QObject):
                 _LIVE.discard(pair)
         _LIVE.add((thread, worker))
         self._thread, self._worker = thread, worker
-        self.statusChanged.emit("Loading flares, CMEs, DONKI events and bursts…")
+        self.statusChanged.emit(tr("Loading flares, CMEs, DONKI events and bursts…"))
         thread.start()
 
     @Slot(str, object, object)
     def _on_progress(self, key: str, _value: object, text: object) -> None:
         if key == self._requested_key and text:
-            self.statusChanged.emit(str(text))
+            self.statusChanged.emit(backend_text(text))
 
     @Slot(str, object)
     def _on_finished(self, key: str, result: object) -> None:
@@ -370,18 +372,22 @@ class EventContextController(QObject):
         self.modified.emit()
         errors = getattr(result, "errors", {}) or {}
         count = sum(len(v) for v in getattr(result, "events", {}).values())
-        message = f"Event context: {count} event(s)."
+        message = tr("Event context: {count} event(s).").format(count=count)
         if errors:
             # A source here failed outright or came back partly (a CDAW month not published yet).
-            message += " Incomplete or unavailable: " + "; ".join(
-                f"{SOURCE_LABELS.get(s, s)} ({(str(m).splitlines() or [''])[0].rstrip('.')})" for s, m in errors.items()
-            ) + "."
+            sources = "; ".join(
+                f"{tr(SOURCE_LABELS.get(s, s))} ({backend_text((str(m).splitlines() or [''])[0]).rstrip('.')})"
+                for s, m in errors.items()
+            )
+            message += " " + tr("Incomplete or unavailable: {sources}.").format(sources=sources)
         self.statusChanged.emit(message)
 
     @Slot(str, str)
     def _on_failed(self, key: str, message: str) -> None:
         if key == self._requested_key:
-            self.statusChanged.emit(f"Event context failed: {message.splitlines()[0] if message else 'error'}")
+            self.statusChanged.emit(
+                tr("Event context failed: {error}").format(error=message.splitlines()[0] if message else tr("error"))
+            )
 
     @Slot()
     def _on_thread_finished(self) -> None:

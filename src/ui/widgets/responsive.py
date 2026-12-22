@@ -194,6 +194,34 @@ class ResponsiveRow(QWidget):
             self.updateGeometry()
 
 
+class WrappedLabel(QLabel):
+    """A wrapping label that is always as tall as its text at the width it has.
+
+    Qt works out the size hint of a wrapping label without knowing the width,
+    and a layout that holds the label to that hint hides the last lines.
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def _fitted(self, hint: QSize) -> QSize:
+        if self.testAttribute(Qt.WidgetAttribute.WA_Resized):
+            hint.setHeight(self.heightForWidth(self.width()))
+        return hint
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt naming)
+        return self._fitted(super().sizeHint())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self._fitted(super().minimumSizeHint())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()
+
+
 class ToolbarFitter(QObject):
     """Picks the largest icon size with which every item of a toolbar is visible."""
 

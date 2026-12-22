@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from src.ui.common.i18n import tr
+
 
 def _qtime_from_seconds_of_day(seconds: float) -> QTime:
     total = int(round(float(seconds))) % 86400
@@ -52,7 +54,7 @@ class DisplayRangeDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Set Display Range")
+        self.setWindowTitle(tr("Set Display Range"))
         self.setModal(True)
 
         self._ut_start_sec = float(ut_start_sec) if ut_start_sec is not None else None
@@ -62,8 +64,8 @@ class DisplayRangeDialog(QDialog):
         full_freq_lo = float(min(freq_min_mhz, freq_max_mhz))
         full_freq_hi = float(max(freq_min_mhz, freq_max_mhz))
 
-        self.seconds_radio = QRadioButton("Use seconds from file start", self)
-        self.ut_radio = QRadioButton("Use UT clock time", self)
+        self.seconds_radio = QRadioButton(tr("Use seconds from file start"), self)
+        self.ut_radio = QRadioButton(tr("Use UT clock time"), self)
         self.ut_radio.setEnabled(self._ut_start_sec is not None)
         self.seconds_radio.setChecked(True)
         if initial_mode == "ut" and self.ut_radio.isEnabled():
@@ -81,9 +83,9 @@ class DisplayRangeDialog(QDialog):
         self.start_seconds_spin = self._seconds_spin(initial_time_start_s)
         self.stop_seconds_spin = self._seconds_spin(initial_time_stop_s)
         seconds_form = QFormLayout()
-        seconds_form.addRow("Start", self.start_seconds_spin)
-        seconds_form.addRow("Stop", self.stop_seconds_spin)
-        self.seconds_group = QGroupBox("Seconds", self)
+        seconds_form.addRow(tr("Start", "of a range"), self.start_seconds_spin)
+        seconds_form.addRow(tr("Stop"), self.stop_seconds_spin)
+        self.seconds_group = QGroupBox(tr("Seconds"), self)
         self.seconds_group.setLayout(seconds_form)
 
         self.start_ut_edit = QTimeEdit(self)
@@ -95,8 +97,8 @@ class DisplayRangeDialog(QDialog):
             self.start_ut_edit.setTime(_qtime_from_seconds_of_day(self._ut_start_sec + initial_time_start_s))
             self.stop_ut_edit.setTime(_qtime_from_seconds_of_day(self._ut_start_sec + initial_time_stop_s))
         ut_form = QFormLayout()
-        ut_form.addRow("Start", self.start_ut_edit)
-        ut_form.addRow("Stop", self.stop_ut_edit)
+        ut_form.addRow(tr("Start", "of a range"), self.start_ut_edit)
+        ut_form.addRow(tr("Stop"), self.stop_ut_edit)
         self.ut_group = QGroupBox("UT", self)
         self.ut_group.setEnabled(self._ut_start_sec is not None)
         self.ut_group.setLayout(ut_form)
@@ -104,9 +106,9 @@ class DisplayRangeDialog(QDialog):
         self.start_freq_spin = self._frequency_spin(initial_freq_start_mhz)
         self.stop_freq_spin = self._frequency_spin(initial_freq_stop_mhz)
         freq_form = QFormLayout()
-        freq_form.addRow("Start", self.start_freq_spin)
-        freq_form.addRow("Stop", self.stop_freq_spin)
-        freq_group = QGroupBox("Frequency", self)
+        freq_form.addRow(tr("Start", "of a range"), self.start_freq_spin)
+        freq_form.addRow(tr("Stop"), self.stop_freq_spin)
+        freq_group = QGroupBox(tr("Frequency"), self)
         freq_group.setLayout(freq_form)
 
         self.button_box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, self)
@@ -116,10 +118,10 @@ class DisplayRangeDialog(QDialog):
         self.ut_radio.toggled.connect(lambda _checked: self._sync_mode_enabled())
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(f"Time range: {full_time_lo:.3f} to {full_time_hi:.3f} s", self))
-        layout.addWidget(QLabel(f"Frequency range: {full_freq_lo:.3f} to {full_freq_hi:.3f} MHz", self))
+        layout.addWidget(QLabel(tr("Time range: {full_time_lo:.3f} to {full_time_hi:.3f} s").format(full_time_lo=full_time_lo, full_time_hi=full_time_hi), self))
+        layout.addWidget(QLabel(tr("Frequency range: {full_freq_lo:.3f} to {full_freq_hi:.3f} MHz").format(full_freq_lo=full_freq_lo, full_freq_hi=full_freq_hi), self))
         if self._ut_start_sec is None:
-            layout.addWidget(QLabel("UT input is unavailable because this file has no TIME-OBS value.", self))
+            layout.addWidget(QLabel(tr("UT input is unavailable because this file has no TIME-OBS value."), self))
         layout.addLayout(mode_row)
         layout.addWidget(self.seconds_group)
         layout.addWidget(self.ut_group)

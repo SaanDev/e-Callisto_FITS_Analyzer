@@ -173,6 +173,99 @@ def test_project_save_and_reopen_keeps_every_session_and_event():
     _close(win, reopened)
 
 
+def _analysed_lassoed_burst():
+    """A lasso over part of the time axis, analysed in all three windows."""
+    win = _two_lane_window()
+    win.on_lasso_select([(11.5, 30.0), (44.5, 30.0), (44.5, 210.0), (11.5, 210.0)])
+    _flush()
+    win._ask_session_name = lambda title, current="": "A1f"
+    win.plot_max_intensities()
+    _flush()
+    win._open_or_focus_analyzer_dialog(win._max_intensity_dialog.session_state())
+    win._analyze_dialog.plot_fit()
+    _flush()
+    type_ii = win._open_or_focus_type_ii_dialog()
+    type_ii._set_points("upper", [(14.0, 160.0), (25.0, 145.0), (40.0, 125.0)])
+    type_ii._set_points("lower", [(14.0, 120.0), (25.0, 105.0), (40.0, 85.0)])
+    type_ii._calculate()
+    _flush()
+    return win
+
+
+def _window_values(win):
+    """What the three analysis windows show, without the ids and times of saving."""
+    maxima = win._max_intensity_dialog.session_state()["max_intensity"]
+    analyzer = win._analyze_dialog.session_state()
+    type_ii = win._type_ii_dialog.session_state()["type_ii"]
+    return {
+        "maxima": maxima,
+        "analyzer_maxima": analyzer["max_intensity"],
+        "analyzer": analyzer["analyzer"],
+        "type_ii": {key: type_ii[key] for key in ("upper", "lower", "upper_fit", "lower_fit", "fold", "results")},
+    }
+
+
+def _assert_same(before, after, where=""):
+    if isinstance(before, dict):
+        assert set(before) == set(after), where
+        for key in before:
+            _assert_same(before[key], after[key], f"{where}/{key}")
+    elif isinstance(before, (list, tuple, np.ndarray)):
+        assert len(before) == len(after), where
+        for index, (one, two) in enumerate(zip(before, after)):
+            _assert_same(one, two, f"{where}[{index}]")
+    elif isinstance(before, (float, np.floating)):
+        assert after == pytest.approx(before, rel=1e-9, nan_ok=True), where
+    else:
+        assert before == after, where
+
+
+def test_a_lassoed_burst_reopens_with_its_three_windows(tmp_path):
+    _app()
+    win = _analysed_lassoed_burst()
+    before = _window_values(win)
+    # The maxima cover the lassoed columns, not the whole time axis.
+    channels = before["maxima"]["time_channels"]
+    assert list(channels) == list(np.flatnonzero(win.lasso_mask.any(axis=0)))
+    assert 0 < channels[0] and len(channels) < len(win.time)
+    assert before["analyzer"]["fit_params"] and before["type_ii"]["upper_fit"] and before["type_ii"]["lower_fit"]
+    project = tmp_path / "lassoed.efaproj"
+    assert win._write_project_to(str(project), "link")
+
+    reopened = MainWindow(theme=None)
+    assert reopened.open_project_path(str(project))
+    assert reopened._pending_analysis_restore["warning"] == ""
+    _flush()
+    assert reopened._max_intensity_dialog is not None
+    assert reopened._analyze_dialog is not None
+    assert reopened._type_ii_dialog is not None
+    _assert_same(before, _window_values(reopened))
+    assert W.session_names(reopened._workspace()) == ["A1f"]
+    assert reopened._project_dirty is False  # an open is not an edit
+    _close(win, reopened)
+
+
+def test_an_analysis_of_a_longer_spectrum_is_kept_but_opens_no_window():
+    _app()
+    win = _analysed_lassoed_burst()
+    meta, arrays = win._capture_project_payload()
+    # The project now holds a spectrum that ends before the analysed burst does.
+    for name in ("raw_data", "noise_reduced_data", "noise_reduced_original", "lasso_mask"):
+        arrays[name] = arrays[name][:, :30]
+    arrays["time"] = arrays["time"][:30]
+
+    reopened = MainWindow(theme=None)
+    reopened._apply_project_payload(meta, arrays)
+    assert reopened._pending_analysis_restore["warning"].startswith("Analysis restore loaded with warning")
+    _flush()
+    assert reopened._max_intensity_dialog is None
+    assert reopened._analyze_dialog is None
+    assert reopened._type_ii_dialog is None
+    saved = win._analysis_session["max_intensity"]["time_channels"]
+    assert list(reopened._analysis_session["max_intensity"]["time_channels"]) == list(saved)
+    _close(win, reopened)
+
+
 def test_a_project_from_before_named_sessions_opens_as_a1():
     _app()
     win = _two_lane_window()

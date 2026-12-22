@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 
 class TextAnnotationDialog(QDialog):
@@ -56,32 +57,32 @@ class TextAnnotationDialog(QDialog):
         form.setSpacing(8)
 
         self.text_edit = QLineEdit(str(initial_text or ""))
-        self.text_edit.setPlaceholderText("Annotation text")
-        form.addRow("Text", self.text_edit)
+        self.text_edit.setPlaceholderText(tr("Annotation text"))
+        form.addRow(tr("Text"), self.text_edit)
 
         self.font_combo = QFontComboBox()
         font_family = str(style.get("font_family") or "").strip()
         if font_family:
             self.font_combo.setCurrentFont(QFont(font_family))
-        form.addRow("Font", self.font_combo)
+        form.addRow(tr("Font"), self.font_combo)
 
         self.font_size_spin = QSpinBox()
         self.font_size_spin.setRange(6, 72)
         self.font_size_spin.setValue(int(style.get("font_size", 12) or 12))
-        form.addRow("Font Size", self.font_size_spin)
+        form.addRow(tr("Font Size"), self.font_size_spin)
 
         style_row = QWidget()
         style_layout = QHBoxLayout(style_row)
         style_layout.setContentsMargins(0, 0, 0, 0)
         style_layout.setSpacing(10)
-        self.bold_chk = QCheckBox("Bold")
+        self.bold_chk = QCheckBox(tr("Bold"))
         self.bold_chk.setChecked(bool(style.get("font_bold", False)))
-        self.italic_chk = QCheckBox("Italic")
+        self.italic_chk = QCheckBox(tr("Italic"))
         self.italic_chk.setChecked(bool(style.get("font_italic", False)))
         style_layout.addWidget(self.bold_chk)
         style_layout.addWidget(self.italic_chk)
         style_layout.addStretch(1)
-        form.addRow("Font Style", style_row)
+        form.addRow(tr("Font Style"), style_row)
 
         color_row = QWidget()
         color_layout = QHBoxLayout(color_row)
@@ -92,12 +93,12 @@ class TextAnnotationDialog(QDialog):
         self.color_preview.setMinimumHeight(24)
         self.color_preview.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Plain)
         self.color_code_label = QLabel()
-        self.color_btn = QPushButton("Choose...")
+        self.color_btn = QPushButton(tr("Choose..."))
         self.color_btn.clicked.connect(self._choose_color)
         color_layout.addWidget(self.color_preview, 0)
         color_layout.addWidget(self.color_code_label, 1)
         color_layout.addWidget(self.color_btn, 0)
-        form.addRow("Color", color_row)
+        form.addRow(tr("Color"), color_row)
 
         root.addLayout(form)
 
@@ -122,7 +123,7 @@ class TextAnnotationDialog(QDialog):
         )
 
     def _choose_color(self) -> None:
-        chosen = QColorDialog.getColor(QColor(self._color), self, "Choose Text Color")
+        chosen = QColorDialog.getColor(QColor(self._color), self, tr("Choose Text Color"))
         if not chosen.isValid():
             return
         self._color = chosen.name()
@@ -140,6 +141,6 @@ class TextAnnotationDialog(QDialog):
 
     def accept(self) -> None:
         if self._require_text and not self.text_edit.text().strip():
-            QMessageBox.information(self, "Text Annotation", "Enter text for the label.")
+            QMessageBox.information(self, tr("Text Annotation"), tr("Enter text for the label."))
             return
         super().accept()

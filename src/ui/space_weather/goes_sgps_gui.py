@@ -23,7 +23,7 @@ import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from matplotlib.widgets import RectangleSelector
-from PySide6.QtCore import QDate, QObject, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QDate, QObject, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -46,9 +46,18 @@ from PySide6.QtWidgets import (
 )
 
 from src.backend.space_weather.sep_proton import SepProtonRangeData, load_sep_proton_range
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import add_values, tr
 from src.ui.common.mpl_style import apply_origin_style, style_axes
 from src.ui.common.theme_manager import AppTheme
+
+TIME_PRESETS = (
+    QT_TRANSLATE_NOOP("", "Last 24 hours"),
+    QT_TRANSLATE_NOOP("", "Last 72 hours"),
+    QT_TRANSLATE_NOOP("", "Last 7 days"),
+    QT_TRANSLATE_NOOP("", "Current UTC day"),
+)
 
 _LOW_CHANNEL_COLOR = "#1F77B4"
 _HIGH_CHANNEL_COLOR = "#D62728"
@@ -310,7 +319,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("GOES SEP Proton Flux Plotter")
+        self.setWindowTitle(tr("GOES SEP Proton Flux Plotter"))
         fit_window_to_screen(self, 1250, 760)
 
         self.theme = _get_theme()
@@ -333,7 +342,7 @@ class MainWindow(QMainWindow):
 
         controls_col = QVBoxLayout()
         controls_col.setSpacing(8)
-        title_lbl = QLabel("Choose a UTC time range to fetch and plot GOES SEP proton flux")
+        title_lbl = QLabel(tr("Choose a UTC time range to fetch and plot GOES SEP proton flux"))
         title_lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
         controls_col.addWidget(title_lbl)
 
@@ -341,19 +350,19 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
         grid.addWidget(QLabel(""), 0, 0)
-        grid.addWidget(QLabel("Date"), 0, 1)
-        grid.addWidget(QLabel("Hour"), 0, 2)
-        grid.addWidget(QLabel("Minute"), 0, 3)
-        grid.addWidget(QLabel("Spacecraft"), 0, 4)
+        grid.addWidget(QLabel(tr("Date")), 0, 1)
+        grid.addWidget(QLabel(tr("Hour")), 0, 2)
+        grid.addWidget(QLabel(tr("Minute")), 0, 3)
+        grid.addWidget(QLabel(tr("Spacecraft")), 0, 4)
 
-        start_hdr = QLabel("Start:")
+        start_hdr = QLabel(tr("Start:"))
         start_hdr.setStyleSheet("font-weight: 600;")
         self.start_date = QDateEdit()
         self.start_date.setCalendarPopup(True)
         self.start_date.setDisplayFormat("yyyy-MM-dd")
         self.start_hour, self.start_min = _build_time_combo(1)
 
-        end_hdr = QLabel("End:")
+        end_hdr = QLabel(tr("End:"))
         end_hdr.setStyleSheet("font-weight: 600;")
         self.end_date = QDateEdit()
         self.end_date.setCalendarPopup(True)
@@ -361,7 +370,7 @@ class MainWindow(QMainWindow):
         self.end_hour, self.end_min = _build_time_combo(1)
 
         self.spacecraft_cb = QComboBox()
-        self.spacecraft_cb.addItem("Auto (GOES-19 -> GOES-16)", "auto")
+        self.spacecraft_cb.addItem(tr("Auto (GOES-19 -> GOES-16)"), "auto")
         for goes_num in (19, 18, 17, 16):
             self.spacecraft_cb.addItem(f"GOES-{goes_num}", goes_num)
         self.spacecraft_cb.setCurrentIndex(0)
@@ -375,7 +384,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.start_date, 1, 1)
         grid.addWidget(self.start_hour, 1, 2)
         grid.addWidget(self.start_min, 1, 3)
-        grid.addWidget(QLabel("Use:"), 1, 4, alignment=Qt.AlignRight)
+        grid.addWidget(QLabel(tr("Use:")), 1, 4, alignment=Qt.AlignRight)
         grid.addWidget(self.spacecraft_cb, 1, 5)
 
         grid.addWidget(end_hdr, 2, 0)
@@ -384,32 +393,25 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.end_min, 2, 3)
 
         preset_row = QHBoxLayout()
-        preset_row.addWidget(QLabel("Preset:"))
+        preset_row.addWidget(QLabel(tr("Preset:")))
         self.preset_cb = QComboBox()
-        self.preset_cb.addItems(
-            [
-                "Last 24 hours",
-                "Last 72 hours",
-                "Last 7 days",
-                "Current UTC day",
-            ]
-        )
-        apply_preset_btn = QPushButton("Apply")
+        add_values(self.preset_cb, TIME_PRESETS)
+        apply_preset_btn = QPushButton(tr("Apply"))
         apply_preset_btn.clicked.connect(self.apply_preset)
         preset_row.addWidget(self.preset_cb, 1)
         preset_row.addWidget(apply_preset_btn)
 
         btn_row = QHBoxLayout()
-        self.plot_btn = QPushButton("Plot SEP Proton Flux")
+        self.plot_btn = QPushButton(tr("Plot SEP Proton Flux"))
         self.plot_btn.setFixedHeight(32)
         self.plot_btn.clicked.connect(self.on_plot_clicked)
-        self.save_plot_btn = QPushButton("Save Plot")
+        self.save_plot_btn = QPushButton(tr("Save Plot"))
         self.save_plot_btn.setFixedHeight(32)
         self.save_plot_btn.clicked.connect(self.on_save_plot)
-        self.save_data_btn = QPushButton("Save Data")
+        self.save_data_btn = QPushButton(tr("Save Data"))
         self.save_data_btn.setFixedHeight(32)
         self.save_data_btn.clicked.connect(self.on_save_data)
-        self.reset_btn = QPushButton("Clear Selection")
+        self.reset_btn = QPushButton(tr("Clear Selection"))
         self.reset_btn.setFixedHeight(32)
         self.reset_btn.clicked.connect(self.on_reset)
         btn_row.addWidget(self.plot_btn)
@@ -423,7 +425,7 @@ class MainWindow(QMainWindow):
         controls_col.addLayout(preset_row)
         controls_col.addLayout(btn_row)
 
-        info_group = QGroupBox("SEP Analysis")
+        info_group = QGroupBox(tr("SEP Analysis"))
         info_form = QFormLayout()
         info_form.setLabelAlignment(Qt.AlignLeft)
 
@@ -440,18 +442,18 @@ class MainWindow(QMainWindow):
         self.info_decay_time = QLabel("—")
         self.info_event_time = QLabel("—")
 
-        info_form.addRow("Spacecraft:", self.info_spacecraft)
-        info_form.addRow("Channels:", self.info_channels)
-        info_form.addRow("Samples:", self.info_samples)
-        info_form.addRow("Source files:", self.info_source_files)
-        info_form.addRow("Plot peak (low):", self.info_plot_peak_low)
-        info_form.addRow("Plot peak (high):", self.info_plot_peak_high)
-        info_form.addRow("Selection window:", self.info_selection)
-        info_form.addRow("Selection peak (low):", self.info_peak_flux)
-        info_form.addRow("Selection peak time:", self.info_peak_time)
-        info_form.addRow("Rise time:", self.info_rise_time)
-        info_form.addRow("Decay time:", self.info_decay_time)
-        info_form.addRow("Selection duration:", self.info_event_time)
+        info_form.addRow(tr("Spacecraft:"), self.info_spacecraft)
+        info_form.addRow(tr("Channels:"), self.info_channels)
+        info_form.addRow(tr("Samples:"), self.info_samples)
+        info_form.addRow(tr("Source files:"), self.info_source_files)
+        info_form.addRow(tr("Plot peak (low):"), self.info_plot_peak_low)
+        info_form.addRow(tr("Plot peak (high):"), self.info_plot_peak_high)
+        info_form.addRow(tr("Selection window:"), self.info_selection)
+        info_form.addRow(tr("Selection peak (low):"), self.info_peak_flux)
+        info_form.addRow(tr("Selection peak time:"), self.info_peak_time)
+        info_form.addRow(tr("Rise time:"), self.info_rise_time)
+        info_form.addRow(tr("Decay time:"), self.info_decay_time)
+        info_form.addRow(tr("Selection duration:"), self.info_event_time)
         info_group.setLayout(info_form)
 
         top_panel_layout.addLayout(controls_col, 3)
@@ -474,7 +476,7 @@ class MainWindow(QMainWindow):
         root.addWidget(bottom, 1)
 
         self.sb = self.statusBar()
-        self.sb.showMessage("Ready")
+        self.sb.showMessage(tr("Ready"))
         self.cursor_label = QLabel(self._default_cursor_text())
         self.cursor_label.setStyleSheet("padding-right: 8px;")
         self.sb.addPermanentWidget(self.cursor_label)
@@ -521,20 +523,20 @@ class MainWindow(QMainWindow):
     @Slot(object, object)
     def progress_report(self, value, text):
         if text:
-            self.sb.showMessage(text)
+            self.sb.showMessage(backend_text(text))
         if value is not None:
             if self.progress.maximum() == 0:
                 self.progress.setRange(0, 100)
             self.progress.setValue(max(0, min(100, int(value))))
 
-    def finish_progress(self, text: str = "Done."):
+    def finish_progress(self, text: str = ""):
         self.progress.setValue(100)
-        self.sb.showMessage(text)
+        self.sb.showMessage(text or tr("Done."))
         QTimer.singleShot(600, lambda: self.progress.setVisible(False))
 
     def apply_preset(self):
         now = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0)
-        preset = self.preset_cb.currentText()
+        preset = self.preset_cb.currentData()
         if preset == "Last 24 hours":
             start_dt = now - timedelta(hours=24)
             end_dt = now
@@ -550,7 +552,7 @@ class MainWindow(QMainWindow):
 
         _set_dt(self.start_date, self.start_hour, self.start_min, start_dt)
         _set_dt(self.end_date, self.end_hour, self.end_min, end_dt)
-        self.sb.showMessage(f"Preset applied: {preset}")
+        self.sb.showMessage(tr("Preset applied: {preset}").format(preset=tr(preset)))
 
     def _set_buttons_enabled(self, enabled: bool):
         for button in (self.plot_btn, self.save_plot_btn, self.save_data_btn, self.reset_btn):
@@ -574,7 +576,7 @@ class MainWindow(QMainWindow):
         self._clear_selection_info()
 
     def _default_cursor_text(self) -> str:
-        return "UTC = —   |   Low = —   |   High = —"
+        return tr("UTC = —   |   Low = —   |   High = —")
 
     def _set_cursor_default(self):
         self.cursor_label.setText(self._default_cursor_text())
@@ -586,7 +588,8 @@ class MainWindow(QMainWindow):
 
     def _format_peak(self, value: float, timestamp: datetime) -> str:
         unit_suffix = f" {self.current_result.units}" if self.current_result.units else ""
-        return f"{self._format_flux(value)}{unit_suffix} at {timestamp:%Y-%m-%d %H:%M}"
+        return tr("{flux} at {timestamp:%Y-%m-%d %H:%M}").format(
+            flux=f"{self._format_flux(value)}{unit_suffix}", timestamp=timestamp)
 
     def _format_cursor_text(self, x: float, inside: bool) -> str:
         if not inside or not np.isfinite(x):
@@ -673,7 +676,7 @@ class MainWindow(QMainWindow):
     def set_time_window(self, start_dt: datetime, end_dt: datetime, auto_plot: bool = True) -> bool:
         try:
             if end_dt <= start_dt:
-                self.sb.showMessage("Sync skipped: End time must be after start time.")
+                self.sb.showMessage(tr("Sync skipped: End time must be after start time."))
                 return False
 
             _set_dt(self.start_date, self.start_hour, self.start_min, start_dt)
@@ -681,14 +684,14 @@ class MainWindow(QMainWindow):
             self.current_start_dt = start_dt
             self.current_end_dt = end_dt
             self.sb.showMessage(
-                f"Synced time window: {start_dt:%Y-%m-%d %H:%M} - {end_dt:%Y-%m-%d %H:%M} UTC"
+                tr("Synced time window: {start_dt:%Y-%m-%d %H:%M} - {end_dt:%Y-%m-%d %H:%M} UTC").format(start_dt=start_dt, end_dt=end_dt)
             )
 
             if auto_plot:
                 self.on_plot_clicked()
             return True
         except Exception as exc:
-            self.sb.showMessage(f"Sync failed: {exc}")
+            self.sb.showMessage(tr("Sync failed: {error}").format(error=exc))
             return False
 
     def on_plot_clicked(self):
@@ -703,7 +706,7 @@ class MainWindow(QMainWindow):
             self.current_end_dt = end_dt
 
             self._set_buttons_enabled(False)
-            self.start_progress("Preparing GOES SEP proton request...", indeterminate=True)
+            self.start_progress(tr("Preparing GOES SEP proton request..."), indeterminate=True)
 
             self.thread = QThread()
             self.worker = DataWorker(start_dt, end_dt, spacecraft)
@@ -720,10 +723,10 @@ class MainWindow(QMainWindow):
 
             self.thread.start()
         except Exception as exc:
-            QMessageBox.critical(self, "Error", str(exc))
+            QMessageBox.critical(self, tr("Error"), str(exc))
             self.progress.setVisible(False)
             self._set_buttons_enabled(True)
-            self.sb.showMessage("Error.")
+            self.sb.showMessage(tr("Error."))
 
     @Slot(object)
     def _on_worker_finished(self, result):
@@ -734,61 +737,60 @@ class MainWindow(QMainWindow):
             self.canvas.clear_plot()
             self._update_plot_summary(result)
             self._set_cursor_default()
-            self.finish_progress("No SEP proton samples in the selected range.")
-            QMessageBox.information(self, "No Data", "No SEP proton samples were found in the selected UTC range.")
+            self.finish_progress(tr("No SEP proton samples in the selected range."))
+            QMessageBox.information(self, tr("No Data"), tr("No SEP proton samples were found in the selected UTC range."))
             return
 
-        self.progress_report(98, "Rendering SEP proton plot...")
+        self.progress_report(98, tr("Rendering SEP proton plot..."))
         self.canvas.plot_sep(result, self.current_start_dt, self.current_end_dt)
         self.canvas.reset_selector()
         self._update_plot_summary(result)
         self._set_cursor_default()
         self.finish_progress(
-            f"Plotted {len(result.times)} SEP proton samples from {result.spacecraft} "
-            f"using {len(result.source_files)} daily file(s)."
+            tr("Plotted {count} SEP proton samples from {spacecraft} using {count2} daily file(s).").format(count=len(result.times), spacecraft=result.spacecraft, count2=len(result.source_files))
         )
 
     @Slot(str)
     def _on_worker_failed(self, tb_str: str):
         lines = [line.strip() for line in str(tb_str).splitlines() if line.strip()]
-        detail = lines[-1] if lines else "Could not load GOES SEP proton data."
-        QMessageBox.critical(self, "SEP Proton Download Error", tb_str)
+        detail = lines[-1] if lines else tr("Could not load GOES SEP proton data.")
+        QMessageBox.critical(self, tr("SEP Proton Download Error"), tb_str)
         self.progress.setVisible(False)
         self.sb.showMessage(detail)
 
     def on_save_plot(self):
         if not self.current_result.times:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some SEP proton data first.")
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some SEP proton data first."))
             return
 
         start = self.current_start_dt or self.current_result.times[0]
         end = self.current_end_dt or self.current_result.times[-1]
         spacecraft_text = (self.current_result.spacecraft or "GOES").replace(" ", "_")
         default_name = f"SEP_{spacecraft_text}_{start:%Y%m%d_%H%M}-{end:%Y%m%d_%H%M}.png"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Plot as PNG", default_name, "PNG Image (*.png)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Plot as PNG"), default_name, "PNG Image (*.png)")
         if not path:
             return
 
         try:
             self.canvas.fig.savefig(path, dpi=150, bbox_inches="tight")
-            self.sb.showMessage(f"Plot saved: {path}")
+            self.sb.showMessage(tr("Plot saved: {path}").format(path=path))
             theme = QApplication.instance().property("theme_manager")
             if theme:
                 theme.apply_mpl(self.canvas.fig, self.canvas.ax)
         except Exception as exc:
-            QMessageBox.critical(self, "Save Error", str(exc))
+            QMessageBox.critical(self, tr("Save Error"), str(exc))
 
     def on_save_data(self):
         result = self.current_result
         if not result.times:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some SEP proton data first.")
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some SEP proton data first."))
             return
 
         start = self.current_start_dt or result.times[0]
         end = self.current_end_dt or result.times[-1]
         spacecraft_text = (result.spacecraft or "GOES").replace(" ", "_")
         default_name = f"SEP_{spacecraft_text}_{start:%Y%m%d_%H%M}-{end:%Y%m%d_%H%M}.csv"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Data as CSV", default_name, "CSV File (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Data as CSV"), default_name, "CSV File (*.csv)")
         if not path:
             return
 
@@ -818,14 +820,14 @@ class MainWindow(QMainWindow):
                             result.spacecraft,
                         ]
                     )
-            self.sb.showMessage(f"Data saved: {path}")
+            self.sb.showMessage(tr("Data saved: {path}").format(path=path))
         except Exception as exc:
-            QMessageBox.critical(self, "Save Error", str(exc))
+            QMessageBox.critical(self, tr("Save Error"), str(exc))
 
     def on_reset(self):
         self.canvas.reset_selector()
         self._clear_selection_info()
-        self.sb.showMessage("Selection cleared.")
+        self.sb.showMessage(tr("Selection cleared."))
 
 
 def main():

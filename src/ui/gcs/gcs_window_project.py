@@ -38,6 +38,7 @@ from src.backend.gcs.gcs_session import deserialize_gcs_state, match_frame_time,
 from src.backend.session.project_session import STORAGE_EMBED, safe_member_name
 from src.backend.solar import helioviewer_jp2 as hvjp2
 from src.backend.solar.solar_data_analysis import frame_observation_time
+from src.ui.common.i18n import tr
 
 #: Model keys, as in ``src.ui.gcs.gcs_fitting_window`` (not imported: it imports this module).
 _GCS = "gcs"
@@ -327,7 +328,7 @@ class GCSWindowProject:
         started = [panel for panel in waiting if panel.start_fetch()]
         self._sync_busy()
         if started:
-            self._set_status(f"Reopening the project: loading {len(started)} channel(s)…")
+            self._set_status(tr("Reopening the project: loading {count} channel(s)…").format(count=len(started)))
         else:
             QTimer.singleShot(0, self._check_project_restore_done)
 
@@ -467,7 +468,7 @@ class GCSWindowProject:
         self._sync_all()
         loaded = sum(1 for panel in self.panels if panel.frames)
         fits = sum(len(track.fits) for track in self._tracks.values())
-        message = f"Project reopened: {loaded} channel(s) loaded, {fits} recorded fit(s)."
+        message = tr("Project reopened: {loaded} channel(s) loaded, {fits} recorded fit(s).").format(loaded=loaded, fits=fits)
         if missing:
-            message += f" {missing} set(s) of front points had no matching frame and were dropped."
+            message += " " + tr("{count} set(s) of front points had no matching frame and were dropped.").format(count=missing)
         self._set_status(message)

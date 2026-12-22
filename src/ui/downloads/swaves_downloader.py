@@ -45,6 +45,8 @@ from src.backend.radio.swaves import (
     load_swaves_window,
 )
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 
 
 def _default_swaves_cache_dir() -> Path:
@@ -118,7 +120,7 @@ class SwavesDownloaderApp(QDialog):
         self._load_thread: QThread | None = None
         self._load_worker: SwavesLoadWorker | None = None
 
-        self.setWindowTitle("STEREO/SWAVES Radio Spectrograph")
+        self.setWindowTitle(tr("STEREO/SWAVES Radio Spectrograph"))
         fit_window_to_screen(self, 640, 460)
 
         self.init_ui()
@@ -134,7 +136,7 @@ class SwavesDownloaderApp(QDialog):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
 
-        query_group = QGroupBox("Observation Window (UTC)")
+        query_group = QGroupBox(tr("Observation Window (UTC)"))
         form = QFormLayout()
 
         self.date_edit = QDateEdit(QDate.currentDate().addDays(-1))
@@ -165,28 +167,28 @@ class SwavesDownloaderApp(QDialog):
         self.pad_spin.setValue(int(DEFAULT_PAD_SECONDS // 60))
         self.pad_spin.setSuffix(" min")
         self.pad_spin.setToolTip(
-            "Extra context added on each side when the window is taken from the loaded CALLISTO spectrum.\n"
-            "A burst leaving the CALLISTO band keeps drifting for hours before it reaches the SWAVES range."
+            tr("Extra context added on each side when the window is taken from the loaded CALLISTO spectrum.\n"
+               "A burst leaving the CALLISTO band keeps drifting for hours before it reaches the SWAVES range.")
         )
 
-        form.addRow("Start date:", self.date_edit)
-        form.addRow("Start time:", self.time_edit)
-        form.addRow("Duration:", self.duration_spin)
-        form.addRow("Spacecraft:", self.spacecraft_combo)
-        form.addRow("Sync padding:", self.pad_spin)
+        form.addRow(tr("Start date:"), self.date_edit)
+        form.addRow(tr("Start time:"), self.time_edit)
+        form.addRow(tr("Duration:"), self.duration_spin)
+        form.addRow(tr("Spacecraft:"), self.spacecraft_combo)
+        form.addRow(tr("Sync padding:"), self.pad_spin)
         query_group.setLayout(form)
 
-        self.use_callisto_btn = QPushButton("Use CALLISTO Window")
+        self.use_callisto_btn = QPushButton(tr("Use CALLISTO Window"))
         self.use_callisto_btn.setToolTip(
-            "Copy the time range of the loaded CALLISTO spectrum, widened by the sync padding."
+            tr("Copy the time range of the loaded CALLISTO spectrum, widened by the sync padding.")
         )
         self.use_callisto_btn.clicked.connect(self.use_callisto_window)
 
-        self.plot_button = QPushButton("Download and Plot")
+        self.plot_button = QPushButton(tr("Download and Plot"))
         self.plot_button.setDefault(True)
         self.plot_button.clicked.connect(self.download_and_plot)
 
-        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button = QPushButton(tr("Cancel"))
         self.cancel_button.clicked.connect(self.cancel_load)
 
         action_row = QHBoxLayout()
@@ -284,7 +286,7 @@ class SwavesDownloaderApp(QDialog):
         tip = (
             ""
             if available
-            else f"Contact with STEREO-B was lost on {STEREO_B_LAST_CONTACT.isoformat()}; later files carry fill only."
+            else tr("Contact with STEREO-B was lost on {date}; later files carry fill only.").format(date=STEREO_B_LAST_CONTACT.isoformat())
         )
         self.spacecraft_combo.setItemData(index, tip, Qt.ToolTipRole)
 
@@ -297,7 +299,7 @@ class SwavesDownloaderApp(QDialog):
         start = self.selected_start_utc()
         end = self.selected_end_utc()
         days = (end.date() - start.date()).days + 1
-        note = f"Spans {days} archive day files." if days > 1 else "Single archive day file."
+        note = tr("Spans {days} archive day files.").format(days=days) if days > 1 else tr("Single archive day file.")
         self.summary_label.setText(
             f"{start:%Y-%m-%d %H:%M:%S} → {end:%Y-%m-%d %H:%M:%S} UTC  ({note})"
         )
@@ -328,7 +330,7 @@ class SwavesDownloaderApp(QDialog):
         self.use_callisto_btn.setEnabled((not self._busy) and bool(self._callisto_window))
 
     def _set_status_text(self, text: str):
-        self.status_label.setText(str(text or ""))
+        self.status_label.setText(backend_text(text))
 
     # ------------------------------------------------------------------
     # Actions
@@ -339,7 +341,7 @@ class SwavesDownloaderApp(QDialog):
             QMessageBox.information(
                 self,
                 "SWAVES",
-                "Load a CALLISTO FITS file first so its time window can be copied.",
+                tr("Load a CALLISTO FITS file first so its time window can be copied."),
             )
             return
 
@@ -354,12 +356,12 @@ class SwavesDownloaderApp(QDialog):
         self.duration_spin.setValue(min(24.0, hours))
         self._update_summary()
         self._set_status_text(
-            f"Window copied from the loaded CALLISTO spectrum with ±{self.pad_spin.value()} min of context."
+            tr("Window copied from the loaded CALLISTO spectrum with ±{minutes} min of context.").format(minutes=self.pad_spin.value())
         )
 
     def download_and_plot(self):
         if self._load_thread is not None and self._load_thread.isRunning():
-            QMessageBox.information(self, "SWAVES", "SWAVES data are already being loaded.")
+            QMessageBox.information(self, "SWAVES", tr("SWAVES data are already being loaded."))
             return
 
         start = self.selected_start_utc()
@@ -368,7 +370,7 @@ class SwavesDownloaderApp(QDialog):
             QMessageBox.warning(
                 self,
                 "SWAVES",
-                f"The SWAVES archive starts on {FIRST_ARCHIVE_DAY.isoformat()}.",
+                tr("The SWAVES archive starts on {date}.").format(date=FIRST_ARCHIVE_DAY.isoformat()),
             )
             return
 
@@ -377,13 +379,13 @@ class SwavesDownloaderApp(QDialog):
             QMessageBox.warning(
                 self,
                 "SWAVES",
-                f"STEREO-B stopped returning data on {STEREO_B_LAST_CONTACT.isoformat()}.",
+                tr("STEREO-B stopped returning data on {date}.").format(date=STEREO_B_LAST_CONTACT.isoformat()),
             )
             return
 
         base_utc = self._callisto_base_utc or start
 
-        self._set_status_text("Contacting the SPDF SWAVES archive...")
+        self._set_status_text(tr("Contacting the SPDF SWAVES archive..."))
         self._set_busy(True)
 
         self._load_thread = QThread(self)
@@ -414,7 +416,7 @@ class SwavesDownloaderApp(QDialog):
         worker = self._load_worker
         if worker is not None:
             worker.cancel()
-            self._set_status_text("Cancelling...")
+            self._set_status_text(tr("Cancelling..."))
 
     def is_operation_running(self) -> bool:
         return bool(self._load_thread is not None and self._load_thread.isRunning())
@@ -434,8 +436,8 @@ class SwavesDownloaderApp(QDialog):
         self._payload = payload
         rows, columns = payload.intensity_db.shape
         self._set_status_text(
-            f"Loaded {payload.spacecraft_label}: {columns} one-minute samples, "
-            f"{rows} log-frequency rows, from {len(payload.source_files)} archive file(s)."
+            tr("Loaded {spacecraft_label}: {columns} one-minute samples, {rows} log-frequency rows, from "
+               "{count} archive file(s).").format(spacecraft_label=payload.spacecraft_label, columns=columns, rows=rows, count=len(payload.source_files))
         )
         self.swaves_ready.emit(payload)
 
@@ -443,18 +445,18 @@ class SwavesDownloaderApp(QDialog):
     def _on_load_failed(self, message: str):
         self._set_busy(False)
         self._set_status_text("")
-        QMessageBox.critical(self, "SWAVES Error", str(message or "Unknown SWAVES archive error."))
+        QMessageBox.critical(self, tr("SWAVES Error"), str(message or tr("Unknown SWAVES archive error.")))
 
     @Slot(str)
     def _on_load_not_found(self, message: str):
         self._set_busy(False)
         self._set_status_text("")
-        QMessageBox.information(self, "SWAVES", str(message or "No SWAVES data were found."))
+        QMessageBox.information(self, "SWAVES", str(message or tr("No SWAVES data were found.")))
 
     @Slot()
     def _on_load_cancelled(self):
         self._set_busy(False)
-        self._set_status_text("SWAVES load cancelled.")
+        self._set_status_text(tr("SWAVES load cancelled."))
 
     def closeEvent(self, event):
         if self.is_operation_running():

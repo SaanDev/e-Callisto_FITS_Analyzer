@@ -46,6 +46,13 @@ def SVG_FILES(folder: str):
     return files
 
 
+def TRANSLATION_FILES():
+    files = sorted(glob(R("assets", "translations", "*.qm")))
+    if not files:
+        raise SystemExit("No .qm files found under assets/translations")
+    return files
+
+
 def _replace_bundled_lzma(app_path: str) -> None:
     if sys.platform != "darwin":
         return
@@ -153,6 +160,7 @@ DATA_FILES = [
     ("assets/icons_dark", SVG_FILES("icons_dark")),
     ("assets/band_splitting_icons/light", SVG_FILES(os.path.join("band_splitting_icons", "light"))),
     ("assets/band_splitting_icons/dark", SVG_FILES(os.path.join("band_splitting_icons", "dark"))),
+    ("assets/translations", TRANSLATION_FILES()),
 ] + STREAMTRACER_METADATA()
 
 OPTIONS = {

@@ -74,6 +74,8 @@ from src.backend.radio.multi_station_comparison import (
 from src.backend.radio.frequency_axis import masked_display_data
 from src.backend.session.measurements import MeasurementResult, calculate_two_point_measurement
 from src.backend.session.view_config import normalize_display_range, normalize_view_config, parse_view_config_json
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.ui.widgets.accelerated_plot_widget import AcceleratedPlotWidget
 from src.ui.radio.dialogs.comparison_export_dialog import (
     EXPORT_LAYOUT_GRID,
@@ -135,7 +137,7 @@ class MultiStationComparisonDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Multi-Station Comparison")
+        self.setWindowTitle(tr("Multi-Station Comparison"))
         self.setModal(False)
         fit_window_to_screen(self, 1400, 900)
 
@@ -178,9 +180,9 @@ class MultiStationComparisonDialog(QDialog):
         self.file_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.file_list.itemSelectionChanged.connect(self._on_file_selection_changed)
 
-        self.add_btn = QPushButton("Add Files...", self)
-        self.remove_btn = QPushButton("Remove", self)
-        self.clear_btn = QPushButton("Clear", self)
+        self.add_btn = QPushButton(tr("Add Files..."), self)
+        self.remove_btn = QPushButton(tr("Remove"), self)
+        self.clear_btn = QPushButton(tr("Clear"), self)
 
         self.add_btn.clicked.connect(self._choose_files)
         self.remove_btn.clicked.connect(self.remove_selected_files)
@@ -191,7 +193,7 @@ class MultiStationComparisonDialog(QDialog):
         for button in (self.add_btn, self.remove_btn, self.clear_btn):
             file_buttons.addWidget(button)
 
-        file_panel = QGroupBox("Stations / Files", self)
+        file_panel = QGroupBox(tr("Stations / Files"), self)
         file_layout = QVBoxLayout(file_panel)
         file_layout.setSpacing(8)
         self.file_list.setTextElideMode(Qt.ElideMiddle)
@@ -203,12 +205,12 @@ class MultiStationComparisonDialog(QDialog):
         file_layout.addLayout(file_buttons)
 
         self.alignment_combo = QComboBox(self)
-        self.alignment_combo.addItem("UT clock", TIME_ALIGNMENT_UT)
-        self.alignment_combo.addItem("Seconds from file start", TIME_ALIGNMENT_SECONDS)
+        self.alignment_combo.addItem(tr("UT clock"), TIME_ALIGNMENT_UT)
+        self.alignment_combo.addItem(tr("Seconds from file start"), TIME_ALIGNMENT_SECONDS)
         self.alignment_combo.currentIndexChanged.connect(self._on_alignment_changed)
 
         self.units_combo = QComboBox(self)
-        self.units_combo.addItem("Digits", False)
+        self.units_combo.addItem(tr("Digits"), False)
         self.units_combo.addItem("dB", True)
         self.units_combo.currentIndexChanged.connect(self._on_units_changed)
 
@@ -218,9 +220,9 @@ class MultiStationComparisonDialog(QDialog):
         self.colormap_combo.currentIndexChanged.connect(self._on_colormap_changed)
 
         self.color_scale_combo = QComboBox(self)
-        self.color_scale_combo.addItem("Shared scale", COLOR_SCALE_SHARED)
-        self.color_scale_combo.addItem("Per-station auto scale", COLOR_SCALE_PER_STATION)
-        self.color_scale_combo.addItem("Manual scale", COLOR_SCALE_MANUAL)
+        self.color_scale_combo.addItem(tr("Shared scale"), COLOR_SCALE_SHARED)
+        self.color_scale_combo.addItem(tr("Per-station auto scale"), COLOR_SCALE_PER_STATION)
+        self.color_scale_combo.addItem(tr("Manual scale"), COLOR_SCALE_MANUAL)
         self.color_scale_combo.currentIndexChanged.connect(self._on_color_scale_changed)
 
         self.manual_low_spin = self._manual_spin(-10.0)
@@ -229,15 +231,15 @@ class MultiStationComparisonDialog(QDialog):
         self.manual_high_spin.valueChanged.connect(self.schedule_redraw)
 
         self.noise_target_combo = QComboBox(self)
-        self.noise_target_combo.addItem("All panels", _NOISE_TARGET_ALL)
+        self.noise_target_combo.addItem(tr("All panels"), _NOISE_TARGET_ALL)
         self.noise_target_combo.currentIndexChanged.connect(self._on_noise_target_changed)
 
         self.noise_method_combo = QComboBox(self)
-        self.noise_method_combo.addItem("None", NOISE_METHOD_NONE)
-        self.noise_method_combo.addItem("Mean background", NOISE_METHOD_MEAN)
-        self.noise_method_combo.addItem("Median background", NOISE_METHOD_MEDIAN)
-        self.noise_method_combo.addItem("Robust background", NOISE_METHOD_ROBUST)
-        self.noise_method_combo.addItem("Noise clipping", NOISE_METHOD_CLIP)
+        self.noise_method_combo.addItem(tr("None"), NOISE_METHOD_NONE)
+        self.noise_method_combo.addItem(tr("Mean background"), NOISE_METHOD_MEAN)
+        self.noise_method_combo.addItem(tr("Median background"), NOISE_METHOD_MEDIAN)
+        self.noise_method_combo.addItem(tr("Robust background"), NOISE_METHOD_ROBUST)
+        self.noise_method_combo.addItem(tr("Noise clipping"), NOISE_METHOD_CLIP)
         self.noise_method_combo.currentIndexChanged.connect(self._on_noise_method_changed)
 
         self.noise_colormap_combo = QComboBox(self)
@@ -257,14 +259,14 @@ class MultiStationComparisonDialog(QDialog):
         self.noise_high_sub_value_label = QLabel("", self)
         self.noise_low_sub_value_label.setVisible(False)
         self.noise_high_sub_value_label.setVisible(False)
-        self.noise_log_scale_chk = QCheckBox("Logarithmic Threshold Scale", self)
+        self.noise_log_scale_chk = QCheckBox(tr("Logarithmic Threshold Scale"), self)
         self.noise_log_scale_chk.toggled.connect(self._on_noise_scale_mode_toggled)
 
         self.noise_clip_panel = QWidget(self)
         noise_clip_layout = QVBoxLayout(self.noise_clip_panel)
         noise_clip_layout.setContentsMargins(0, 0, 0, 0)
         low_clip_row = QHBoxLayout()
-        low_clip_row.addWidget(QLabel("Lower threshold", self))
+        low_clip_row.addWidget(QLabel(tr("Lower threshold"), self))
         low_value_col = QVBoxLayout()
         low_value_col.setSpacing(0)
         low_value_col.addWidget(self.noise_low_value_label)
@@ -273,7 +275,7 @@ class MultiStationComparisonDialog(QDialog):
         noise_clip_layout.addLayout(low_clip_row)
         noise_clip_layout.addWidget(self.noise_low_slider)
         high_clip_row = QHBoxLayout()
-        high_clip_row.addWidget(QLabel("Upper threshold", self))
+        high_clip_row.addWidget(QLabel(tr("Upper threshold"), self))
         high_value_col = QVBoxLayout()
         high_value_col.setSpacing(0)
         high_value_col.addWidget(self.noise_high_value_label)
@@ -283,12 +285,12 @@ class MultiStationComparisonDialog(QDialog):
         noise_clip_layout.addWidget(self.noise_high_slider)
         noise_clip_layout.addWidget(self.noise_log_scale_chk)
 
-        self.set_range_btn = QPushButton("Set Range...", self)
-        self.reset_range_btn = QPushButton("Reset Range", self)
-        self.load_config_btn = QPushButton("Load View Config...", self)
-        self.export_btn = QPushButton("Export...", self)
-        self.measure_start_btn = QPushButton("Start Ruler", self)
-        self.measure_clear_btn = QPushButton("Clear", self)
+        self.set_range_btn = QPushButton(tr("Set Range..."), self)
+        self.reset_range_btn = QPushButton(tr("Reset Range"), self)
+        self.load_config_btn = QPushButton(tr("Load View Config..."), self)
+        self.export_btn = QPushButton(tr("Export..."), self)
+        self.measure_start_btn = QPushButton(tr("Start Ruler"), self)
+        self.measure_clear_btn = QPushButton(tr("Clear"), self)
 
         self.set_range_btn.clicked.connect(self.open_display_range_dialog)
         self.reset_range_btn.clicked.connect(self.reset_display_range)
@@ -297,47 +299,47 @@ class MultiStationComparisonDialog(QDialog):
         self.measure_start_btn.clicked.connect(self.start_ruler_measurement)
         self.measure_clear_btn.clicked.connect(self.clear_ruler_measurements)
 
-        self.status_label = QLabel("Add FITS files to build a comparison.", self)
+        self.status_label = QLabel(tr("Add FITS files to build a comparison."), self)
         self.status_label.setWordWrap(True)
-        self.measurement_readout = MeasurementReadout("Readout", self)
+        self.measurement_readout = MeasurementReadout(tr("Readout"), self)
         self.measurement_readout.clearRequested.connect(self.clear_ruler_measurements)
 
-        view_group = QGroupBox("View", self)
+        view_group = QGroupBox(tr("View", "section title"), self)
         view_layout = QVBoxLayout(view_group)
         view_layout.setSpacing(6)
-        view_layout.addWidget(QLabel("Time alignment", self))
+        view_layout.addWidget(QLabel(tr("Time alignment"), self))
         view_layout.addWidget(self.alignment_combo)
 
-        appearance_group = QGroupBox("Appearance", self)
+        appearance_group = QGroupBox(tr("Appearance"), self)
         appearance_layout = QVBoxLayout(appearance_group)
         appearance_layout.setSpacing(6)
-        appearance_layout.addWidget(QLabel("Units", self))
+        appearance_layout.addWidget(QLabel(tr("Units"), self))
         appearance_layout.addWidget(self.units_combo)
-        appearance_layout.addWidget(QLabel("Colormap", self))
+        appearance_layout.addWidget(QLabel(tr("Colormap"), self))
         appearance_layout.addWidget(self.colormap_combo)
-        appearance_layout.addWidget(QLabel("Color scale", self))
+        appearance_layout.addWidget(QLabel(tr("Color scale"), self))
         appearance_layout.addWidget(self.color_scale_combo)
 
         manual_row = QHBoxLayout()
         manual_row.setSpacing(6)
-        manual_row.addWidget(QLabel("Low", self))
+        manual_row.addWidget(QLabel(tr("Low"), self))
         manual_row.addWidget(self.manual_low_spin, 1)
-        manual_row.addWidget(QLabel("High", self))
+        manual_row.addWidget(QLabel(tr("High"), self))
         manual_row.addWidget(self.manual_high_spin, 1)
         appearance_layout.addLayout(manual_row)
 
-        noise_group = QGroupBox("Noise Reduction", self)
+        noise_group = QGroupBox(tr("Noise Reduction"), self)
         noise_layout = QVBoxLayout(noise_group)
         noise_layout.setSpacing(6)
-        noise_layout.addWidget(QLabel("Target", self))
+        noise_layout.addWidget(QLabel(tr("Target"), self))
         noise_layout.addWidget(self.noise_target_combo)
-        noise_layout.addWidget(QLabel("Method", self))
+        noise_layout.addWidget(QLabel(tr("Method"), self))
         noise_layout.addWidget(self.noise_method_combo)
-        noise_layout.addWidget(QLabel("Colormap", self))
+        noise_layout.addWidget(QLabel(tr("Colormap"), self))
         noise_layout.addWidget(self.noise_colormap_combo)
         noise_layout.addWidget(self.noise_clip_panel)
 
-        measurement_group = QGroupBox("Measurement", self)
+        measurement_group = QGroupBox(tr("Measurement"), self)
         measurement_layout = QVBoxLayout(measurement_group)
         measurement_layout.setSpacing(6)
         measure_button_row = QHBoxLayout()
@@ -347,7 +349,7 @@ class MultiStationComparisonDialog(QDialog):
         measurement_layout.addLayout(measure_button_row)
         measurement_layout.addWidget(self.measurement_readout)
 
-        actions_group = QGroupBox("Actions", self)
+        actions_group = QGroupBox(tr("Actions"), self)
         actions_layout = QVBoxLayout(actions_group)
         actions_layout.setSpacing(6)
         range_row = QHBoxLayout()
@@ -446,7 +448,7 @@ class MultiStationComparisonDialog(QDialog):
             self._apply_view_config_payload(config, apply_range=False, show_status=False)
 
     def _choose_files(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "Add FITS Files", "", _FITS_FILTER)
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Add FITS Files"), "", _FITS_FILTER)
         if paths:
             self.add_files(paths)
 
@@ -477,9 +479,9 @@ class MultiStationComparisonDialog(QDialog):
         self._sync_actions()
         self.schedule_redraw()
         if errors:
-            QMessageBox.warning(self, "Add FITS Files", "Some files could not be loaded:\n" + "\n".join(errors[:8]))
+            QMessageBox.warning(self, tr("Add FITS Files"), tr("Some files could not be loaded:\n{files}").format(files="\n".join(errors[:8])))
         elif added:
-            self.status_label.setText(f"Added {added} FITS file(s).")
+            self.status_label.setText(tr("Added {added} FITS file(s).").format(added=added))
 
     def remove_selected_files(self) -> None:
         rows = sorted({index.row() for index in self.file_list.selectedIndexes()}, reverse=True)
@@ -516,7 +518,7 @@ class MultiStationComparisonDialog(QDialog):
         for dataset in self._datasets:
             item = QListWidgetItem(f"{dataset.label}  -  {os.path.basename(dataset.path)}")
             item.setData(Qt.UserRole, dataset.path)
-            item.setToolTip("\n".join([item.text(), *dataset.warnings]))
+            item.setToolTip("\n".join([item.text(), *map(backend_text, dataset.warnings)]))
             self.file_list.addItem(item)
 
     def _refresh_display_datasets(self) -> None:
@@ -644,7 +646,7 @@ class MultiStationComparisonDialog(QDialog):
 
     def _measurement_panel_label(self, key: tuple[str, ...] | None) -> str:
         dataset = self._visible_dataset_for_key(key)
-        return str(getattr(dataset, "label", "") or "Panel")
+        return str(getattr(dataset, "label", "") or tr("Panel"))
 
     def _render_measurement_overlays(self) -> None:
         self._prune_measurements_for_active_panels()
@@ -729,9 +731,8 @@ class MultiStationComparisonDialog(QDialog):
         )
         self._render_measurement_overlays()
         self.status_label.setText(
-            f"Measurement for {self._measurement_panel_label(panel_key)}: "
-            f"dt={result.duration_s:.3f} s, df={result.frequency_delta_mhz:.3f} MHz, "
-            f"slope={result.slope_mhz_s:.6f} MHz/s."
+            tr("Measurement for {measurement_panel_label}: dt={duration_s:.3f} s, "
+               "df={frequency_delta_mhz:.3f} MHz, slope={slope_mhz_s:.6f} MHz/s.").format(measurement_panel_label=self._measurement_panel_label(panel_key), duration_s=result.duration_s, frequency_delta_mhz=result.frequency_delta_mhz, slope_mhz_s=result.slope_mhz_s)
         )
         self._sync_actions()
 
@@ -749,7 +750,7 @@ class MultiStationComparisonDialog(QDialog):
                 pass
         if reset_readout:
             self.measurement_readout.set_empty()
-            self.status_label.setText("Ruler measurement cleared.")
+            self.status_label.setText(tr("Ruler measurement cleared."))
         self._sync_actions()
         try:
             self.canvas.draw_idle()
@@ -759,7 +760,7 @@ class MultiStationComparisonDialog(QDialog):
     def start_ruler_measurement(self) -> None:
         active = self._active_datasets()
         if not active:
-            QMessageBox.information(self, "Ruler Measurement", "Add FITS files first.")
+            QMessageBox.information(self, tr("Ruler Measurement"), tr("Add FITS files first."))
             return
         if not self._visible_cache_is_complete(active):
             self._redraw_timer.stop()
@@ -770,7 +771,7 @@ class MultiStationComparisonDialog(QDialog):
         self._disconnect_measurement_mpl()
         self._measurement_capture_key = None
         self._measurement_capture_points = []
-        self.measurement_readout.set_pending("Click the first point in a comparison panel.")
+        self.measurement_readout.set_pending(tr("Click the first point in a comparison panel."))
 
         if self._use_hardware_view():
             for widget in self._hardware_canvases:
@@ -778,12 +779,12 @@ class MultiStationComparisonDialog(QDialog):
                     widget.begin_measurement_capture()
                 except Exception:
                     pass
-            self.status_label.setText("Click two points in one panel to measure duration, frequency drift, and slope.")
+            self.status_label.setText(tr("Click two points in one panel to measure duration, frequency drift, and slope."))
             self._sync_actions()
             return
 
         self._measurement_mpl_cid = self.canvas.mpl_connect("button_press_event", self._on_measurement_mpl_click)
-        self.status_label.setText("Click two points in one panel to measure duration, frequency drift, and slope.")
+        self.status_label.setText(tr("Click two points in one panel to measure duration, frequency drift, and slope."))
         self._sync_actions()
 
     def _key_for_mpl_axes(self, axes) -> tuple[str, ...] | None:
@@ -799,7 +800,7 @@ class MultiStationComparisonDialog(QDialog):
         if event.button == 3:
             self._measurement_capture_key = None
             self._measurement_capture_points = []
-            self.measurement_readout.set_pending("Ruler capture cancelled.")
+            self.measurement_readout.set_pending(tr("Ruler capture cancelled."))
             self._disconnect_measurement_mpl()
             self._render_measurement_overlays()
             self._sync_actions()
@@ -812,7 +813,7 @@ class MultiStationComparisonDialog(QDialog):
             self._measurement_capture_key = key
             self._measurement_capture_points = [point]
             self.measurement_readout.set_pending(
-                f"{self._measurement_panel_label(key)}\nClick the second point in the same panel."
+                tr("{measurement_panel_label}\nClick the second point in the same panel.").format(measurement_panel_label=self._measurement_panel_label(key))
             )
             self._render_measurement_overlays()
             return
@@ -933,7 +934,7 @@ class MultiStationComparisonDialog(QDialog):
         blocked = self.noise_target_combo.blockSignals(True)
         try:
             self.noise_target_combo.clear()
-            self.noise_target_combo.addItem("All panels", _NOISE_TARGET_ALL)
+            self.noise_target_combo.addItem(tr("All panels"), _NOISE_TARGET_ALL)
             for dataset in active:
                 key = self._noise_key_for_dataset(dataset)
                 self.noise_target_combo.addItem(dataset.label, key)
@@ -1122,8 +1123,8 @@ class MultiStationComparisonDialog(QDialog):
         self._update_noise_value_labels(float(settings.clip_low), float(settings.clip_high))
 
     def _update_noise_value_labels(self, low: float, high: float) -> None:
-        self.noise_low_value_label.setText(f"{float(low):.2f} Digits")
-        self.noise_high_value_label.setText(f"{float(high):.2f} Digits")
+        self.noise_low_value_label.setText(tr("{low:.2f} Digits").format(low=float(low)))
+        self.noise_high_value_label.setText(tr("{high:.2f} Digits").format(high=float(high)))
         use_db = bool(self.units_combo.currentData())
         if use_db:
             cold = float(low)
@@ -1133,13 +1134,13 @@ class MultiStationComparisonDialog(QDialog):
             self.noise_high_sub_value_label.setText(f"{high_db:.2f} dB")
             self.noise_low_sub_value_label.setVisible(True)
             self.noise_high_sub_value_label.setVisible(True)
-            tooltip = "Primary readout shows the clipping threshold in Digits; secondary line shows the display value in dB."
+            tooltip = tr("Primary readout shows the clipping threshold in Digits; secondary line shows the display value in dB.")
         else:
             self.noise_low_sub_value_label.clear()
             self.noise_high_sub_value_label.clear()
             self.noise_low_sub_value_label.setVisible(False)
             self.noise_high_sub_value_label.setVisible(False)
-            tooltip = "Clipping threshold in Digits."
+            tooltip = tr("Clipping threshold in Digits.")
         self.noise_low_value_label.setToolTip(tooltip)
         self.noise_high_value_label.setToolTip(tooltip)
         self.noise_low_sub_value_label.setToolTip(tooltip)
@@ -1245,7 +1246,7 @@ class MultiStationComparisonDialog(QDialog):
         if self._user_changed_alignment:
             if self.current_alignment_mode() == TIME_ALIGNMENT_UT and not self._all_files_have_ut():
                 self._set_alignment_mode(TIME_ALIGNMENT_SECONDS)
-                self.status_label.setText("UT alignment requires TIME-OBS in every selected file. Switched to seconds.")
+                self.status_label.setText(tr("UT alignment requires TIME-OBS in every selected file. Switched to seconds."))
             return
         self._set_alignment_mode(TIME_ALIGNMENT_UT if self._datasets and self._all_files_have_ut() else TIME_ALIGNMENT_SECONDS)
 
@@ -1266,7 +1267,7 @@ class MultiStationComparisonDialog(QDialog):
         self._user_changed_alignment = True
         if self.current_alignment_mode() == TIME_ALIGNMENT_UT and not self._all_files_have_ut():
             self._set_alignment_mode(TIME_ALIGNMENT_SECONDS)
-            self.status_label.setText("UT alignment requires TIME-OBS in every selected file. Switched to seconds.")
+            self.status_label.setText(tr("UT alignment requires TIME-OBS in every selected file. Switched to seconds."))
         self._display_range = None
         self.clear_ruler_measurements(reset_readout=True)
         self.schedule_redraw()
@@ -1528,7 +1529,7 @@ class MultiStationComparisonDialog(QDialog):
                 x_overlap = min(max(x0, x1), rx1) - max(min(x0, x1), rx0)
                 y_overlap = min(max(y0, y1), ry1) - max(min(y0, y1), ry0)
                 if x_overlap <= 0.0 or y_overlap <= 0.0:
-                    all_warnings.append(f"{payload.dataset.label}: no data inside the locked display range.")
+                    all_warnings.append(tr("{label}: no data inside the locked display range.").format(label=payload.dataset.label))
         x_label = "Time [UT]" if effective_mode == TIME_ALIGNMENT_UT else "Time [s]"
         unit_label = "Intensity [dB]" if bool(visual.get("use_db", False)) else "Intensity [Digits]"
         for widget, payload in zip(self._hardware_canvases, payloads):
@@ -1627,8 +1628,9 @@ class MultiStationComparisonDialog(QDialog):
         self._sync_actions()
         if any(setting.method != NOISE_METHOD_NONE for setting in self._effective_noise_settings()):
             text = self.status_label.text()
-            if "Noise reduction active." not in text:
-                self.status_label.setText((text + " Noise reduction active.").strip())
+            note = tr("Noise reduction active.")
+            if note not in text:
+                self.status_label.setText(f"{text} {note}".strip())
         return True
 
     def _render_now(self) -> None:
@@ -1640,10 +1642,10 @@ class MultiStationComparisonDialog(QDialog):
             self._clear_hardware_canvases()
             ax = self.canvas.fig.add_subplot(111)
             ax.set_axis_off()
-            ax.text(0.5, 0.5, "Add FITS files to build a comparison.", ha="center", va="center")
+            ax.text(0.5, 0.5, tr("Add FITS files to build a comparison."), ha="center", va="center")
             self.plot_stack.setCurrentWidget(self.canvas)
             self.canvas.draw_idle()
-            self.status_label.setText("Add FITS files to build a comparison.")
+            self.status_label.setText(tr("Add FITS files to build a comparison."))
             return
 
         requested_mode = self.current_alignment_mode()
@@ -1662,28 +1664,34 @@ class MultiStationComparisonDialog(QDialog):
             self.plot_stack.setCurrentWidget(self.canvas)
             ax = self.canvas.fig.add_subplot(111)
             ax.set_axis_off()
-            ax.text(0.5, 0.5, f"Could not render comparison:\n{exc}", ha="center", va="center")
+            message = tr("Could not render comparison: {error}").format(error=exc)
+            ax.text(0.5, 0.5, message, ha="center", va="center", wrap=True)
             self.canvas.draw_idle()
-            self.status_label.setText(f"Could not render comparison: {exc}")
+            self.status_label.setText(message)
             return
 
         self._last_render_warnings = result.warnings
         panel_count = len(active)
-        parts = [f"{panel_count} rendered panel(s) from {len(self._datasets)} selected file(s)."]
+        parts = [tr("{panel_count} rendered panel(s) from {count} selected file(s).").format(panel_count=panel_count, count=len(self._datasets))]
         if self._combined_mode:
-            mode_label = "time + frequency" if self._combined_mode == "time_frequency" else self._combined_mode
-            parts.append(f"Combined {mode_label} view.")
-        parts.append("Hardware-accelerated." if self._use_hardware_view() else "Matplotlib.")
+            parts.append(
+                {
+                    "time": tr("Combined time view."),
+                    "frequency": tr("Combined frequency view."),
+                    "time_frequency": tr("Combined time + frequency view."),
+                }.get(self._combined_mode, tr("Combined view."))
+            )
+        parts.append(tr("Hardware-accelerated.") if self._use_hardware_view() else "Matplotlib.")
         if any(setting.method != NOISE_METHOD_NONE for setting in self._effective_noise_settings()):
-            parts.append("Noise reduction active.")
+            parts.append(tr("Noise reduction active."))
         if self._display_range:
-            parts.append("Locked display range.")
+            parts.append(tr("Locked display range."))
         if result.effective_alignment_mode == TIME_ALIGNMENT_UT:
-            parts.append("UT aligned.")
+            parts.append(tr("UT aligned."))
         else:
-            parts.append("Seconds aligned.")
+            parts.append(tr("Seconds aligned."))
         if result.warnings:
-            parts.append(f"{len(result.warnings)} warning(s).")
+            parts.append(tr("{count} warning(s).").format(count=len(result.warnings)))
         self.status_label.setText(" ".join(parts))
         self._sync_actions()
 
@@ -1702,7 +1710,7 @@ class MultiStationComparisonDialog(QDialog):
     def open_display_range_dialog(self) -> None:
         full = self._current_full_extent()
         if full is None:
-            QMessageBox.information(self, "Set Comparison Range", "Add at least one FITS file before setting the range.")
+            QMessageBox.information(self, tr("Set Comparison Range"), tr("Add at least one FITS file before setting the range."))
             return
         full_xlim, full_ylim, effective_mode = full
         current = self._display_range
@@ -1731,7 +1739,7 @@ class MultiStationComparisonDialog(QDialog):
             ut_start, ut_stop = dlg.ut_seconds_of_day_range()
             converted = seconds_of_day_range_to_unwrapped(ut_start, ut_stop, full_xlim)
             if converted is None:
-                QMessageBox.warning(self, "Set Comparison Range", "Enter a valid UT start and stop time for this comparison.")
+                QMessageBox.warning(self, tr("Set Comparison Range"), tr("Enter a valid UT start and stop time for this comparison."))
                 return
             time_start, time_stop = converted
         else:
@@ -1747,7 +1755,7 @@ class MultiStationComparisonDialog(QDialog):
                 }
             )
         except Exception as exc:
-            QMessageBox.warning(self, "Set Comparison Range", str(exc))
+            QMessageBox.warning(self, tr("Set Comparison Range"), str(exc))
             return
         self._sync_actions()
         self.schedule_redraw()
@@ -1777,7 +1785,7 @@ class MultiStationComparisonDialog(QDialog):
             normalized = normalize_view_config(config)
         except Exception as exc:
             if show_status:
-                QMessageBox.warning(self, "Load View Config", str(exc))
+                QMessageBox.warning(self, tr("Load View Config"), str(exc))
             return False
 
         visual = dict(normalized.get("visual") or {})
@@ -1798,24 +1806,24 @@ class MultiStationComparisonDialog(QDialog):
             if self.current_alignment_mode() == TIME_ALIGNMENT_SECONDS:
                 self._display_range = normalize_display_range(range_payload)
             elif show_status:
-                self.status_label.setText("View config visual settings loaded. Set UT bounds from the comparison range dialog.")
+                self.status_label.setText(tr("View config visual settings loaded. Set UT bounds from the comparison range dialog."))
 
         self._sync_actions()
         self.schedule_redraw()
         return True
 
     def _load_view_config_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Load View Config", "", _VIEW_CONFIG_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load View Config"), "", _VIEW_CONFIG_FILTER)
         if not path:
             return
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 config = parse_view_config_json(handle.read())
         except Exception as exc:
-            QMessageBox.warning(self, "Load View Config", f"Could not read view config:\n{exc}")
+            QMessageBox.warning(self, tr("Load View Config"), tr("Could not read view config:\n{error}").format(error=exc))
             return
         if self._apply_view_config_payload(config, apply_range=True):
-            self.status_label.setText(f"Loaded view config: {os.path.basename(path)}")
+            self.status_label.setText(tr("Loaded view config: {file_name}").format(file_name=os.path.basename(path)))
 
     @staticmethod
     def _normalize_export_ext(ext_value: str) -> str:
@@ -2138,7 +2146,7 @@ class MultiStationComparisonDialog(QDialog):
 
     def export_comparison(self) -> None:
         if len(self._datasets) < 2:
-            QMessageBox.information(self, "Export Comparison", "Add at least two FITS files before exporting.")
+            QMessageBox.information(self, tr("Export Comparison"), tr("Add at least two FITS files before exporting."))
             return
 
         initial_options = self._comparison_export_options
@@ -2152,7 +2160,7 @@ class MultiStationComparisonDialog(QDialog):
 
         path, ext = pick_export_path(
             self,
-            "Export Comparison",
+            tr("Export Comparison"),
             "multi_station_comparison",
             _EXPORT_FILTERS,
             default_filter="PNG (*.png)",
@@ -2170,9 +2178,9 @@ class MultiStationComparisonDialog(QDialog):
             else:
                 self._export_visible_plot(str(Path(path)), ext_final)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Comparison Failed", f"Could not export comparison image:\n{exc}")
+            QMessageBox.critical(self, tr("Export Comparison Failed"), tr("Could not export comparison image:\n{error}").format(error=exc))
             return
-        QMessageBox.information(self, "Export Comparison", f"Comparison image saved:\n{path}")
+        QMessageBox.information(self, tr("Export Comparison"), tr("Comparison image saved:\n{path}").format(path=path))
 
     def export_png(self) -> None:
         self.export_comparison()

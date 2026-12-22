@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.cme.cme_ipc_protocol import build_envelope, decode_envelope, encode_envelope
+from src.ui.common.i18n import tr
 from src.ui.common.url_opener import open_url_robust
 
 
@@ -55,7 +56,7 @@ class CMEMovieHelperWindow(QMainWindow):
         super().__init__()
         self.movie_url = str(movie_url or "").strip()
         self.direct_movie_url = str(direct_movie_url or "").strip()
-        self.movie_title = str(movie_title or "").strip() or "CME Movie"
+        self.movie_title = str(movie_title or "").strip() or tr("CME Movie")
         self.theme = theme or _get_theme()
         self._persistent_service = bool(persistent_service)
         self._allow_process_exit = False
@@ -72,12 +73,12 @@ class CMEMovieHelperWindow(QMainWindow):
 
         self.top_panel = QWidget(self)
         controls = QHBoxLayout(self.top_panel)
-        self.back_btn = QPushButton("Back")
-        self.forward_btn = QPushButton("Forward")
-        self.reload_btn = QPushButton("Reload")
-        self.open_browser_btn = QPushButton("Open in Browser")
-        self.open_direct_btn = QPushButton("Open Raw Movie")
-        self.copy_url_btn = QPushButton("Copy URL")
+        self.back_btn = QPushButton(tr("Back"))
+        self.forward_btn = QPushButton(tr("Forward"))
+        self.reload_btn = QPushButton(tr("Reload"))
+        self.open_browser_btn = QPushButton(tr("Open in Browser"))
+        self.open_direct_btn = QPushButton(tr("Open Raw Movie"))
+        self.copy_url_btn = QPushButton(tr("Copy URL"))
         controls.addWidget(self.back_btn)
         controls.addWidget(self.forward_btn)
         controls.addWidget(self.reload_btn)
@@ -91,7 +92,7 @@ class CMEMovieHelperWindow(QMainWindow):
 
         self.status_panel = QWidget(self)
         status_layout = QVBoxLayout(self.status_panel)
-        self.status_label = QLabel("Starting CME movie helper...")
+        self.status_label = QLabel(tr("Starting CME movie helper..."))
         status_layout.addWidget(self.status_label)
 
         self.status_details = QTextEdit(self)
@@ -127,7 +128,7 @@ class CMEMovieHelperWindow(QMainWindow):
         self._allow_process_exit = True
 
     def _set_status(self, text: str) -> None:
-        self.status_label.setText(str(text or "").strip() or "Status unavailable.")
+        self.status_label.setText(str(text or "").strip() or tr("Status unavailable."))
 
     def _append_status(self, text: str) -> None:
         line = str(text or "").strip()
@@ -159,20 +160,20 @@ class CMEMovieHelperWindow(QMainWindow):
     def _load_interactive_url(self, url_text: str) -> bool:
         text = str(url_text or "").strip()
         if not text:
-            self._set_status("Missing movie URL.")
-            self._append_status("Cannot start playback because URL is empty.")
+            self._set_status(tr("Missing movie URL."))
+            self._append_status(tr("Cannot start playback because URL is empty."))
             return False
 
         url = QUrl(text)
         if not url.isValid() or not url.scheme():
-            self._set_status("Invalid movie URL.")
-            self._append_status(f"Invalid URL: {text}")
+            self._set_status(tr("Invalid movie URL."))
+            self._append_status(tr("Invalid URL: {text}").format(text=text))
             return False
 
-        self._set_status("Loading CME interactive viewer...")
-        self._append_status(f"Interactive URL: {text}")
+        self._set_status(tr("Loading CME interactive viewer..."))
+        self._append_status(tr("Interactive URL: {text}").format(text=text))
         if self.direct_movie_url:
-            self._append_status(f"Raw movie URL: {self.direct_movie_url}")
+            self._append_status(tr("Raw movie URL: {direct_movie_url}").format(direct_movie_url=self.direct_movie_url))
         self.web_view.setUrl(url)
         return True
 
@@ -205,7 +206,7 @@ class CMEMovieHelperWindow(QMainWindow):
         if movie_title:
             self.movie_title = str(movie_title).strip() or self.movie_title
         self.direct_movie_url = str(direct_movie_url or "").strip()
-        self.setWindowTitle(self.movie_title or "CME Movie")
+        self.setWindowTitle(self.movie_title or tr("CME Movie"))
         self.open_direct_btn.setEnabled(bool(self.direct_movie_url))
         ok = self._load_interactive_url(self.movie_url)
         if ok and show_window:
@@ -224,30 +225,30 @@ class CMEMovieHelperWindow(QMainWindow):
         url = self._current_url_text()
         result = open_url_robust(url)
         if result.opened:
-            self._set_status("Opened in browser.")
-            self._append_status(f"Fallback method: {result.method}")
+            self._set_status(tr("Opened in browser."))
+            self._append_status(tr("Fallback method: {method}").format(method=result.method))
         else:
-            self._set_status("Could not open in browser.")
-            self._append_status(result.error or "No fallback opener succeeded.")
+            self._set_status(tr("Could not open in browser."))
+            self._append_status(result.error or tr("No fallback opener succeeded."))
 
     def open_direct_movie(self) -> None:
         target = self.direct_movie_url or self.movie_url
         result = open_url_robust(target)
         if result.opened:
-            self._set_status("Opened raw movie URL.")
-            self._append_status(f"Method: {result.method}")
+            self._set_status(tr("Opened raw movie URL."))
+            self._append_status(tr("Method: {method}").format(method=result.method))
             return
 
-        self._set_status("Could not open raw movie URL.")
-        self._append_status(result.error or "No fallback opener succeeded.")
+        self._set_status(tr("Could not open raw movie URL."))
+        self._append_status(result.error or tr("No fallback opener succeeded."))
 
     def copy_current_url(self) -> None:
         url = self._current_url_text()
         if not url:
-            self._set_status("No URL available to copy.")
+            self._set_status(tr("No URL available to copy."))
             return
         QApplication.clipboard().setText(url)
-        self._set_status("Current URL copied to clipboard.")
+        self._set_status(tr("Current URL copied to clipboard."))
 
     def _update_nav_buttons(self) -> None:
         history = self.web_view.history()
@@ -280,27 +281,27 @@ class CMEMovieHelperWindow(QMainWindow):
         self._apply_theme_to_panels()
 
     def _on_load_started(self) -> None:
-        self._set_status("Loading running-difference viewer and GOES X-ray plot...")
+        self._set_status(tr("Loading running-difference viewer and GOES X-ray plot..."))
         self._update_nav_buttons()
 
     def _on_load_finished(self, ok: bool) -> None:
         if ok:
-            self._set_status("Interactive viewer loaded.")
+            self._set_status(tr("Interactive viewer loaded."))
         else:
-            self._set_status("Viewer load failed.")
-            self._append_status("Failed to load interactive CME view. Try Open in Browser.")
+            self._set_status(tr("Viewer load failed."))
+            self._append_status(tr("Failed to load interactive CME view. Try Open in Browser."))
         self._update_nav_buttons()
 
     def _on_url_changed(self, url: QUrl) -> None:
         text = str(url.toString() or "").strip()
         if text:
-            self._append_status(f"Navigated to: {text}")
+            self._append_status(tr("Navigated to: {text}").format(text=text))
         self._update_nav_buttons()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self._persistent_service and not self._allow_process_exit:
             self.hide()
-            self._append_status("Helper window hidden. Service remains active.")
+            self._append_status(tr("Helper window hidden. Service remains active."))
             event.ignore()
             return
         super().closeEvent(event)
@@ -468,7 +469,7 @@ class CMEHelperIPCService(QObject):
                     or ""
                 ).strip()
                 raw_url = str(payload.get("raw_url") or payload.get("direct_movie_url") or "").strip()
-                title = str(payload.get("title") or payload.get("movie_title") or "CME Viewer").strip()
+                title = str(payload.get("title") or payload.get("movie_title") or tr("CME Viewer")).strip()
 
                 if not interactive_url:
                     self._reply_error(request_id, "missing_url", "Missing interactive movie URL.")

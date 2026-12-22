@@ -46,6 +46,7 @@ from src.backend.radio.frequency_axis import (
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import build_combined_header, extract_ut_start_sec, load_callisto_fits, preview_callisto_fits
+from src.ui.common.i18n import tr
 from src.ui.common.mpl_style import style_axes
 
 
@@ -54,20 +55,20 @@ class FrequencyCombineOptionsDialog(QDialog):
         super().__init__(parent)
         self.file_paths = list(file_paths or [])
         self.relation = dict(relation) if isinstance(relation, dict) else describe_frequency_combination(self.file_paths)
-        self.setWindowTitle("Frequency Combine Options")
+        self.setWindowTitle(tr("Frequency Combine Options"))
         self.setMinimumWidth(520)
 
         self.gap_fill_combo = QComboBox()
-        self.gap_fill_combo.addItem("Interpolated background fill", "background")
-        self.gap_fill_combo.addItem("Gray-hatched blank gap", "hatched")
-        self.gap_fill_combo.addItem("Average edge background fill", "average")
-        self.gap_fill_combo.addItem("Zero fill", "zero")
+        self.gap_fill_combo.addItem(tr("Interpolated background fill"), "background")
+        self.gap_fill_combo.addItem(tr("Gray-hatched blank gap"), "hatched")
+        self.gap_fill_combo.addItem(tr("Average edge background fill"), "average")
+        self.gap_fill_combo.addItem(tr("Zero fill"), "zero")
 
         self.overlap_policy_combo = QComboBox()
-        self.overlap_policy_combo.addItem("Split at connection frequency", "split")
+        self.overlap_policy_combo.addItem(tr("Split at connection frequency"), "split")
         self.overlap_policy_combo.addItem(self._low_overlap_label(), "low")
         self.overlap_policy_combo.addItem(self._high_overlap_label(), "high")
-        self.overlap_policy_combo.addItem("Reject overlap", "reject")
+        self.overlap_policy_combo.addItem(tr("Reject overlap"), "reject")
         self.overlap_policy_combo.currentIndexChanged.connect(self._sync_connection_controls)
 
         self.connection_spin = QDoubleSpinBox()
@@ -81,17 +82,17 @@ class FrequencyCombineOptionsDialog(QDialog):
         layout.addWidget(QLabel(self._summary_text()))
 
         if self.relation.get("has_gap", False):
-            gap_group = QGroupBox("Frequency Gap")
+            gap_group = QGroupBox(tr("Frequency Gap"))
             gap_layout = QFormLayout()
-            gap_layout.addRow("Gap handling", self.gap_fill_combo)
+            gap_layout.addRow(tr("Gap handling"), self.gap_fill_combo)
             gap_group.setLayout(gap_layout)
             layout.addWidget(gap_group)
 
         if self.relation.get("has_overlap", False):
-            overlap_group = QGroupBox("Frequency Overlap")
+            overlap_group = QGroupBox(tr("Frequency Overlap"))
             overlap_layout = QFormLayout()
-            overlap_layout.addRow("Overlap handling", self.overlap_policy_combo)
-            overlap_layout.addRow("Connection frequency", self.connection_spin)
+            overlap_layout.addRow(tr("Overlap handling"), self.overlap_policy_combo)
+            overlap_layout.addRow(tr("Connection frequency"), self.connection_spin)
             overlap_group.setLayout(overlap_layout)
             layout.addWidget(overlap_group)
 
@@ -146,28 +147,28 @@ class FrequencyCombineOptionsDialog(QDialog):
         self.connection_spin.setValue(0.5 * (lo + hi))
 
     def _summary_text(self) -> str:
-        lines = ["The selected files can be frequency-combined, but require a merge choice."]
+        lines = [tr("The selected files can be frequency-combined, but require a merge choice.")]
         gaps = list(self.relation.get("gaps") or [])
         overlaps = list(self.relation.get("overlaps") or [])
         if gaps:
             gap_text = ", ".join(f"{float(g['low']):.3f}-{float(g['high']):.3f} MHz" for g in gaps)
-            lines.append(f"Gap detected: {gap_text}.")
+            lines.append(tr("Gap detected: {gap_text}.").format(gap_text=gap_text))
         if overlaps:
             overlap_text = ", ".join(f"{float(o['low']):.3f}-{float(o['high']):.3f} MHz" for o in overlaps)
-            lines.append(f"Overlap detected: {overlap_text}.")
+            lines.append(tr("Overlap detected: {overlap_text}.").format(overlap_text=overlap_text))
         return "\n".join(lines)
 
     def _low_overlap_label(self) -> str:
         overlaps = list(self.relation.get("overlaps") or [])
         if len(overlaps) == 1:
-            return f"Use lower-frequency file ({os.path.basename(str(overlaps[0]['lower_file']))})"
-        return "Use lower-frequency file(s)"
+            return tr("Use lower-frequency file ({file_name})").format(file_name=os.path.basename(str(overlaps[0]['lower_file'])))
+        return tr("Use lower-frequency file(s)")
 
     def _high_overlap_label(self) -> str:
         overlaps = list(self.relation.get("overlaps") or [])
         if len(overlaps) == 1:
-            return f"Use higher-frequency file ({os.path.basename(str(overlaps[0]['higher_file']))})"
-        return "Use higher-frequency file(s)"
+            return tr("Use higher-frequency file ({file_name})").format(file_name=os.path.basename(str(overlaps[0]['higher_file'])))
+        return tr("Use higher-frequency file(s)")
 
 
 class CombineFitsDialog(QDialog):
@@ -180,30 +181,30 @@ class CombineFitsDialog(QDialog):
         self.inspection = None
         self.combined = None
 
-        self.setWindowTitle("Combine FITS Files")
+        self.setWindowTitle(tr("Combine FITS Files"))
         self.setMinimumWidth(620)
 
-        self.load_button = QPushButton("Select FITS Files")
+        self.load_button = QPushButton(tr("Select FITS Files"))
         self.load_button.clicked.connect(self.load_files)
 
         self.summary_label = QLabel(
-            "Select consecutive time segments, matching frequency bands, or a complete "
-            "timestamp × focus-code grid."
+            tr("Select consecutive time segments, matching frequency bands, or a complete "
+               "timestamp × focus-code grid.")
         )
         self.summary_label.setWordWrap(True)
         self.summary_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
 
         self.gap_fill_combo = QComboBox()
-        self.gap_fill_combo.addItem("Interpolated background", "background")
-        self.gap_fill_combo.addItem("Gray hatched gap", "hatched")
-        self.gap_fill_combo.addItem("Average edge background", "average")
-        self.gap_fill_combo.addItem("Zero fill", "zero")
+        self.gap_fill_combo.addItem(tr("Interpolated background"), "background")
+        self.gap_fill_combo.addItem(tr("Gray hatched gap"), "hatched")
+        self.gap_fill_combo.addItem(tr("Average edge background"), "average")
+        self.gap_fill_combo.addItem(tr("Zero fill"), "zero")
 
         self.overlap_policy_combo = QComboBox()
-        self.overlap_policy_combo.addItem("Split at connection frequency", "split")
-        self.overlap_policy_combo.addItem("Keep low band in overlap", "low")
-        self.overlap_policy_combo.addItem("Keep high band in overlap", "high")
-        self.overlap_policy_combo.addItem("Reject overlap", "reject")
+        self.overlap_policy_combo.addItem(tr("Split at connection frequency"), "split")
+        self.overlap_policy_combo.addItem(tr("Keep low band in overlap"), "low")
+        self.overlap_policy_combo.addItem(tr("Keep high band in overlap"), "high")
+        self.overlap_policy_combo.addItem(tr("Reject overlap"), "reject")
         self.overlap_policy_combo.currentIndexChanged.connect(self._sync_connection_control)
 
         self.connection_spin = QDoubleSpinBox()
@@ -212,19 +213,19 @@ class CombineFitsDialog(QDialog):
         self.connection_spin.setSuffix(" MHz")
         self.connection_spin.setEnabled(False)
 
-        self.options_group = QGroupBox("Frequency Combine Options")
+        self.options_group = QGroupBox(tr("Frequency Combine Options"))
         options_layout = QFormLayout()
-        options_layout.addRow("Gap handling", self.gap_fill_combo)
-        options_layout.addRow("Overlap handling", self.overlap_policy_combo)
-        options_layout.addRow("Connection frequency", self.connection_spin)
+        options_layout.addRow(tr("Gap handling"), self.gap_fill_combo)
+        options_layout.addRow(tr("Overlap handling"), self.overlap_policy_combo)
+        options_layout.addRow(tr("Connection frequency"), self.connection_spin)
         self.options_group.setLayout(options_layout)
         self.options_group.setVisible(False)
 
-        self.combine_button = QPushButton("Combine and Preview")
+        self.combine_button = QPushButton(tr("Combine and Preview"))
         self.combine_button.clicked.connect(self.combine_files)
         self.combine_button.setEnabled(False)
 
-        self.import_button = QPushButton("Import to Analyzer")
+        self.import_button = QPushButton(tr("Import to Analyzer"))
         self.import_button.clicked.connect(self.import_to_main)
         self.import_button.setEnabled(False)
 
@@ -233,7 +234,7 @@ class CombineFitsDialog(QDialog):
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(False)
 
-        self.image_label = QLabel("Combined output will appear here.")
+        self.image_label = QLabel(tr("Combined output will appear here."))
         self.image_label.setAlignment(Qt.AlignCenter)
         self.image_label.setMinimumHeight(300)
 
@@ -250,23 +251,23 @@ class CombineFitsDialog(QDialog):
     @staticmethod
     def _mode_label(combine_type: str) -> str:
         labels = {
-            "time": "Time",
-            "frequency": "Frequency",
-            "time_frequency": "Time + frequency",
+            "time": tr("Time"),
+            "frequency": tr("Frequency"),
+            "time_frequency": tr("Time + frequency"),
         }
-        return labels.get(str(combine_type or ""), str(combine_type or "Unknown"))
+        return labels.get(str(combine_type or ""), str(combine_type or tr("Unknown")))
 
     def load_files(self):
         files, _ = QFileDialog.getOpenFileNames(
             self,
-            "Select FITS Files to Combine",
+            tr("Select FITS Files to Combine"),
             "",
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz *.FIT *.FITS *.FIT.gz *.FITS.gz)",
         )
         if not files:
             return
         if len(files) < 2:
-            QMessageBox.warning(self, "Invalid Selection", "Select at least two FITS files.")
+            QMessageBox.warning(self, tr("Invalid Selection"), tr("Select at least two FITS files."))
             return
 
         self.file_paths = list(files)
@@ -274,7 +275,7 @@ class CombineFitsDialog(QDialog):
         self.import_button.setEnabled(False)
         self.combine_button.setEnabled(False)
         self.options_group.setVisible(False)
-        self.image_label.setText("Inspecting selected files...")
+        self.image_label.setText(tr("Inspecting selected files..."))
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             self.inspection = inspect_combination(self.file_paths)
@@ -284,10 +285,10 @@ class CombineFitsDialog(QDialog):
             QApplication.restoreOverrideCursor()
 
         if not self.inspection.get("valid", False):
-            error = str(self.inspection.get("error") or "The selected files cannot be combined.")
+            error = str(self.inspection.get("error") or tr("The selected files cannot be combined."))
             self.summary_label.setText(error)
-            self.image_label.setText("Select a valid FITS combination to continue.")
-            QMessageBox.warning(self, "Invalid Combination", error)
+            self.image_label.setText(tr("Select a valid FITS combination to continue."))
+            QMessageBox.warning(self, tr("Invalid Combination"), error)
             return
 
         combine_type = str(self.inspection.get("combine_type") or "")
@@ -295,15 +296,20 @@ class CombineFitsDialog(QDialog):
         focus_codes = list(self.inspection.get("focus_codes") or [])
         focus_text = ", ".join(focus_codes) if focus_codes else "n/a"
         self.summary_label.setText(
-            f"Detected mode: {self._mode_label(combine_type)}\n"
-            f"Station: {self.inspection.get('station', '')} | Files: {len(self.file_paths)} | "
-            f"Timestamps: {len(timestamps)} | Focus codes: {focus_text}"
+            tr("Detected mode: {mode}\nStation: {station} | Files: {files} | Timestamps: {timestamps} | Focus "
+               "codes: {focus_codes}").format(
+                mode=self._mode_label(combine_type),
+                station=self.inspection.get("station", ""),
+                files=len(self.file_paths),
+                timestamps=len(timestamps),
+                focus_codes=focus_text,
+            )
         )
         if combine_type in {"frequency", "time_frequency"}:
             self.options_group.setVisible(True)
             self._configure_frequency_options(dict(self.inspection.get("frequency_relation") or {}))
         self.combine_button.setEnabled(True)
-        self.image_label.setText("Selection is valid. Click Combine and Preview.")
+        self.image_label.setText(tr("Selection is valid. Click Combine and Preview."))
 
     def _configure_frequency_options(self, relation: dict):
         overlaps = list(relation.get("overlaps") or [])
@@ -332,7 +338,7 @@ class CombineFitsDialog(QDialog):
 
     def combine_files(self):
         if not self.inspection or not self.inspection.get("valid", False):
-            QMessageBox.warning(self, "Invalid Selection", "Select a valid FITS combination first.")
+            QMessageBox.warning(self, tr("Invalid Selection"), tr("Select a valid FITS combination first."))
             return
 
         combine_type = str(self.inspection.get("combine_type") or "")
@@ -351,7 +357,7 @@ class CombineFitsDialog(QDialog):
         except Exception as exc:
             self.combined = None
             self.import_button.setEnabled(False)
-            QMessageBox.critical(self, "Combine Error", str(exc))
+            QMessageBox.critical(self, tr("Combine Error"), str(exc))
         finally:
             QApplication.restoreOverrideCursor()
             self.combine_button.setEnabled(True)
@@ -396,7 +402,9 @@ class CombineFitsDialog(QDialog):
             )
         ax.set_xlabel("Time [s]")
         ax.set_ylabel("Frequency [MHz]")
-        ax.set_title(f"{self._mode_label(combined.get('combine_type'))} combined preview")
+        mode = str(combined.get("combine_type") or "")
+        title = {"time": "Time", "frequency": "Frequency", "time_frequency": "Time + frequency"}.get(mode, mode or "Unknown")
+        ax.set_title(f"{title} combined preview")
         fig.tight_layout()
 
         buffer = io.BytesIO()
@@ -410,7 +418,7 @@ class CombineFitsDialog(QDialog):
 
     def import_to_main(self):
         if self.combined is None:
-            QMessageBox.warning(self, "No Data", "Combine the selected files first.")
+            QMessageBox.warning(self, tr("No Data"), tr("Combine the selected files first."))
             return
         maybe_prompt = getattr(self.main_window, "_maybe_prompt_save_dirty", None)
         if callable(maybe_prompt) and not maybe_prompt():
@@ -423,33 +431,33 @@ class CombineFrequencyDialog(QDialog):
     def __init__(self, main_window, parent=None):
         super().__init__(parent)
         self.main_window = main_window
-        self.setWindowTitle("Combine Frequency Ranges")
+        self.setWindowTitle(tr("Combine Frequency Ranges"))
         self.setMinimumWidth(600)
 
         self.file_paths = []
 
-        self.load_button = QPushButton("Import FITS Files")
+        self.load_button = QPushButton(tr("Import FITS Files"))
         self.load_button.clicked.connect(self.load_files)
 
-        self.combine_button = QPushButton("Combine")
+        self.combine_button = QPushButton(tr("Combine"))
         self.combine_button.clicked.connect(self.combine_files)
         self.combine_button.setEnabled(False)
 
-        self.import_button = QPushButton("Import to Analyzer")
+        self.import_button = QPushButton(tr("Import to Analyzer"))
         self.import_button.clicked.connect(self.import_to_main)
         self.import_button.setEnabled(False)
 
         self.gap_fill_combo = QComboBox()
-        self.gap_fill_combo.addItem("Interpolated background", "background")
-        self.gap_fill_combo.addItem("Gray hatched gap", "hatched")
-        self.gap_fill_combo.addItem("Average edge background", "average")
-        self.gap_fill_combo.addItem("Zero fill", "zero")
+        self.gap_fill_combo.addItem(tr("Interpolated background"), "background")
+        self.gap_fill_combo.addItem(tr("Gray hatched gap"), "hatched")
+        self.gap_fill_combo.addItem(tr("Average edge background"), "average")
+        self.gap_fill_combo.addItem(tr("Zero fill"), "zero")
 
         self.overlap_policy_combo = QComboBox()
-        self.overlap_policy_combo.addItem("Split at connection frequency", "split")
-        self.overlap_policy_combo.addItem("Keep low band in overlap", "low")
-        self.overlap_policy_combo.addItem("Keep high band in overlap", "high")
-        self.overlap_policy_combo.addItem("Reject overlap", "reject")
+        self.overlap_policy_combo.addItem(tr("Split at connection frequency"), "split")
+        self.overlap_policy_combo.addItem(tr("Keep low band in overlap"), "low")
+        self.overlap_policy_combo.addItem(tr("Keep high band in overlap"), "high")
+        self.overlap_policy_combo.addItem(tr("Reject overlap"), "reject")
         self.overlap_policy_combo.currentIndexChanged.connect(self._sync_connection_controls)
 
         self.connection_spin = QDoubleSpinBox()
@@ -458,18 +466,18 @@ class CombineFrequencyDialog(QDialog):
         self.connection_spin.setSuffix(" MHz")
         self.connection_spin.setEnabled(False)
 
-        options_group = QGroupBox("Frequency Combine Options")
+        options_group = QGroupBox(tr("Frequency Combine Options"))
         options_layout = QFormLayout()
-        options_layout.addRow("Gap handling", self.gap_fill_combo)
-        options_layout.addRow("Overlap handling", self.overlap_policy_combo)
-        options_layout.addRow("Connection frequency", self.connection_spin)
+        options_layout.addRow(tr("Gap handling"), self.gap_fill_combo)
+        options_layout.addRow(tr("Overlap handling"), self.overlap_policy_combo)
+        options_layout.addRow(tr("Connection frequency"), self.connection_spin)
         options_group.setLayout(options_layout)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(False)
 
-        self.image_label = QLabel("Combined output will appear here.")
+        self.image_label = QLabel(tr("Combined output will appear here."))
         self.image_label.setAlignment(Qt.AlignCenter)
 
         layout = QVBoxLayout()
@@ -494,20 +502,20 @@ class CombineFrequencyDialog(QDialog):
     def load_files(self):
         files, _ = QFileDialog.getOpenFileNames(
             self,
-            "Select FITS Files to Combine",
+            tr("Select FITS Files to Combine"),
             "",
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz *.FIT *.FITS *.FIT.gz *.FITS.gz)"
         )
         if len(files) != 2:
-            QMessageBox.warning(self, "Error", "Please select exactly TWO files.")
+            QMessageBox.warning(self, tr("Error"), tr("Please select exactly TWO files."))
             return
 
         station1 = files[0].split("/")[-1].split("_")[0]
         station2 = files[1].split("/")[-1].split("_")[0]
 
         if station1 != station2:
-            QMessageBox.critical(self, "Error",
-                                 "You must select frequency data files from the same station!")
+            QMessageBox.critical(self, tr("Error"),
+                                 tr("You must select frequency data files from the same station!"))
             return
 
         self.file_paths = files
@@ -665,12 +673,12 @@ class CombineFrequencyDialog(QDialog):
             self.import_button.setEnabled(True)
 
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e))
+            QMessageBox.critical(self, tr("Error"), str(e))
             self.progress_bar.setVisible(False)
 
     def import_to_main(self):
         if self.combined_data is None or self.combined_freqs is None or self.combined_time is None:
-            QMessageBox.warning(self, "No Data", "Please combine the files first.")
+            QMessageBox.warning(self, tr("No Data"), tr("Please combine the files first."))
             return
         payload = {
             "data": self.combined_data,
@@ -692,7 +700,7 @@ class CombineTimeDialog(QDialog):
     def __init__(self, main_window, parent=None):
         super().__init__(parent)
         self.main_window = main_window
-        self.setWindowTitle("Combine Time Ranges")
+        self.setWindowTitle(tr("Combine Time Ranges"))
         self.setMinimumWidth(600)
 
         self.file_paths = []
@@ -703,14 +711,14 @@ class CombineTimeDialog(QDialog):
         self.combined_header0 = None
 
         # Buttons
-        self.load_button = QPushButton("Import FITS Files")
+        self.load_button = QPushButton(tr("Import FITS Files"))
         self.load_button.clicked.connect(self.load_files)
 
-        self.combine_button = QPushButton("Combine")
+        self.combine_button = QPushButton(tr("Combine"))
         self.combine_button.clicked.connect(self.combine_files)
         self.combine_button.setEnabled(False)
 
-        self.import_button = QPushButton("Import to Analyzer")
+        self.import_button = QPushButton(tr("Import to Analyzer"))
         self.import_button.clicked.connect(self.import_to_main)
         self.import_button.setEnabled(False)
 
@@ -720,7 +728,7 @@ class CombineTimeDialog(QDialog):
         self.progress_bar.setVisible(False)
 
         # Output Image Preview
-        self.image_label = QLabel("Combined output will appear here.")
+        self.image_label = QLabel(tr("Combined output will appear here."))
         self.image_label.setAlignment(Qt.AlignCenter)
 
         # Layout
@@ -735,13 +743,13 @@ class CombineTimeDialog(QDialog):
     def load_files(self):
         files, _ = QFileDialog.getOpenFileNames(
             self,
-            "Select FITS Files to Combine",
+            tr("Select FITS Files to Combine"),
             "",
             "FITS files (*.fit *.fits *.fit.gz *.fits.gz *.FIT *.FITS *.FIT.gz *.FITS.gz)"
         )
 
         if len(files) < 2:
-            QMessageBox.warning(self, "Error", "Please select at least 2 FITS files.")
+            QMessageBox.warning(self, tr("Error"), tr("Please select at least 2 FITS files."))
             return
 
         try:
@@ -768,11 +776,11 @@ class CombineTimeDialog(QDialog):
             self.combine_button.setEnabled(True)
 
         except Exception as e:
-            QMessageBox.critical(self, "Invalid Selection", f"Error while validating files:\n{str(e)}")
+            QMessageBox.critical(self, tr("Invalid Selection"), tr("Error while validating files:\n{error}").format(error=str(e)))
 
     def combine_files(self):
         if len(self.file_paths) < 2:
-            QMessageBox.warning(self, "Error", "Please load at least 2 valid FITS files to combine.")
+            QMessageBox.warning(self, tr("Error"), tr("Please load at least 2 valid FITS files to combine."))
             return
 
         self.progress_bar.setVisible(True)
@@ -848,11 +856,11 @@ class CombineTimeDialog(QDialog):
             self.combined_filename = base1 + "_combined_time"
 
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to combine:\n{str(e)}")
+            QMessageBox.critical(self, tr("Error"), tr("Failed to combine:\n{error}").format(error=str(e)))
 
     def import_to_main(self):
         if self.combined_data is None or self.combined_time is None or self.combined_freqs is None:
-            QMessageBox.warning(self, "No Data", "Please combine the files first.")
+            QMessageBox.warning(self, tr("No Data"), tr("Please combine the files first."))
             return
 
         payload = {

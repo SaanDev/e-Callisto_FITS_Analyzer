@@ -21,7 +21,7 @@ from typing import Any
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from PySide6.QtCore import QEvent, Qt, QTimer, Slot
+from PySide6.QtCore import QEvent, QT_TRANSLATE_NOOP, Qt, QTimer, Slot
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -43,11 +43,13 @@ from src.backend.session import shock_cme_heights as heights
 from src.backend.session.analysis_workspace import session_summaries
 from src.backend.session.project_report import ProjectReportFigure
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.ui.space_weather.geomagnetic_response_window import screen_palette
 from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible
 from src.ui.widgets.responsive import flow_row, scroll_page
 
-TITLE = "Shock and CME Heights"
+TITLE = QT_TRANSLATE_NOOP("", "Shock and CME Heights")
 #: Below this width the panel goes under the graph.
 STACK_WIDTH = 860
 
@@ -132,7 +134,7 @@ class ShockCMEWindow(QMainWindow):
 
     def __init__(self, main: Any, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setWindowTitle(TITLE)
+        self.setWindowTitle(tr(TITLE))
         # Weak: the main window keeps this window; a strong reference back
         # would leave a cycle for the garbage collector.
         self._main_ref = weakref.ref(main)
@@ -169,26 +171,26 @@ class ShockCMEWindow(QMainWindow):
         panel.setContentsMargins(8, 8, 8, 8)
         panel.setSpacing(8)
 
-        compare = QGroupBox("Compare")
+        compare = QGroupBox(tr("Compare"))
         form = QFormLayout(compare)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.session_combo = QComboBox()
-        self.session_combo.setToolTip("The Analyzer session whose fitted lane gives the shock's height.")
+        self.session_combo.setToolTip(tr("The Analyzer session whose fitted lane gives the shock's height."))
         self.front_combo = QComboBox()
-        self.front_combo.setToolTip("The recorded CME heights the result is told for. All of them are drawn.")
+        self.front_combo.setToolTip(tr("The recorded CME heights the result is told for. All of them are drawn."))
         for combo in (self.session_combo, self.front_combo):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(12)
             combo.currentIndexChanged.connect(self._on_choice)
-        self.burst_check = QCheckBox("Zoom to the burst")
-        self.burst_check.setToolTip("Show only the minutes around the radio burst, on screen and in the saved graph.")
+        self.burst_check = QCheckBox(tr("Zoom to the burst"))
+        self.burst_check.setToolTip(tr("Show only the minutes around the radio burst, on screen and in the saved graph."))
         self.burst_check.toggled.connect(self._draw)
-        form.addRow("Radio session", self.session_combo)
-        form.addRow("CME heights", self.front_combo)
+        form.addRow(tr("Radio session"), self.session_combo)
+        form.addRow(tr("CME heights"), self.front_combo)
         form.addRow(self.burst_check)
         panel.addWidget(compare)
 
-        answer = QGroupBox("Result")
+        answer = QGroupBox(tr("Result"))
         answer_layout = QVBoxLayout(answer)
         self.result_label = QLabel("")
         self.numbers_label = QLabel("")
@@ -198,10 +200,10 @@ class ShockCMEWindow(QMainWindow):
             label.setTextFormat(Qt.TextFormat.RichText)
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             answer_layout.addWidget(label)
-        self.solar_button = QPushButton("Solar Image Analysis")
-        self.solar_button.setToolTip("Record the CME's front there with Track CME.")
-        self.gcs_button = QPushButton("GCS CME Fitting")
-        self.gcs_button.setToolTip("Record GCS fits of the CME there.")
+        self.solar_button = QPushButton(tr("Solar Image Analysis"))
+        self.solar_button.setToolTip(tr("Record the CME's front there with Track CME."))
+        self.gcs_button = QPushButton(tr("GCS CME Fitting"))
+        self.gcs_button.setToolTip(tr("Record GCS fits of the CME there."))
         self.solar_button.clicked.connect(self._open_solar)
         self.gcs_button.clicked.connect(self._open_gcs)
         self.open_row = flow_row(self.solar_button, self.gcs_button)
@@ -224,10 +226,10 @@ class ShockCMEWindow(QMainWindow):
         self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.canvas.setMinimumSize(280, 220)
         graph_layout.addWidget(self.canvas, 1)
-        self.save_graph_button = QPushButton("Save Graph")
-        self.save_graph_button.setToolTip("Save the graph as PNG, PDF, EPS, SVG, TIFF or JPG (light mode, OriginPro style).")
-        self.save_data_button = QPushButton("Save Data")
-        self.save_data_button.setToolTip("Save every drawn height as a CSV table.")
+        self.save_graph_button = QPushButton(tr("Save Graph"))
+        self.save_graph_button.setToolTip(tr("Save the graph as PNG, PDF, EPS, SVG, TIFF or JPG (light mode, OriginPro style)."))
+        self.save_data_button = QPushButton(tr("Save Data"))
+        self.save_data_button.setToolTip(tr("Save every drawn height as a CSV table."))
         self.save_graph_button.clicked.connect(self.save_graph)
         self.save_data_button.clicked.connect(self.save_data)
         graph_layout.addWidget(flow_row(self.save_graph_button, self.save_data_button))
@@ -266,8 +268,8 @@ class ShockCMEWindow(QMainWindow):
         self.result, sessions, used = collect_heights(main, session_id=session_id, main_key=front)
         self._syncing = True
         try:
-            self._fill(self.session_combo, [(str(s["name"] or "Session"), str(s["id"])) for s in sessions], used)
-            self._fill(self.front_combo, [(track.label, track.key) for track in self.result.fronts], self.result.main_key)
+            self._fill(self.session_combo, [(str(s["name"] or tr("Session")), str(s["id"])) for s in sessions], used)
+            self._fill(self.front_combo, [(tr(track.label), track.key) for track in self.result.fronts], self.result.main_key)
         finally:
             self._syncing = False
         self._show_result()
@@ -292,26 +294,26 @@ class ShockCMEWindow(QMainWindow):
     def _show_result(self) -> None:
         row = self.result.main
         escape = html.escape
-        numbers, notes = "", [escape(note) for note in self.result.notes]
+        numbers, notes = "", [escape(backend_text(note)) for note in self.result.notes]
         if row is not None:
-            headline, more = heights.result_text(row), heights.suggestion_text(row)
+            headline, more = backend_text(heights.result_text(row)), backend_text(heights.suggestion_text(row))
             self.result_label.setText(f"<b>{escape(headline)}</b>" + (f"<br>{escape(more)}" if more else ""))
             lines = [
-                ("At", f"{row.when:%H:%M:%S} UT"),
-                ("Shock", f"{row.shock_rsun:.2f} R☉"),
-                ("Five density models", f"{heights.range_text(row.shock_low_rsun, row.shock_high_rsun)} R☉"),
+                (tr("At"), f"{row.when:%H:%M:%S} UT"),
+                (tr("Shock"), f"{row.shock_rsun:.2f} R☉"),
+                (tr("Five density models"), f"{heights.range_text(row.shock_low_rsun, row.shock_high_rsun)} R☉"),
             ]
             if row.front_rsun >= 1.0:
-                spread = " (95% range)" if math.isfinite(row.margin_rsun) else ""
-                lines += [("CME" if row.key != heights.GCS_SHOCK else "Shock in the images",
+                spread = " " + tr("(95% range)") if math.isfinite(row.margin_rsun) else ""
+                lines += [("CME" if row.key != heights.GCS_SHOCK else tr("Shock in the images"),
                            f"{heights.height_text(row)} R☉{spread}"),
-                          ("Shock / CME", heights.ratio_text(row))]
+                          (tr("Shock / CME"), heights.ratio_text(row))]
             numbers = "<table cellspacing='0' cellpadding='2'>" + "".join(
                 f"<tr><td>{escape(name)}&nbsp;&nbsp;</td><td><b>{escape(value)}</b></td></tr>" for name, value in lines
             ) + "</table>"
-            notes += [escape(note) for note in (*row.notes, heights.CAVEAT)]
+            notes += [escape(backend_text(note)) for note in (*row.notes, heights.CAVEAT)]
         else:
-            self.result_label.setText("<b>Nothing to compare yet.</b>")
+            self.result_label.setText(tr("<b>Nothing to compare yet.</b>"))
         self.numbers_label.setText(numbers)
         self.notes_label.setText("<br><br>".join(notes))
         self._sync_controls()
@@ -395,7 +397,7 @@ class ShockCMEWindow(QMainWindow):
 
     @Slot()
     def save_graph(self) -> None:
-        path, _ext = pick_export_path(self, "Save Graph", self._default_stem(), FIGURE_EXPORT_FILTERS)
+        path, _ext = pick_export_path(self, tr("Save Graph"), self._default_stem(), FIGURE_EXPORT_FILTERS)
         if not path:
             return
         try:
@@ -403,13 +405,13 @@ class ShockCMEWindow(QMainWindow):
                                             title=heights.heights_title(self.result))
             save_figure(figure, path)
         except Exception as exc:
-            QMessageBox.critical(self, "Save Graph", f"Could not save the graph:\n{exc}")
+            QMessageBox.critical(self, tr("Save Graph"), tr("Could not save the graph:\n{error}").format(error=exc))
             return
-        self.statusBar().showMessage(f"Saved {path}", 5000)
+        self.statusBar().showMessage(tr("Saved {path}").format(path=path), 5000)
 
     @Slot()
     def save_data(self) -> None:
-        path, _ext = pick_export_path(self, "Save Data", self._default_stem(), "CSV (*.csv)")
+        path, _ext = pick_export_path(self, tr("Save Data"), self._default_stem(), "CSV (*.csv)")
         if not path:
             return
         try:
@@ -418,6 +420,6 @@ class ShockCMEWindow(QMainWindow):
                 writer.writerow(heights.DATA_HEADERS)
                 writer.writerows(heights.data_rows(self.result))
         except OSError as exc:
-            QMessageBox.critical(self, "Save Data", f"Could not save the table:\n{exc}")
+            QMessageBox.critical(self, tr("Save Data"), tr("Could not save the table:\n{error}").format(error=exc))
             return
-        self.statusBar().showMessage(f"Saved {path}", 5000)
+        self.statusBar().showMessage(tr("Saved {path}").format(path=path), 5000)

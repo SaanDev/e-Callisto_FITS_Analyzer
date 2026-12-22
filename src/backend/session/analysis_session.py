@@ -1244,8 +1244,10 @@ def validate_session_for_source(
                 current_cols = int(current_shape[1])
             except Exception:
                 current_cols = 0
-            if current_cols > 0 and len(time_channels) != current_cols:
-                return False, "Analysis vector length does not match current dataset time-axis length."
+            # A lassoed burst, a tracked ridge or removed outliers leave only some of
+            # the channels, so the length says nothing; NaN counts as outside.
+            if current_cols > 0 and not np.all((time_channels >= 0) & (time_channels < current_cols)):
+                return False, "Analysis time channels are outside the time axis of the current dataset."
 
     src_shape = _shape_from((normalized.get("source") or {}).get("shape"))
     cur_shape = _shape_from(current_shape)

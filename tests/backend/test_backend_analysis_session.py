@@ -8,6 +8,7 @@ Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from src.backend.session.analysis_session import (
     SESSION_SCHEMA_VERSION,
@@ -226,6 +227,58 @@ def test_validate_session_for_source_mismatch_reports_error():
     ok, reason = validate_session_for_source(session, current_shape=(100, 6))
     assert ok is False
     assert "time-axis length" in reason or "shape" in reason
+
+
+def _session_with_channels(channels, shape=(100, 3600)):
+    channels = list(channels)
+    return normalize_session(
+        {
+            "source": {"filename": "x.fit", "shape": None if shape is None else list(shape)},
+            "max_intensity": {
+                "time_channels": channels,
+                "time_seconds": [0.25 * float(channel) for channel in channels],
+                "freqs": [90.0] * len(channels),
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "channels",
+    [
+        range(3600),
+        range(700, 2375),  # a lassoed burst: only the channels inside the lasso
+        [0, 5, 6, 3599],  # with outliers removed, and both ends of the time axis
+    ],
+    ids=["whole", "lassoed", "gaps"],
+)
+def test_validate_session_accepts_channels_inside_the_time_axis(channels):
+    assert validate_session_for_source(_session_with_channels(channels), current_shape=(100, 3600)) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "channels",
+    [
+        range(3601),
+        range(2000, 3675),  # as long as a lassoed burst, but past the end
+        [-1, 0, 1],
+        [0.0, float("nan"), 2.0],
+    ],
+    ids=["longer", "past_the_end", "negative", "nan"],
+)
+@pytest.mark.parametrize("shape", [(100, 3600), None], ids=["same_shape", "no_saved_shape"])
+def test_validate_session_rejects_channels_outside_the_time_axis(channels, shape):
+    ok, reason = validate_session_for_source(_session_with_channels(channels, shape), current_shape=(100, 3600))
+    assert ok is False
+    assert "time axis" in reason
+
+
+def test_validate_session_rejects_part_of_another_dataset():
+    # The channels would fit, but the analysis was saved on a spectrum of another size.
+    session = _session_with_channels(range(700, 2375), shape=(200, 3600))
+    ok, reason = validate_session_for_source(session, current_shape=(100, 3600))
+    assert ok is False
+    assert "shape" in reason
 
 
 def test_validate_session_accepts_type_ii_only_payload():

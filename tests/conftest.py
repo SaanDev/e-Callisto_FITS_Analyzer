@@ -19,6 +19,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 @pytest.fixture(autouse=True)
+def _english_windows(monkeypatch):
+    """Windows are in English whatever language is saved on this computer."""
+    monkeypatch.setenv("E_CALLISTO_LANGUAGE", "en")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _offline_archive_stations(monkeypatch):
     """Keep the downloaders' automatic station lookups off the network.
 
@@ -89,6 +96,26 @@ def _isolate_sunpy_cache(tmp_path, monkeypatch):
     yield
 
 
+_isolated_settings = None
+
+
+def _isolated_settings_class(real):
+    """A QSettings whose (organisation, application) form opens the running test's file."""
+    global _isolated_settings
+    if _isolated_settings is None:
+
+        class IsolatedSettings(real):
+            path = ""
+
+            def __init__(self, *args):
+                if len(args) >= 2 and isinstance(args[0], str) and isinstance(args[1], str):
+                    args = (type(self).path, real.IniFormat)
+                super().__init__(*args)
+
+        _isolated_settings = IsolatedSettings
+    return _isolated_settings
+
+
 @pytest.fixture(autouse=True)
 def _isolate_qsettings(tmp_path, monkeypatch):
     """Redirect QSettings to a per-test temp location.
@@ -99,8 +126,13 @@ def _isolate_qsettings(tmp_path, monkeypatch):
     QSettings(org, app) constructor always uses the native backend, so modules
     that persist settings expose a `_make_settings()` factory we redirect to an
     isolated INI file here.
+
+    A module that a test imports itself is not loaded yet at this point. It gets
+    a QSettings class that opens the same INI file: without it those tests
+    filled the developer's own Open Recent menu with their files.
     """
     try:
+        from PySide6 import QtCore
         from PySide6.QtCore import QSettings
     except Exception:
         yield
@@ -120,6 +152,7 @@ def _isolate_qsettings(tmp_path, monkeypatch):
     # Redirect modules that persist settings, but only if already imported, so
     # that pure backend test runs are not forced to import the Qt UI layer.
     for module_name in (
+        "src.ui.common.i18n",
         "src.ui.solar.sunpy_solar_viewer",
         "src.ui.app.main_window",
         "src.ui.space_weather.geomagnetic_response_window",
@@ -131,5 +164,12 @@ def _isolate_qsettings(tmp_path, monkeypatch):
         module = sys.modules.get(module_name)
         if module is not None and hasattr(module, "_make_settings"):
             monkeypatch.setattr(module, "_make_settings", _temp_settings, raising=False)
+
+    isolated = _isolated_settings_class(QSettings)
+    isolated.path = ini_path
+    monkeypatch.setattr(QtCore, "QSettings", isolated)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("src.") and getattr(module, "QSettings", None) is QSettings:
+            monkeypatch.setattr(module, "QSettings", isolated)
 
     yield

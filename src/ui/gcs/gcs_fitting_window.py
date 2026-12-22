@@ -52,7 +52,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QRect, QSize, QT_TRANSLATE_NOOP, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -102,6 +102,8 @@ from src.backend.gcs.shock_model import (
     shock_refine_plan,
     shock_wireframe_arcsec,
 )
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import plural, tr
 from src.ui.gcs.gcs_viewpoint_panel import (
     DEFAULT_DIFFERENCE_MODE,
     DIFFERENCE_MODES,
@@ -135,7 +137,11 @@ LAYOUT_EQUAL = "equal"
 LAYOUT_FOCUS = "focus"
 
 #: Toolbar labels for the view modes; the full names live in the tooltips.
-VIEW_BUTTON_LABELS = {"raw": "Raw", "running": "Running diff", "base": "Base diff"}
+VIEW_BUTTON_LABELS = {
+    "raw": QT_TRANSLATE_NOOP("", "Raw"),
+    "running": QT_TRANSLATE_NOOP("", "Running diff"),
+    "base": QT_TRANSLATE_NOOP("", "Base diff"),
+}
 
 #: How far either side of a handed-over time the initial event range reaches.
 DEFAULT_EVENT_HALF_WIDTH = timedelta(hours=1)
@@ -151,13 +157,15 @@ MIN_IMAGE_SIDE = 220
 #: The two models fitted side by side: the flux rope, and the shock it drives.
 GCS_MODEL = "gcs"
 SHOCK_MODEL = "shock"
-MODEL_LABELS = {GCS_MODEL: "GCS", SHOCK_MODEL: "Shock"}
+MODEL_LABELS = {GCS_MODEL: "GCS", SHOCK_MODEL: QT_TRANSLATE_NOOP("", "Shock")}
 #: How a refine names the parameters it fitted, per model.
 REFINE_PARAMETER_NAMES = {
-    GCS_MODEL: {"height_rsun": "height", "lon_deg": "longitude", "lat_deg": "latitude",
-                "tilt_deg": "tilt", "alpha_deg": "α", "kappa": "κ"},
-    SHOCK_MODEL: {"height_rsun": "height", "lon_deg": "longitude", "lat_deg": "latitude",
-                  "kappa": "κ", "epsilon": "ε", "alpha": "b/c", "tilt_deg": "tilt"},
+    GCS_MODEL: {"height_rsun": QT_TRANSLATE_NOOP("", "height"), "lon_deg": QT_TRANSLATE_NOOP("", "longitude"),
+                "lat_deg": QT_TRANSLATE_NOOP("", "latitude"), "tilt_deg": QT_TRANSLATE_NOOP("", "tilt"),
+                "alpha_deg": "α", "kappa": "κ"},
+    SHOCK_MODEL: {"height_rsun": QT_TRANSLATE_NOOP("", "height"), "lon_deg": QT_TRANSLATE_NOOP("", "longitude"),
+                  "lat_deg": QT_TRANSLATE_NOOP("", "latitude"), "kappa": "κ", "epsilon": "ε", "alpha": "b/c",
+                  "tilt_deg": QT_TRANSLATE_NOOP("", "tilt")},
 }
 #: The shock wireframe's colour: sky blue, which stays distinct from the orange
 #: GCS shell for colour-blind viewers too (the Okabe-Ito pair).
@@ -470,7 +478,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         initial: GCSParameters | None = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("GCS CME Fitting v1.1")
+        self.setWindowTitle(tr("GCS CME Fitting v1.1"))
         self.theme = theme
         self._tracks: dict[str, ModelTrack] = {key: ModelTrack(key) for key in (GCS_MODEL, SHOCK_MODEL)}
         #: The model the handles, front points, Refine, Commit and kinematics act on.
@@ -563,10 +571,10 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.splitter.splitterMoved.connect(self._on_splitter_moved)
         root.addWidget(self.splitter, 1)
 
-        self.status_label = QLabel("Set the event range and press Load all to fetch the three viewpoints.")
+        self.status_label = QLabel(tr("Set the event range and press Load all to fetch the three viewpoints."))
         self.status_label.setWordWrap(False)
         self.coord_label = QLabel("")
-        self.coord_label.setToolTip("Helioprojective position under the cursor.")
+        self.coord_label.setToolTip(tr("Helioprojective position under the cursor."))
         self.statusBar().addWidget(self.status_label, 1)
         self.statusBar().addPermanentWidget(self.coord_label)
 
@@ -607,12 +615,12 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.pause_btn = QPushButton()
         self.next_btn = QPushButton()
         transport = (
-            (self.rewind_btn, QStyle.SP_MediaSkipBackward, "First frame (Home)", self._rewind),
-            (self.prev_btn, QStyle.SP_MediaSeekBackward, "Previous frame (←)", self.previous_frame),
+            (self.rewind_btn, QStyle.SP_MediaSkipBackward, tr("First frame (Home)"), self._rewind),
+            (self.prev_btn, QStyle.SP_MediaSeekBackward, tr("Previous frame (←)"), self.previous_frame),
             (self.play_btn, QStyle.SP_MediaPlay,
-             "Play (Space). With fits recorded, the shell follows them frame by frame.", self.play),
-            (self.pause_btn, QStyle.SP_MediaPause, "Pause (Space)", self.pause),
-            (self.next_btn, QStyle.SP_MediaSeekForward, "Next frame (→)", self.next_frame),
+             tr("Play (Space). With fits recorded, the shell follows them frame by frame."), self.play),
+            (self.pause_btn, QStyle.SP_MediaPause, tr("Pause (Space)"), self.pause),
+            (self.next_btn, QStyle.SP_MediaSeekForward, tr("Next frame (→)"), self.next_frame),
         )
         for button, icon, tip, slot in transport:
             button.setIcon(self.style().standardIcon(icon))
@@ -626,7 +634,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.fps_spin.setRange(1, 30)
         self.fps_spin.setValue(4)
         self.fps_spin.setSuffix(" fps")
-        self.fps_spin.setToolTip("Playback speed.")
+        self.fps_spin.setToolTip(tr("Playback speed."))
         self.fps_spin.valueChanged.connect(self._on_fps_changed)
         row.addWidget(self.fps_spin)
 
@@ -634,13 +642,13 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.time_slider.setRange(0, 0)
         self.time_slider.setMinimumWidth(80)
         self.time_slider.setToolTip(
-            "Step through the event. Every panel snaps to its own frame nearest this\n"
-            "UTC time. Check each panel's offset; frames outside the allowed gap\n"
-            "are excluded from fitting."
+            tr("Step through the event. Every panel snaps to its own frame nearest this\n"
+               "UTC time. Check each panel's offset; frames outside the allowed gap\n"
+               "are excluded from fitting.")
         )
         self.time_slider.valueChanged.connect(self._on_time_changed)
         self.time_label = QLabel("—")
-        self.time_label.setToolTip("Shared target time in UTC. Each image caption reports its actual observation time.")
+        self.time_label.setToolTip(tr("Shared target time in UTC. Each image caption reports its actual observation time."))
         self.time_label.setMinimumWidth(118)
         row.addSpacing(4)
         row.addWidget(self.time_slider, 1)
@@ -650,19 +658,19 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         row.addSpacing(6)
-        row.addWidget(QLabel("View"))
+        row.addWidget(QLabel(tr("View", "section title")))
         # Short labels keep the toolbar narrow enough for a 1280-pixel screen.
         view_holder, self._difference_group = self._segmented(
-            [(key, VIEW_BUTTON_LABELS[key]) for key, _label in DIFFERENCE_MODES],
+            [(key, tr(VIEW_BUTTON_LABELS[key])) for key, _label in DIFFERENCE_MODES],
             checked=DEFAULT_DIFFERENCE_MODE,
         )
         tips = {
-            "raw": "Raw: the frames as downloaded.",
-            "running": (
+            "raw": tr("Raw: the frames as downloaded."),
+            "running": tr(
                 "Running difference: each frame minus the one before it — the usual way to\n"
                 "make a faint CME front visible. The default whenever frames load."
             ),
-            "base": "Base difference: each frame minus the first of the sequence — total change since the start.",
+            "base": tr("Base difference: each frame minus the first of the sequence — total change since the start."),
         }
         for button in self._difference_group.buttons():
             key = button.property("segment_key")
@@ -672,40 +680,40 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
 
         row.addSpacing(6)
         layout_holder, self._layout_group = self._segmented(
-            [(LAYOUT_EQUAL, "Equal")] + [(f"focus:{i}", label) for i, label in enumerate(PANEL_LABELS)],
+            [(LAYOUT_EQUAL, tr("Equal"))] + [(f"focus:{i}", label) for i, label in enumerate(PANEL_LABELS)],
             checked=LAYOUT_EQUAL,
         )
         for button in self._layout_group.buttons():
             key = str(button.property("segment_key"))
             if key == LAYOUT_EQUAL:
-                button.setToolTip("Layout: three equal images, controls beneath (0).")
+                button.setToolTip(tr("Layout: three equal images, controls beneath (0)."))
             else:
                 index = int(key.split(":")[1])
                 button.setToolTip(
-                    f"Layout: enlarge panel {PANEL_LABELS[index]}; the other two stack beside it and\n"
-                    f"the controls move to the right ({index + 1})."
+                    tr("Layout: enlarge panel {panel_labels}; the other two stack beside it and\n"
+                       "the controls move to the right ({index}).").format(panel_labels=PANEL_LABELS[index], index=index + 1)
                 )
             button.toggled.connect(lambda on, value=key: self._on_layout_button(value) if on else None)
         row.addWidget(layout_holder)
 
         row.addSpacing(6)
-        self.limb_check = QCheckBox("Solar limb")
+        self.limb_check = QCheckBox(tr("Solar limb"))
         self.limb_check.setChecked(True)
         self.limb_check.setToolTip(
-            "Outline the photosphere in every image. Behind a coronagraph's occulter\n"
-            "the disk itself is never seen; the outline shows where the Sun is and how\n"
-            "large, the reference a CME's height is judged against."
+            tr("Outline the photosphere in every image. Behind a coronagraph's occulter\n"
+               "the disk itself is never seen; the outline shows where the Sun is and how\n"
+               "large, the reference a CME's height is judged against.")
         )
         self.limb_check.toggled.connect(self._on_limb_toggled)
-        self.axes_check = QCheckBox("Axes")
+        self.axes_check = QCheckBox(tr("Axes"))
         self.axes_check.setChecked(False)
-        self.axes_check.setToolTip("Show arcsec axes around each image (costs image space).")
+        self.axes_check.setToolTip(tr("Show arcsec axes around each image (costs image space)."))
         self.axes_check.toggled.connect(self._on_axes_toggled)
-        self.banner_check = QCheckBox("Banner")
+        self.banner_check = QCheckBox(tr("Banner"))
         self.banner_check.setChecked(True)
         self.banner_check.setToolTip(
-            "Show the information banner across the top of each image: instrument,\n"
-            "observation time, offset from the shared time and difference reference (B)."
+            tr("Show the information banner across the top of each image: instrument,\n"
+               "observation time, offset from the shared time and difference reference (B).")
         )
         self.banner_check.toggled.connect(self._on_banner_toggled)
         row.addWidget(self.limb_check)
@@ -729,11 +737,11 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             edit.setCalendarPopup(True)
             edit.setDisplayFormat(RANGE_FORMAT)
             edit.setToolTip(
-                f"Event {which} (UTC). Changing it sets every channel's range; each channel\n"
-                "can then be adjusted on its own below."
+                tr("Event {which} (UTC). Changing it sets every channel's range; each channel\n"
+                   "can then be adjusted on its own below.").format(which=which)
             )
             edit.dateTimeChanged.connect(lambda _v: self._apply_event_range_to_channels())
-        grid.addWidget(QLabel("Event"), 0, 0)
+        grid.addWidget(QLabel(tr("Event")), 0, 0)
         grid.addWidget(self.event_start_edit, 0, 1)
         grid.addWidget(QLabel("→"), 0, 2, Qt.AlignCenter)
         grid.addWidget(self.event_end_edit, 0, 3)
@@ -742,13 +750,13 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.max_frames_spin.setRange(2, 200)
         self.max_frames_spin.setValue(DEFAULT_MAX_FRAMES)
         self.max_frames_spin.setPrefix("≤ ")
-        self.max_frames_spin.setSuffix(" frames")
+        self.max_frames_spin.setSuffix(tr(" frames"))
         self.max_frames_spin.setToolTip(
-            "Cap per channel. A range with more frames than this is thinned evenly\n"
-            "across the event rather than cut short."
+            tr("Cap per channel. A range with more frames than this is thinned evenly\n"
+               "across the event rather than cut short.")
         )
-        self.load_all_btn = QPushButton("Load all")
-        self.load_all_btn.setToolTip("Load every channel's frames for its date range.")
+        self.load_all_btn = QPushButton(tr("Load all"))
+        self.load_all_btn.setToolTip(tr("Load every channel's frames for its date range."))
         self.load_all_btn.clicked.connect(self._fetch_all)
         grid.addWidget(self.max_frames_spin, 1, 1)
         grid.addWidget(self.load_all_btn, 1, 3)
@@ -760,12 +768,12 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.sync_tolerance_spin.setValue(5.0)
         self.sync_tolerance_spin.setSuffix(" min")
         self.sync_tolerance_spin.setToolTip(
-            "Maximum absolute offset from the shared UTC time for each fitted image.\n"
-            "The 5-minute default is a workflow choice, not a scientific accuracy guarantee.\n"
-            "Use a smaller gap for a rapidly evolving CME; 0 requires exact timestamps."
+            tr("Maximum absolute offset from the shared UTC time for each fitted image.\n"
+               "The 5-minute default is a workflow choice, not a scientific accuracy guarantee.\n"
+               "Use a smaller gap for a rapidly evolving CME; 0 requires exact timestamps.")
         )
         self.sync_tolerance_spin.valueChanged.connect(self._on_sync_tolerance_changed)
-        grid.addWidget(QLabel("Max time offset"), 2, 0, 1, 2)
+        grid.addWidget(QLabel(tr("Max time offset")), 2, 0, 1, 2)
         grid.addWidget(self.sync_tolerance_spin, 2, 3)
 
         rule = QFrame()
@@ -782,7 +790,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             status_row = QHBoxLayout()
             status_row.setSpacing(4)
             status_row.addWidget(panel.frames_label, 1)
-            panel.fetch_btn.setFixedWidth(58)
+            panel.fetch_btn.setFixedWidth(62)
             status_row.addWidget(panel.fetch_btn)
             grid.addLayout(status_row, row, 3)
             grid.addWidget(panel.start_edit, row + 1, 1)
@@ -792,7 +800,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         grid.setRowStretch(row, 1)
-        card = GCSCard("Event & channels (UTC)", body)
+        card = GCSCard(tr("Event & channels (UTC)"), body)
         # Wide enough for two complete date-and-time fields.
         card.setMinimumWidth(392)
         return card
@@ -814,18 +822,18 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         edit_row = QHBoxLayout(edit_holder)
         edit_row.setContentsMargins(0, 0, 0, 0)
         edit_row.setSpacing(8)
-        edit_row.addWidget(QLabel("Edit"))
+        edit_row.addWidget(QLabel(tr("Edit", "which model")))
         self._model_group = QButtonGroup(self)
         self._model_group.setExclusive(True)
-        for index, (key, text) in enumerate(((GCS_MODEL, "GCS flux rope"), (SHOCK_MODEL, "Shock"))):
+        for index, (key, text) in enumerate(((GCS_MODEL, tr("GCS flux rope")), (SHOCK_MODEL, tr("Shock")))):
             radio = QRadioButton(text)
             radio.setChecked(key == GCS_MODEL)
             radio.setProperty("segment_key", key)
             self._model_group.addButton(radio, index)
             edit_row.addWidget(radio)
         tips = {
-            GCS_MODEL: "Fit the flux rope (the CME ejecta) with the Graduated Cylindrical Shell.",
-            SHOCK_MODEL: (
+            GCS_MODEL: tr("Fit the flux rope (the CME ejecta) with the Graduated Cylindrical Shell."),
+            SHOCK_MODEL: tr(
                 "Fit the shock the CME drives — the faint outer envelope — with a spheroid or\n"
                 "ellipsoid, in PyThea's parameters. Its front points and records are separate."
             ),
@@ -840,18 +848,18 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.gcs_panel.parametersChanged.connect(self._on_parameters)
         self.gcs_panel.refineRequested.connect(self._on_refine)
         self.gcs_panel.commitRequested.connect(self._on_commit)
-        self.gcs_panel.commit_gcs_btn.setText("Commit GCS")
+        self.gcs_panel.commit_gcs_btn.setText(tr("Commit GCS"))
         self.gcs_panel.commit_gcs_btn.setToolTip(
-            "Record this fit at the current time. Commit across several times to build\n"
-            "a de-projected 3-D height-time profile."
+            tr("Record this fit at the current time. Commit across several times to build\n"
+               "a de-projected 3-D height-time profile.")
         )
         self.shock_panel = ShockParameterPanel()
         self.shock_panel.parametersChanged.connect(self._on_shock_parameters)
         self.shock_panel.refineRequested.connect(self._on_refine)
         self.shock_panel.commitRequested.connect(self._on_commit)
         self.shock_panel.commit_btn.setToolTip(
-            "Record this shock fit at the current time. Commit across several times to build\n"
-            "a de-projected 3-D height-time profile of the shock apex."
+            tr("Record this shock fit at the current time. Commit across several times to build\n"
+               "a de-projected 3-D height-time profile of the shock apex.")
         )
         self.model_stack = QStackedWidget()
         self.model_stack.addWidget(self.gcs_panel)
@@ -859,21 +867,21 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         layout.addWidget(self.model_stack)
 
         interaction = QHBoxLayout()
-        self.pick_points_check = RoomyCheckBox("Pick front points")
+        self.pick_points_check = RoomyCheckBox(tr("Pick front points"))
         self.pick_points_check.setChecked(True)
         self.pick_points_check.setToolTip(
-            "Left-click the front to add a constraint for the edited model; right-click removes that\n"
-            "panel's last point, and Undo point the last one clicked anywhere. Turn off to navigate\n"
-            "without adding points. Points belong to the displayed frame."
+            tr("Left-click the front to add a constraint for the edited model; right-click removes that\n"
+               "panel's last point, and Undo point the last one clicked anywhere. Turn off to navigate\n"
+               "without adding points. Points belong to the displayed frame.")
         )
-        self.wireframe_check = RoomyCheckBox("GCS")
+        self.wireframe_check = RoomyCheckBox(tr("GCS"))
         self.wireframe_check.setChecked(True)
-        self.wireframe_check.setToolTip("Show the GCS shell. Hide it temporarily to inspect the observed front.")
+        self.wireframe_check.setToolTip(tr("Show the GCS shell. Hide it temporarily to inspect the observed front."))
         self.wireframe_check.toggled.connect(lambda _on: self._sync_all())
         # Off until the shock is first edited, so a GCS-only fit is never cluttered.
-        self.shock_check = RoomyCheckBox("Shock")
+        self.shock_check = RoomyCheckBox(tr("Shock"))
         self.shock_check.setChecked(False)
-        self.shock_check.setToolTip("Show the shock model in every view, alongside the GCS shell.")
+        self.shock_check.setToolTip(tr("Show the shock model in every view, alongside the GCS shell."))
         self.shock_check.toggled.connect(lambda _on: self._sync_all())
         interaction.setSpacing(12)
         interaction.addWidget(self.pick_points_check, 1)
@@ -882,26 +890,26 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         layout.addLayout(interaction)
 
         extras = QHBoxLayout()
-        self.undo_point_btn = QPushButton("Undo point")
+        self.undo_point_btn = QPushButton(tr("Undo point"))
         self.undo_point_btn.setToolTip(
-            "Remove the front point clicked last for the edited model, in whichever panel\n"
-            "it was clicked (Ctrl+Z). Only points on the displayed frames can be undone."
+            tr("Remove the front point clicked last for the edited model, in whichever panel\n"
+               "it was clicked (Ctrl+Z). Only points on the displayed frames can be undone.")
         )
         self.undo_point_btn.clicked.connect(self._undo_last_point)
-        self.clear_points_btn = QPushButton("Clear points")
-        self.clear_points_btn.setToolTip("Remove all of the edited model's front points on the displayed frames.")
+        self.clear_points_btn = QPushButton(tr("Clear points"))
+        self.clear_points_btn.setToolTip(tr("Remove all of the edited model's front points on the displayed frames."))
         self.clear_points_btn.clicked.connect(self._clear_points)
         extras.addWidget(self.undo_point_btn)
         extras.addWidget(self.clear_points_btn)
         layout.addLayout(extras)
         layout.addStretch(1)
-        card = GCSCard("Model", body, header=edit_holder)
+        card = GCSCard(tr("Model"), body, header=edit_holder)
         card.title_label.setToolTip(
-            "Align → pick front → refine → record, for each model.\n"
-            "Fit the same feature in independent, near-simultaneous views. GCS describes the flux rope;\n"
-            "the shock model describes the outer shock envelope. Heights are measured from Sun centre.\n"
-            "Refinement errors are formal and do not include uncertainty from timing, front selection\n"
-            "or model assumptions. See Help → Fitting workflow for details."
+            tr("Align → pick front → refine → record, for each model.\n"
+               "Fit the same feature in independent, near-simultaneous views. GCS describes the flux rope;\n"
+               "the shock model describes the outer shock envelope. Heights are measured from Sun centre.\n"
+               "Refinement errors are formal and do not include uncertainty from timing, front selection\n"
+               "or model assumptions. See Help → Fitting workflow for details.")
         )
         card.setMinimumWidth(280)
         return card
@@ -914,25 +922,25 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        self.width_slider = GCSParameterSlider("Width", 2.6, minimum=0.5, maximum=8.0, unit=" px", decimals=1)
-        self.opacity_slider = GCSParameterSlider("Opacity", 100.0, minimum=10.0, maximum=100.0, unit="%", decimals=0)
+        self.width_slider = GCSParameterSlider(tr("Width"), 2.6, minimum=0.5, maximum=8.0, unit=" px", decimals=1)
+        self.opacity_slider = GCSParameterSlider(tr("Opacity"), 100.0, minimum=10.0, maximum=100.0, unit="%", decimals=0)
         # 1 = coarsest, 8 = every ring. Defaulting well short of the maximum: at a
         # heavy pen width a full-density mesh fills in and reads as a solid blob.
-        self.density_slider = GCSParameterSlider("Density", 5.0, minimum=1.0, maximum=8.0, unit="", decimals=0)
+        self.density_slider = GCSParameterSlider(tr("Density"), 5.0, minimum=1.0, maximum=8.0, unit="", decimals=0)
         for slider, decimals in ((self.width_slider, 1), (self.opacity_slider, 0), (self.density_slider, 0)):
             slider.readout.setDecimals(decimals)
         self.density_slider.setToolTip(
-            "How fine the drawn mesh is. Higher is denser; back it off when a thick\n"
-            "pen starts filling the shell in instead of outlining it."
+            tr("How fine the drawn mesh is. Higher is denser; back it off when a thick\n"
+               "pen starts filling the shell in instead of outlining it.")
         )
         wire_heading = QHBoxLayout()
-        wire_heading.addWidget(QLabel("Wireframe"))
+        wire_heading.addWidget(QLabel(tr("Wireframe")))
         wire_heading.addStretch(1)
-        self.colour_btn = QPushButton("GCS…")
-        self.colour_btn.setToolTip("Colour of the GCS shell.")
+        self.colour_btn = QPushButton(tr("GCS…"))
+        self.colour_btn.setToolTip(tr("Colour of the GCS shell."))
         self.colour_btn.clicked.connect(self._pick_colour)
-        self.shock_colour_btn = QPushButton("Shock…")
-        self.shock_colour_btn.setToolTip("Colour of the shock model.")
+        self.shock_colour_btn = QPushButton(tr("Shock…"))
+        self.shock_colour_btn.setToolTip(tr("Colour of the shock model."))
         self.shock_colour_btn.clicked.connect(self._pick_shock_colour)
         wire_heading.addWidget(self.colour_btn)
         wire_heading.addWidget(self.shock_colour_btn)
@@ -951,7 +959,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         # One set of colormap/contrast controls on screen at a time, switched per
         # viewpoint: three full sets would not fit beside the other cards.
         picker = QHBoxLayout()
-        picker.addWidget(QLabel("Image"))
+        picker.addWidget(QLabel(tr("Image")))
         picker_holder, self._contrast_group = self._segmented(
             [(str(i), label) for i, label in enumerate(PANEL_LABELS)], checked="0"
         )
@@ -965,7 +973,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             page_layout.setContentsMargins(0, 0, 0, 0)
             page_layout.setSpacing(3)
             map_row = QHBoxLayout()
-            map_row.addWidget(QLabel("Colormap"))
+            map_row.addWidget(QLabel(tr("Colormap")))
             map_row.addWidget(panel.colormap_combo, 1)
             page_layout.addLayout(map_row)
             page_layout.addWidget(panel.low_slider)
@@ -973,11 +981,11 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             self.contrast_stack.addWidget(page)
         for button in self._contrast_group.buttons():
             index = int(button.property("segment_key"))
-            button.setToolTip(f"Colormap and contrast for panel {PANEL_LABELS[index]}.")
+            button.setToolTip(tr("Colormap and contrast for panel {panel_labels}.").format(panel_labels=PANEL_LABELS[index]))
             button.toggled.connect(lambda on, i=index: self.contrast_stack.setCurrentIndex(i) if on else None)
         layout.addWidget(self.contrast_stack)
         layout.addStretch(1)
-        card = GCSCard("Display", body)
+        card = GCSCard(tr("Display"), body)
         card.setMinimumWidth(250)
         return card
 
@@ -993,16 +1001,16 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.tracking_panel.table.setMaximumHeight(130)
         self.tracking_panel.table.setMinimumWidth(240)
         self.tracking_panel.plot.setFixedHeight(160)
-        self.tracking_panel.fit_btn.setText("Fit height–time")
-        self.tracking_panel.clear_btn.setText("Clear fits")
-        self.tracking_panel.table.setToolTip("Recorded fits. Use Fit → Restore recorded model to revisit the current time.")
+        self.tracking_panel.fit_btn.setText(tr("Fit height–time"))
+        self.tracking_panel.clear_btn.setText(tr("Clear fits"))
+        self.tracking_panel.table.setToolTip(tr("Recorded fits. Use Fit → Restore recorded model to revisit the current time."))
         self.tracking_panel.fit_order_combo.currentIndexChanged.connect(self._sync_kinematics_buttons)
         self.tracking_panel.table.cellDoubleClicked.connect(self._restore_fit_row)
-        self.tracking_panel.fit_btn.setToolTip("Fit recorded model apex heights over time; errors are formal fit errors.")
+        self.tracking_panel.fit_btn.setToolTip(tr("Fit recorded model apex heights over time; errors are formal fit errors."))
         self.tracking_panel.plot.setLabel("bottom", "t (s since first recorded fit)")
         self.tracking_panel.fit_btn.clicked.connect(self._on_fit_kinematics)
         self.tracking_panel.clear_btn.clicked.connect(self._on_clear_fits)
-        card = GCSCard("Kinematics · GCS", self.tracking_panel, scroll_body=True)
+        card = GCSCard(tr("Kinematics · GCS"), self.tracking_panel, scroll_body=True)
         card.setMinimumWidth(240)
         self.kinematics_card = card
         return card
@@ -1012,9 +1020,9 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         panel = self.tracking_panel
         panel.set_source(key)
         # set_source restores the analyzer's longer button texts.
-        panel.fit_btn.setText("Fit height–time")
-        panel.clear_btn.setText("Clear fits")
-        self.kinematics_card.title_label.setText(f"Kinematics · {MODEL_LABELS[key]}")
+        panel.fit_btn.setText(tr("Fit height–time"))
+        panel.clear_btn.setText(tr("Clear fits"))
+        self.kinematics_card.title_label.setText(tr("Kinematics · {model}").format(model=tr(MODEL_LABELS[key])))
         self._refresh_fits()
 
     def _install_shortcuts(self) -> None:
@@ -1329,7 +1337,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
     def _synchronization_summary(self) -> str:
         excluded = [panel.label for panel in self.panels if panel.frames and not panel.is_synchronized()]
         if excluded:
-            return f" · {', '.join(excluded)} outside time tolerance; excluded from fitting"
+            return " · " + tr("{panels} outside time tolerance; excluded from fitting").format(panels=", ".join(excluded))
         offsets = [abs(panel.time_offset_seconds()) for panel in self._active_panels()
                    if panel.time_offset_seconds() is not None]
         return f" · max |Δt| {max(offsets):.0f} s" if offsets else ""
@@ -1436,7 +1444,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
     def _pick_colour(self) -> None:
         from PySide6.QtGui import QColor
 
-        chosen = QColorDialog.getColor(QColor(*self._wireframe_colour), self, "GCS wireframe colour")
+        chosen = QColorDialog.getColor(QColor(*self._wireframe_colour), self, tr("GCS wireframe colour"))
         if chosen.isValid():
             self._wireframe_colour = (chosen.red(), chosen.green(), chosen.blue())
             self._apply_style()
@@ -1444,7 +1452,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
     def _pick_shock_colour(self) -> None:
         from PySide6.QtGui import QColor
 
-        chosen = QColorDialog.getColor(QColor(*self._shock_colour), self, "Shock wireframe colour")
+        chosen = QColorDialog.getColor(QColor(*self._shock_colour), self, tr("Shock wireframe colour"))
         if chosen.isValid():
             self._shock_colour = (chosen.red(), chosen.green(), chosen.blue())
             self._apply_style()
@@ -1634,7 +1642,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         start, end = _as_utc(start), _as_utc(end)
         problem = validate_range(start, end)
         if problem:
-            self._set_status(f"Event range: {problem}")
+            self._set_status(tr("Event range: {problem}").format(problem=backend_text(problem)))
             return
         self._requested_time = _as_utc(target_time) if target_time is not None else start + (end - start) / 2
         changed = self.event_range() != (start, end)
@@ -1644,7 +1652,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             editor.blockSignals(was)
         if changed:
             self._apply_event_range_to_channels()
-            self._set_status("Event synchronized from the analyzer. Load channels for this UTC range.")
+            self._set_status(tr("Event synchronized from the analyzer. Load channels for this UTC range."))
         else:
             self._rebuild_time_axis()
 
@@ -1676,22 +1684,23 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         start, end = self.event_range()
         problem = validate_range(start, end)
         if problem:
-            self._set_status(f"Event range: {problem}")
+            self._set_status(tr("Event range: {problem}").format(problem=backend_text(problem)))
             return
         self._apply_default_sources(start, force=False)
         started = sum(1 for panel in self.panels if panel.start_fetch())
         # Each panel's own refusal reached the status bar and is about to be
         # overwritten; keep the "no data then" ones, which the defaults can cause.
         empty = [
-            f"{panel.label}: {panel.source().label} has no data then"
+            tr("{panel}: {source} has no data then").format(panel=panel.label, source=panel.source().label)
             for panel in self.panels
             if panel.source() is not None
             and not any(panel.source_available(when) for when in panel.date_range())
         ]
         message = (
-            f"Loading JPEG2000 frames for {started} channel(s), {start:%Y-%m-%d %H:%M} → {end:%H:%M} UTC…"
+            tr("Loading JPEG2000 frames for {count} channel(s), {start:%Y-%m-%d %H:%M} → {end:%H:%M} UTC…").format(
+                count=started, start=start, end=end)
             if started
-            else "Nothing to load — every channel is busy, has an invalid range, or has no data then."
+            else tr("Nothing to load — every channel is busy, has an invalid range, or has no data then.")
         )
         self._set_status(message + "".join(f" · {note}" for note in empty))
         self._sync_busy()
@@ -1701,7 +1710,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         rather than broken."""
         busy = any(panel.is_fetching() for panel in self.panels)
         self.load_all_btn.setEnabled(not busy)
-        self.load_all_btn.setText("Loading…" if busy else "Load all")
+        self.load_all_btn.setText(tr("Loading…") if busy else tr("Load all"))
         if hasattr(self, "menu_actions"):
             self._sync_menu_actions()
         if not busy and getattr(self, "_pending_project_restore", None):
@@ -1799,7 +1808,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.pause()
         position = self._last_point_entry()
         if position is None:
-            self._set_status("No front point to undo on the displayed frames.")
+            self._set_status(tr("No front point to undo on the displayed frames."))
             return
         track = self._track()
         key, _frame, point = track.click_order.pop(position)
@@ -1808,8 +1817,9 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         track.last_refinement = None
         self._sync_all()
         self._notify_project_modified()
-        subject = "front point" if self._editing == GCS_MODEL else "shock front point"
-        self._set_status(f"Removed the last {subject}, from panel {key}.")
+        message = (tr("Removed the last front point, from panel {key}.") if self._editing == GCS_MODEL
+                   else tr("Removed the last shock front point, from panel {key}."))
+        self._set_status(message.format(key=key))
 
     def _clear_points(self) -> None:
         """Clear the edited model's points on the displayed frames."""
@@ -1859,13 +1869,15 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
 
     def _refine_scope(self, model: str, free: tuple[str, ...], upcoming: tuple[str, ...], points: int) -> str:
         names = REFINE_PARAMETER_NAMES[model]
-        text = f" · fitted {', '.join(names[name] for name in free)}"
+        text = " · " + tr("fitted {names}").format(names=", ".join(tr(names[name]) for name in free))
         if upcoming:
             needed = len(free) + len(upcoming) + 1 - points
-            text += (
-                f" · {needed} more point{'s' if needed != 1 else ''} would also fit "
-                f"{' and '.join(names[name] for name in upcoming)}"
-            )
+            extra = tr(names[upcoming[0]])
+            for name in upcoming[1:]:
+                extra = tr("{first} and {second}").format(first=extra, second=tr(names[name]))
+            text += " · " + plural(
+                needed, tr("{count} more point would also fit {names}"), tr("{count} more points would also fit {names}")
+            ).format(count=needed, names=extra)
         return text
 
     def _on_refine(self) -> None:
@@ -1878,18 +1890,21 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.pause()
         model = self._editing
         track = self._track(model)
-        name = "GCS" if model == GCS_MODEL else "Shock"
+        name = tr(MODEL_LABELS[model])
         track.last_refinement = None
         if not self._active_panels():
-            self._set_status(f"{name} refine: load the channels first — no image is inside the time tolerance.")
+            self._set_status(tr("{name} refine: load the channels first — no image is inside the time tolerance.").format(name=name))
             return
         free, upcoming, points = self._refine_plan(model)
         if not free:
-            front = "CME" if model == GCS_MODEL else "shock"
-            self._set_status(
-                f"{name} refine: click at least 2 points along the {front} front on the images "
-                f"(left-click adds, right-click removes the panel's last) — {points} so far."
+            message = (
+                tr("GCS refine: click at least 2 points along the CME front on the images (left-click "
+                   "adds, right-click removes the panel's last) — {points} so far.")
+                if model == GCS_MODEL else
+                tr("Shock refine: click at least 2 points along the shock front on the images (left-click "
+                   "adds, right-click removes the panel's last) — {points} so far.")
             )
+            self._set_status(message.format(points=points))
             return
         try:
             if model == GCS_MODEL:
@@ -1897,17 +1912,17 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             else:
                 result = refine_shock(self._viewpoints(model), self.shock_parameters(), free=free)
         except ValueError as exc:
-            self._set_status(f"{name} refine: {exc}")
+            self._set_status(tr("{name} refine: {error}").format(name=name, error=exc))
             return
         if not result.converged:
-            self._set_status(f"{name} refine did not converge; retained the previous parameters. {result.message}")
+            self._set_status(tr("{name} refine did not converge; retained the previous parameters. {message}").format(name=name, message=backend_text(result.message)))
             return
         track.last_refinement = result
         track.params = result.parameters
         self._forget_recorded_note(model)
         self._sync_all()
         self._notify_project_modified()
-        self._set_status(result.message + self._refine_scope(model, free, upcoming, points))
+        self._set_status(backend_text(result.message) + self._refine_scope(model, free, upcoming, points))
 
     def _on_commit(self) -> None:
         """Record the edited model's current fit at the current shared time."""
@@ -1919,13 +1934,13 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         when = self._shared_time
         active = self._active_panels()
         if when is None or not active:
-            self._set_status("Nothing to commit — load a dated channel within the synchronization tolerance.")
+            self._set_status(tr("Nothing to commit — load a dated channel within the synchronization tolerance."))
             return
         recorded_time = self._recorded_time_for_current_frames(model)
         if recorded_time is not None and recorded_time != when:
             self._set_status(
-                f"These same observations are already recorded at {recorded_time:%Y-%m-%d %H:%M:%S} UTC. "
-                "Return to that time to update the fit; repeated images are not independent height-time samples."
+                tr("These same observations are already recorded at {recorded_time:%Y-%m-%d %H:%M:%S} UTC. Return "
+                   "to that time to update the fit; repeated images are not independent height-time samples.").format(recorded_time=recorded_time)
             )
             return
         params = self._model_parameters(model)
@@ -1967,8 +1982,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self._notify_project_modified()
         subject = "" if model == GCS_MODEL else "shock "
         self._set_status(
-            f"Committed {subject}{when:%H:%M:%S} → apex {params.height_rsun:.2f} R☉ "
-            f"({len(track.fits)} frame(s) recorded)."
+            tr("Committed {subject}{when:%H:%M:%S} → apex {height_rsun:.2f} R☉ ({count} frame(s) recorded).").format(subject=subject, when=when, height_rsun=params.height_rsun, count=len(track.fits))
         )
 
     def _recorded_time_for_current_frames(self, model: str | None = None) -> datetime | None:
@@ -2025,7 +2039,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self._forget_recorded_note(self._editing)
         self._refresh_fits()
         self._notify_project_modified()
-        self._set_status(f"Recorded {'GCS' if self._editing == GCS_MODEL else 'shock'} fits cleared.")
+        self._set_status(tr("Recorded GCS fits cleared.") if self._editing == GCS_MODEL else tr("Recorded shock fits cleared."))
 
     def _on_fit_kinematics(self) -> None:
         """Fit the edited model's apex height(t) for model-dependent radial kinematics."""
@@ -2033,11 +2047,11 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
 
         entries = sorted(self._track().fits.values(), key=lambda item: item[0])
         if len(entries) < 2:
-            self._set_status("A height-time fit needs commits at two or more times.")
+            self._set_status(tr("A height-time fit needs commits at two or more times."))
             return
         times = [entry[0] for entry in entries]
         if max(times) <= min(times):
-            self._set_status("Every commit shares one time — there is no speed to fit.")
+            self._set_status(tr("Every commit shares one time — there is no speed to fit."))
             return
         seconds = [(when - times[0]).total_seconds() for when in times]
         try:
@@ -2047,14 +2061,15 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
                 order=self.tracking_panel.fit_order(),
             )
         except ValueError as exc:
-            self._set_status(f"Fit: {exc}")
+            self._set_status(tr("Fit: {error}").format(error=exc))
             return
         self.tracking_panel.show_fit(fit)
-        subject = "" if self._editing == GCS_MODEL else "shock-apex "
-        self._set_status(
-            f"3-D model-dependent (de-projected) {subject}kinematics over {len(entries)} commit(s): "
-            + self.tracking_panel.fit_summary(fit, noun="commits")
+        message = (
+            tr("3-D model-dependent (de-projected) kinematics over {count} commit(s): {fit}")
+            if self._editing == GCS_MODEL else
+            tr("3-D model-dependent (de-projected) shock-apex kinematics over {count} commit(s): {fit}")
         )
+        self._set_status(message.format(count=len(entries), fit=self.tracking_panel.fit_summary(fit, noun="commits")))
 
     # ---------------------------------------------------------------- status
     def _on_panel_status(self, text: str) -> None:
@@ -2080,21 +2095,23 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.undo_point_btn.setEnabled(self._last_point_entry() is not None)
         synchronization = self._synchronization_summary()
         # Which recorded shells are drawn leads: they change with every step.
-        notes = [f"{'Shell' if key == GCS_MODEL else 'Shock'}: {self._recorded_notes[key]}"
+        shown = {GCS_MODEL: tr("Shell"), SHOCK_MODEL: tr("Shock")}
+        notes = [f"{shown[key]}: {backend_text(self._recorded_notes[key])}"
                  for key in (GCS_MODEL, SHOCK_MODEL) if key in self._recorded_notes]
         playback = ""
         if notes:
             playback = ("▶ " if self._play_timer.isActive() else "") + " · ".join(notes) + " · "
-        point_text = "point(s) clicked" if self._editing == GCS_MODEL else "shock point(s) clicked"
+        point_text = (tr("{count} point(s) clicked") if self._editing == GCS_MODEL
+                      else tr("{count} shock point(s) clicked")).format(count=clicks)
         if not active:
-            self._set_status(playback + "No synchronized viewpoint with valid WCS. "
-                             "Set the UTC event range and load channels." + synchronization)
+            self._set_status(playback + tr("No synchronized viewpoint with valid WCS. "
+                                           "Set the UTC event range and load channels.") + synchronization)
             return
         if len(active) < 2:
             self._set_status(
-                playback + f"{len(active)} viewpoint(s) · {clicks} {point_text} — "
-                "one view cannot constrain the propagation direction, so it is held fixed. "
-                "Load at least one more channel." + synchronization
+                playback + tr("{count} viewpoint(s) · {points} — one view cannot constrain the propagation "
+                              "direction, so it is held fixed. Load at least one more channel."
+                              ).format(count=len(active), points=point_text) + synchronization
             )
             return
         separations = [
@@ -2106,16 +2123,15 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         note = ""
         if not any(MIN_USEFUL_SEPARATION_DEG <= value <= 180.0 - MIN_USEFUL_SEPARATION_DEG
                    for value in separations):
-            note = " — viewing geometry cannot constrain direction; it is held fixed"
+            note = " — " + tr("viewing geometry cannot constrain direction; it is held fixed")
         elif sum(bool(track.clicks[panel.label]) for panel in active) < 2:
-            note = " — add front points in separated views to refine direction"
-        message = f"{len(active)} viewpoints · separations {summary} · {clicks} {point_text}{note}{synchronization}"
+            note = " — " + tr("add front points in separated views to refine direction")
+        message = tr("{count} viewpoints · separations {summary} · {points}").format(
+            count=len(active), summary=summary, points=point_text) + note + synchronization
         stuck = [panel.label for panel in self.panels if panel.frames and not panel.can_difference()]
         if stuck and self._difference_mode() != "raw":
-            message += (
-                f" — panel {', '.join(stuck)} has one frame, so it cannot difference; "
-                "widen its date range and load again"
-            )
+            message += " — " + tr("panel {panels} has one frame, so it cannot difference; "
+                                  "widen its date range and load again").format(panels=", ".join(stuck))
         self._set_status(playback + message)
 
     # ----------------------------------------------------------------- close

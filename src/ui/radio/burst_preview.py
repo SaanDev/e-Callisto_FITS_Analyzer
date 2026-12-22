@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from src.backend.radio import callisto_cache
 from src.backend.radio.callisto_archive import build_archive_session, source_label
+from src.ui.common.i18n import tr
 
 if TYPE_CHECKING:
     from src.ui.downloads.callisto_downloader import CallistoEventCandidate
@@ -54,13 +55,13 @@ class BurstPreviewWorker(QObject):
             self._check_cancelled()
             if not count:
                 raise ValueError("Select at least one FITS file to preview.")
-            self.progress.emit(0, total, "Preparing selected FITS files...")
+            self.progress.emit(0, total, tr("Preparing selected FITS files..."))
             with build_archive_session() as session:
                 for index, candidate in enumerate(self.candidates):
                     self._check_cancelled()
                     self.progress.emit(
                         index * 900, total,
-                        f"Preparing {candidate.filename} ({index + 1}/{count})...",
+                        tr("Preparing {filename} ({index}/{count})...").format(filename=candidate.filename, index=index + 1, count=count),
                     )
 
                     def report_progress(fraction, message):
@@ -87,7 +88,7 @@ class BurstPreviewWorker(QObject):
                         errors.append(f"{candidate.filename}: {exc}")
                     self.progress.emit(
                         (index + 1) * 900, total,
-                        f"Prepared {index + 1} of {count} FITS files.",
+                        tr("Prepared {index} of {count} FITS files.").format(index=index + 1, count=count),
                     )
 
             self._check_cancelled()
@@ -96,7 +97,7 @@ class BurstPreviewWorker(QObject):
                     "None of the selected files could be prepared.\n\n"
                     + "\n".join(errors[:8])
                 )
-            self.progress.emit(count * 900, total, "Building preview...")
+            self.progress.emit(count * 900, total, tr("Building preview..."))
             self._check_cancelled()
             panels, panel_errors = build_preview_panels(local_files)
             self._check_cancelled()
@@ -109,7 +110,7 @@ class BurstPreviewWorker(QObject):
             except Exception:
                 pass
             self._check_cancelled()
-            self.progress.emit(total, total, "Preview ready.")
+            self.progress.emit(total, total, tr("Preview ready."))
             self.finished.emit({
                 "panels": panels,
                 "errors": errors,

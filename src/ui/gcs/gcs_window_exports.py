@@ -33,6 +33,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 from src.ui.common.gui_shared import pick_export_path
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 
 #: Model keys, as in ``src.ui.gcs.gcs_fitting_window`` (not imported: it imports this module).
 _GCS = "gcs"
@@ -124,7 +126,7 @@ class GCSWindowExports:
     def _exports_blocked(self) -> str:
         """Why a movie or report cannot start now, or an empty string."""
         if any(panel.is_fetching() for panel in self.panels):
-            return "Wait for the channels to finish loading (or cancel the downloads) first."
+            return tr("Wait for the channels to finish loading (or cancel the downloads) first.")
         return ""
 
     # ------------------------------------------------------------ time travel
@@ -179,7 +181,7 @@ class GCSWindowExports:
 
     # ---------------------------------------------------------------- progress
     def _progress_dialog(self, title: str, maximum: int) -> QProgressDialog:
-        dialog = QProgressDialog(title, "Cancel", 0, max(1, int(maximum)), self)
+        dialog = QProgressDialog(title, tr("Cancel"), 0, max(1, int(maximum)), self)
         dialog.setWindowTitle(title)
         # Application-modal: another window must not move this one's event or
         # time while an export steps through it.
@@ -195,7 +197,7 @@ class GCSWindowExports:
             if total is not None and total != dialog.maximum():
                 dialog.setMaximum(max(1, int(total)))
             if text:
-                dialog.setLabelText(str(text))
+                dialog.setLabelText(backend_text(text))
             dialog.setValue(min(int(done), dialog.maximum()))
             QApplication.processEvents()
 
@@ -214,16 +216,16 @@ class GCSWindowExports:
         self.pause()
         stamp = f"_{self._shared_time:%Y%m%d_%H%M%S}" if self._shared_time is not None else ""
         path, _ext = pick_export_path(
-            self, "Save GCS viewpoints", f"cme_gcs_viewpoints{stamp}.png", FIGURE_EXPORT_FILTERS
+            self, tr("Save GCS viewpoints"), f"cme_gcs_viewpoints{stamp}.png", FIGURE_EXPORT_FILTERS
         )
         if not path:
             return
         try:
             written = self.write_snapshot(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Snapshot failed", str(exc))
+            QMessageBox.warning(self, tr("Snapshot failed"), str(exc))
             return
-        self._set_status(f"Viewpoint snapshot saved: {written.name}. Export analysis JSON for numerical provenance.")
+        self._set_status(tr("Viewpoint snapshot saved: {name}. Export analysis JSON for numerical provenance.").format(name=written.name))
 
     # ------------------------------------------------------------------- movie
     def write_movie(
@@ -258,42 +260,42 @@ class GCSWindowExports:
     def _export_movie(self) -> None:
         self.pause()
         blocked = self._exports_blocked() or (
-            "" if len(self._time_axis) > 1 else "Load the channels first: a movie needs at least two time steps."
+            "" if len(self._time_axis) > 1 else tr("Load the channels first: a movie needs at least two time steps.")
         )
         if blocked:
             self._set_status(blocked)
             return
         start = self._time_axis[0]
         path, _ext = pick_export_path(
-            self, "Export GCS movie", f"cme_gcs_movie_{start:%Y%m%d_%H%M}.mp4", "MP4 (*.mp4);;GIF (*.gif)"
+            self, tr("Export GCS movie"), f"cme_gcs_movie_{start:%Y%m%d_%H%M}.mp4", "MP4 (*.mp4);;GIF (*.gif)"
         )
         if not path:
             return
         if Path(path).suffix.lower() == ".mp4" and not _ffmpeg_available():
             answer = QMessageBox.question(
                 self,
-                "MP4 unavailable",
-                "MP4 export needs the 'imageio-ffmpeg' package, which isn't available.\n\nSave a GIF instead?",
+                tr("MP4 unavailable"),
+                tr("MP4 export needs the 'imageio-ffmpeg' package, which isn't available.\n\nSave a GIF instead?"),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.Yes,
             )
             if answer != QMessageBox.Yes:
                 return
             path = str(Path(path).with_suffix(".gif"))
-        dialog = self._progress_dialog("Rendering the GCS movie…", len(self._time_axis))
+        dialog = self._progress_dialog(tr("Rendering the GCS movie…"), len(self._time_axis))
         progress, cancelled = self._progress_callbacks(dialog)
         try:
             written = self.write_movie(path, fps=float(self.fps_spin.value()), progress_cb=progress, cancel_cb=cancelled)
         except (OSError, ValueError, RuntimeError) as exc:
             dialog.close()
-            QMessageBox.warning(self, "Movie export failed", str(exc))
+            QMessageBox.warning(self, tr("Movie export failed"), str(exc))
             return
         dialog.close()
         if written is None:
-            self._set_status("Movie export cancelled.")
+            self._set_status(tr("Movie export cancelled."))
         else:
             self._set_status(
-                f"Movie saved: {Path(written).name} — {len(self._time_axis)} frames at {self.fps_spin.value()} fps."
+                tr("Movie saved: {name} — {count} frames at {value} fps.").format(name=Path(written).name, count=len(self._time_axis), value=self.fps_spin.value())
             )
 
     # ------------------------------------------------------------------ report
@@ -388,7 +390,7 @@ class GCSWindowExports:
         times = sorted(set(gcs.fits) | set(shock.fits))
         total = len(times) + 2
         if progress_cb is not None:
-            progress_cb(0, total, "Drawing the viewpoints on screen…")
+            progress_cb(0, total, tr("Drawing the viewpoints on screen…"))
 
         loaded = any(panel.frames for panel in self.panels)
         current = self._report_image() if loaded else None
@@ -439,7 +441,7 @@ class GCSWindowExports:
             archived_shock=dict(shock.archived_fits),
         )
         if progress_cb is not None:
-            progress_cb(1, total, "Drawing the recorded fits…")
+            progress_cb(1, total, tr("Drawing the recorded fits…"))
         check_cancel()
 
         figures: dict[datetime, bytes | None] = {}
@@ -462,7 +464,7 @@ class GCSWindowExports:
                         figures[when] = None
                         notes[when] = "The images this fit was recorded from are no longer loaded."
                     if progress_cb is not None:
-                        progress_cb(1 + number, total, f"Drawing recorded fit {number} of {len(times)}…")
+                        progress_cb(1 + number, total, tr("Drawing recorded fit {number} of {count}…").format(number=number, count=len(times)))
         else:
             for when in times:
                 figures[when] = None
@@ -502,24 +504,24 @@ class GCSWindowExports:
             return
         start, _end = self.event_range()
         path, _ext = pick_export_path(
-            self, "Export GCS fitting report", f"cme_gcs_report_{start:%Y%m%d_%H%M}.pdf", "PDF (*.pdf)"
+            self, tr("Export GCS fitting report"), f"cme_gcs_report_{start:%Y%m%d_%H%M}.pdf", "PDF (*.pdf)"
         )
         if not path:
             return
         times = set(self._tracks[_GCS].fits) | set(self._tracks[_SHOCK].fits)
-        dialog = self._progress_dialog("Writing the GCS fitting report…", len(times) + 3)
+        dialog = self._progress_dialog(tr("Writing the GCS fitting report…"), len(times) + 3)
         progress, cancelled = self._progress_callbacks(dialog)
         try:
             result = self.write_report(path, progress_cb=progress, cancel_cb=cancelled)
         except (OSError, ValueError, RuntimeError) as exc:
             dialog.close()
-            QMessageBox.warning(self, "Report export failed", str(exc))
+            QMessageBox.warning(self, tr("Report export failed"), str(exc))
             return
         dialog.close()
         if result is None:
-            self._set_status("Report export cancelled.")
+            self._set_status(tr("Report export cancelled."))
         else:
-            self._set_status(f"Fitting report saved: {Path(result.path).name} ({result.figures_written} figures).")
+            self._set_status(tr("Fitting report saved: {name} ({figures_written} figures).").format(name=Path(result.path).name, figures_written=result.figures_written))
 
 
 def _ffmpeg_available() -> bool:

@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from matplotlib.path import Path
 from matplotlib.widgets import LassoSelector
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -37,6 +37,8 @@ from PySide6.QtWidgets import (
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
 from src.backend.radio.radio_figures import fit_graph_figure
 from src.backend.radio.ridge_tracking import DRIFT_ANY, DRIFT_FALLING, RidgeSettings, track_ridge
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 from src.ui.radio.dialogs.analyze_dialog import AnalyzeDialog
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.radio.dialogs.session_header import SessionHeader
@@ -49,7 +51,7 @@ class MaxIntensityPlotDialog(QDialog):
     requestOpenAnalyzer = Signal(dict)
     #: The user picked another named analysis session in the header.
     sessionSwitchRequested = Signal(str)
-    _WINDOW_TITLE = "Maximum Intensities for Each Time Channel"
+    _WINDOW_TITLE = QT_TRANSLATE_NOOP("", "Maximum Intensities for Each Time Channel")
 
     def __init__(
         self,
@@ -62,7 +64,7 @@ class MaxIntensityPlotDialog(QDialog):
         time_seconds=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle(self._WINDOW_TITLE)
+        self.setWindowTitle(tr(self._WINDOW_TITLE))
         fit_window_to_screen(self, 1000, 700, grow_fraction=0.6)
         self.filename = filename
         self._session_name = ""
@@ -96,21 +98,21 @@ class MaxIntensityPlotDialog(QDialog):
         self._redraw_points("Maximum Intensity for Each Time Channel")
 
         # Buttons
-        self.select_button = QPushButton("Select Outliers")
-        self.remove_button = QPushButton("Remove Outliers")
+        self.select_button = QPushButton(tr("Select Outliers"))
+        self.remove_button = QPushButton(tr("Remove Outliers"))
 
-        self.fundamental_radio = QRadioButton("Fundamental")
-        self.harmonic_radio = QRadioButton("Harmonic")
+        self.fundamental_radio = QRadioButton(tr("Fundamental"))
+        self.harmonic_radio = QRadioButton(tr("Harmonic"))
         self.fundamental_radio.setChecked(True)
 
         self.mode_group = QButtonGroup(self)
         self.mode_group.addButton(self.fundamental_radio)
         self.mode_group.addButton(self.harmonic_radio)
 
-        self.analyze_button = QPushButton("Analyze Burst")
-        self.select_button.setToolTip("Use Lasso tool to select points to remove")
-        self.remove_button.setToolTip("Remove previously selected outliers")
-        self.analyze_button.setToolTip("Fit the points and estimate the shock parameters in the Analyzer")
+        self.analyze_button = QPushButton(tr("Analyze Burst"))
+        self.select_button.setToolTip(tr("Use Lasso tool to select points to remove"))
+        self.remove_button.setToolTip(tr("Remove previously selected outliers"))
+        self.analyze_button.setToolTip(tr("Fit the points and estimate the shock parameters in the Analyzer"))
         self.analyze_button.setProperty("primary", True)
         self.select_button.clicked.connect(self.activate_lasso)
         self.remove_button.clicked.connect(self.remove_selected_outliers)
@@ -118,14 +120,14 @@ class MaxIntensityPlotDialog(QDialog):
         self.harmonic_radio.toggled.connect(self._on_mode_toggled)
         self.analyze_button.clicked.connect(self.open_analyze_window)
 
-        self.track_ridge_button = QPushButton("Track Ridge")
+        self.track_ridge_button = QPushButton(tr("Track Ridge"))
         self.track_ridge_button.setToolTip(
-            "Follow the burst's peak frequency column by column, starting from the brightest point\n"
-            "(or from the point picked with 'Pick Start'), and use it in place of the per-column maxima."
+            tr("Follow the burst's peak frequency column by column, starting from the brightest point\n"
+               "(or from the point picked with 'Pick Start'), and use it in place of the per-column maxima.")
         )
-        self.ridge_start_button = QPushButton("Pick Start")
+        self.ridge_start_button = QPushButton(tr("Pick Start"))
         self.ridge_start_button.setCheckable(True)
-        self.ridge_start_button.setToolTip("Click a point on the burst to start tracking there instead of the brightest point.")
+        self.ridge_start_button.setToolTip(tr("Click a point on the burst to start tracking there instead of the brightest point."))
         self.track_ridge_button.clicked.connect(self.track_ridge)
         self.ridge_start_button.toggled.connect(self._on_ridge_start_toggled)
 
@@ -146,38 +148,38 @@ class MaxIntensityPlotDialog(QDialog):
 
         # Status bar
         self.status = QStatusBar()
-        self.status.showMessage("Ready")
+        self.status.showMessage(tr("Ready"))
         self.set_auto_outlier_mode(self._auto_outlier_mode)
 
         # Menubar
         menubar = QMenuBar(self)
-        file_menu = menubar.addMenu("File")
-        self.save_action = QAction("Save As", self)
-        self.export_action = QAction("Export As", self)
+        file_menu = menubar.addMenu(tr("File"))
+        self.save_action = QAction(tr("Save As"), self)
+        self.export_action = QAction(tr("Export As"), self)
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.export_action)
         self.save_action.triggered.connect(self.save_as_csv)
         self.export_action.triggered.connect(self.export_figure)
 
-        edit_menu = menubar.addMenu("Edit")
-        reset_action = QAction("Reset All", self)
+        edit_menu = menubar.addMenu(tr("Edit"))
+        reset_action = QAction(tr("Reset All"), self)
         edit_menu.addAction(reset_action)
         reset_action.triggered.connect(self.reset_all)
-        self.restore_maxima_action = QAction("Restore Per-Column Maxima", self)
+        self.restore_maxima_action = QAction(tr("Restore Per-Column Maxima"), self)
         self.restore_maxima_action.setEnabled(False)
         edit_menu.addAction(self.restore_maxima_action)
         self.restore_maxima_action.triggered.connect(self.restore_per_column_maxima)
 
-        analyze_menu = menubar.addMenu("Analyze")
-        analyze_action = QAction("Open Analyzer", self)
+        analyze_menu = menubar.addMenu(tr("Analyze"))
+        analyze_action = QAction(tr("Open Analyzer"), self)
         analyze_menu.addAction(analyze_action)
         analyze_action.triggered.connect(self.open_analyze_window)
-        self.ridge_settings_action = QAction("Ridge Tracking Settings...", self)
+        self.ridge_settings_action = QAction(tr("Ridge Tracking Settings..."), self)
         analyze_menu.addAction(self.ridge_settings_action)
         self.ridge_settings_action.triggered.connect(self.edit_ridge_settings)
 
-        about_menu = menubar.addMenu("About")
-        about_action = QAction("About", self)
+        about_menu = menubar.addMenu(tr("About"))
+        about_action = QAction(tr("About"), self)
         about_action.setMenuRole(QAction.NoRole)
         about_menu.addAction(about_action)
         about_action.triggered.connect(self.show_about_dialog)
@@ -222,7 +224,7 @@ class MaxIntensityPlotDialog(QDialog):
     def set_auto_outlier_mode(self, enabled: bool):
         self._auto_outlier_mode = bool(enabled)
         if self._auto_outlier_mode:
-            self.status.showMessage("Auto outlier cleaning enabled for isolated burst; manual outlier tools remain available.", 3500)
+            self.status.showMessage(tr("Auto outlier cleaning enabled for isolated burst; manual outlier tools remain available."), 3500)
 
     def _redraw_points(self, title: str):
         self.canvas.ax.clear()
@@ -261,7 +263,7 @@ class MaxIntensityPlotDialog(QDialog):
 
     def _update_session_title(self) -> None:
         name = str(getattr(self, "_session_name", "") or "")
-        base = self._WINDOW_TITLE
+        base = tr(self._WINDOW_TITLE)
         self.setWindowTitle(f"{base} — {name}" if name else base)
 
     def restore_session(self, session: dict, *, emit_change: bool = False):
@@ -341,7 +343,7 @@ class MaxIntensityPlotDialog(QDialog):
                 self.lasso.disconnect_events()
                 self.lasso = None
             self._ridge_seed_cid = self.canvas.mpl_connect("button_press_event", self._on_ridge_seed_click)
-            self.status.showMessage("Click a point on the burst to start tracking from there.", 5000)
+            self.status.showMessage(tr("Click a point on the burst to start tracking from there."), 5000)
 
     def _on_ridge_seed_click(self, event) -> None:
         if event.inaxes is not self.canvas.ax or event.xdata is None or event.ydata is None:
@@ -350,8 +352,7 @@ class MaxIntensityPlotDialog(QDialog):
         self.ridge_start_button.setChecked(False)
         self._draw_ridge_seed()
         self.status.showMessage(
-            f"Tracking will start near t = {self._ridge_seed[0]:.2f} s, f = {self._ridge_seed[1]:.2f} MHz. "
-            "Press Track Ridge.",
+            tr("Tracking will start near t = {time:.2f} s, f = {frequency:.2f} MHz. Press Track Ridge.").format(time=self._ridge_seed[0], frequency=self._ridge_seed[1]),
             6000,
         )
 
@@ -376,13 +377,13 @@ class MaxIntensityPlotDialog(QDialog):
     def track_ridge(self) -> bool:
         """Replace the points with the burst ridge followed through the spectrum."""
         if self._ridge_source is None:
-            self.status.showMessage("Ridge tracking needs the dynamic spectrum; reopen this window from the main plot.", 5000)
+            self.status.showMessage(tr("Ridge tracking needs the dynamic spectrum; reopen this window from the main plot."), 5000)
             return False
         data, freq_arr, time_arr = self._ridge_source
         try:
             result = track_ridge(data, freq_arr, seed=self._ridge_seed_index(), settings=self._ridge_settings)
         except ValueError as exc:
-            QMessageBox.warning(self, "Track Ridge", str(exc))
+            QMessageBox.warning(self, tr("Track Ridge"), str(exc))
             return False
 
         if self._pre_ridge_points is None:
@@ -397,11 +398,10 @@ class MaxIntensityPlotDialog(QDialog):
         self._draw_ridge_seed()
         self._sync_ridge_controls()
         message = (
-            f"Tracked {result.count} points from t = {self.time_seconds[0]:.2f} s "
-            f"to {self.time_seconds[-1]:.2f} s."
+            tr("Tracked {count} points from t = {start:.2f} s to {end:.2f} s.").format(count=result.count, start=self.time_seconds[0], end=self.time_seconds[-1])
         )
         if result.warnings:
-            message += " " + " ".join(result.warnings)
+            message += " " + " ".join(backend_text(warning) for warning in result.warnings)
         self.status.showMessage(message, 6000)
         self._emit_session_changed()
         return True
@@ -416,34 +416,34 @@ class MaxIntensityPlotDialog(QDialog):
         self._analyzer_state = None
         self._redraw_points("Maximum Intensity for Each Time Channel")
         self._sync_ridge_controls()
-        self.status.showMessage("Restored the per-column maxima.", 3000)
+        self.status.showMessage(tr("Restored the per-column maxima."), 3000)
         self._emit_session_changed()
 
     def edit_ridge_settings(self) -> bool:
         dialog = QDialog(self)
-        dialog.setWindowTitle("Ridge Tracking Settings")
+        dialog.setWindowTitle(tr("Ridge Tracking Settings"))
         form = QFormLayout(dialog)
 
         window_spin = QSpinBox(dialog)
         window_spin.setRange(1, 100)
         window_spin.setValue(int(self._ridge_settings.search_channels))
-        window_spin.setToolTip("How many channels the ridge may move between two consecutive time columns.")
+        window_spin.setToolTip(tr("How many channels the ridge may move between two consecutive time columns."))
         threshold_spin = QDoubleSpinBox(dialog)
         threshold_spin.setRange(0.0, 50.0)
         threshold_spin.setDecimals(1)
         threshold_spin.setSingleStep(0.5)
         threshold_spin.setValue(float(self._ridge_settings.threshold_sigma))
-        threshold_spin.setToolTip("A column counts when its peak is this many robust standard deviations above the background.")
+        threshold_spin.setToolTip(tr("A column counts when its peak is this many robust standard deviations above the background."))
         gap_spin = QSpinBox(dialog)
         gap_spin.setRange(0, 1000)
         gap_spin.setValue(int(self._ridge_settings.max_gap))
-        gap_spin.setToolTip("Columns in a row below the threshold before tracking stops.")
-        falling_check = QCheckBox("Only follow drift to lower frequency", dialog)
+        gap_spin.setToolTip(tr("Columns in a row below the threshold before tracking stops."))
+        falling_check = QCheckBox(tr("Only follow drift to lower frequency"), dialog)
         falling_check.setChecked(self._ridge_settings.drift == DRIFT_FALLING)
 
-        form.addRow("Search window (channels):", window_spin)
-        form.addRow("Threshold (σ):", threshold_spin)
-        form.addRow("Allowed gap (columns):", gap_spin)
+        form.addRow(tr("Search window (channels):"), window_spin)
+        form.addRow(tr("Threshold (σ):"), threshold_spin)
+        form.addRow(tr("Allowed gap (columns):"), gap_spin)
         form.addRow(falling_check)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=dialog)
         buttons.accepted.connect(dialog.accept)
@@ -477,11 +477,11 @@ class MaxIntensityPlotDialog(QDialog):
         if self.lasso:
             self.lasso.disconnect_events()
             self.lasso = None
-        self.status.showMessage(f"{np.sum(self.selected_mask)} points selected", 3000)
+        self.status.showMessage(tr("{count} points selected").format(count=np.sum(self.selected_mask)), 3000)
 
     def remove_selected_outliers(self):
         if not np.any(self.selected_mask):
-            self.status.showMessage("No points selected for removal", 3000)
+            self.status.showMessage(tr("No points selected for removal"), 3000)
             return
 
         self.time_channels = self.time_channels[~self.selected_mask]
@@ -491,7 +491,7 @@ class MaxIntensityPlotDialog(QDialog):
         self._analyzer_state = None
 
         self._redraw_points("Filtered Max Intensities")
-        self.status.showMessage("Selected outliers removed", 3000)
+        self.status.showMessage(tr("Selected outliers removed"), 3000)
         self._emit_session_changed()
 
     def session_state(self) -> dict:
@@ -519,11 +519,11 @@ class MaxIntensityPlotDialog(QDialog):
         self._ridge_seed = None
         self.ridge_start_button.setChecked(False)
         self._redraw_points("Maximum Intensity for Each Time Channel")
-        self.status.showMessage("Reset selections.", 3000)
+        self.status.showMessage(tr("Reset selections."), 3000)
         self._emit_session_changed()
 
     def save_as_csv(self):
-        file_path, _ = QFileDialog.getSaveFileName(self, "Save CSV File", "", "CSV files (*.csv)")
+        file_path, _ = QFileDialog.getSaveFileName(self, tr("Save CSV File"), "", "CSV files (*.csv)")
         if not file_path:
             return
 
@@ -533,14 +533,14 @@ class MaxIntensityPlotDialog(QDialog):
                 writer.writerow(["Time Channel", "Time (s)", "Frequency (MHz)"])
                 for channel, time_s, fval in zip(self.time_channels, self.time_seconds, self.freqs):
                     writer.writerow([channel, time_s, fval])
-            self.status.showMessage(f"Saved to {file_path}", 3000)
+            self.status.showMessage(tr("Saved to {file_path}").format(file_path=file_path), 3000)
         except Exception as e:
-            self.status.showMessage(f"Error: {e}", 3000)
+            self.status.showMessage(tr("Error: {error}").format(error=e), 3000)
 
     def export_figure(self):
 
         if not self.filename:
-            QMessageBox.warning(self, "No File Loaded", "Load a FITS file before exporting.")
+            QMessageBox.warning(self, tr("No File Loaded"), tr("Load a FITS file before exporting."))
             return
 
         base_name = self.filename.split(".")[0]
@@ -551,7 +551,7 @@ class MaxIntensityPlotDialog(QDialog):
 
         file_path, ext = pick_export_path(
             self,
-            "Export Figure",
+            tr("Export Figure"),
             default_name,
             FIGURE_EXPORT_FILTERS,
             default_filter="PNG (*.png)"
@@ -563,9 +563,9 @@ class MaxIntensityPlotDialog(QDialog):
         if sys.platform.startswith("win") and file_path.lower().startswith("c:\\program files"):
             QMessageBox.warning(
                 self,
-                "Permission Denied",
-                "Windows does not allow saving files inside Program Files.\n"
-                "Please choose another folder such as Documents or Desktop."
+                tr("Permission Denied"),
+                tr("Windows does not allow saving files inside Program Files.\n"
+                   "Please choose another folder such as Documents or Desktop.")
             )
             return
 
@@ -579,10 +579,10 @@ class MaxIntensityPlotDialog(QDialog):
 
             save_figure(self.origin_figure(), file_path, tight=True)
 
-            QMessageBox.information(self, "Export Complete", f"Figure saved:\n{file_path}")
+            QMessageBox.information(self, tr("Export Complete"), tr("Figure saved:\n{file_path}").format(file_path=file_path))
 
         except Exception as e:
-            QMessageBox.critical(self, "Export Failed", f"An error occurred:\n{e}")
+            QMessageBox.critical(self, tr("Export Failed"), tr("An error occurred:\n{error}").format(error=e))
 
     def origin_figure(self):
         """The points on show as an OriginPro graph, for Export; the window keeps its look."""
@@ -598,12 +598,10 @@ class MaxIntensityPlotDialog(QDialog):
     def show_about_dialog(self):
         QMessageBox.information(
             self,
-            f"About {APP_NAME}",
-            f"{APP_NAME} version {APP_VERSION}.\n\n"
-            "Developed by Sahan S Liyanage\n\n"
-            "Astronomical and Space Science Unit\n"
-            "University of Colombo, Sri Lanka\n\n"
-            "2026©Copyright, All Rights Reserved."
+            tr("About {app}").format(app=APP_NAME),
+            tr("{app} version {version}.\n\nDeveloped by Sahan S Liyanage\n\n"
+               "Astronomical and Space Science Unit\nUniversity of Colombo, Sri Lanka\n\n"
+               "2026©Copyright, All Rights Reserved.").format(app=APP_NAME, version=APP_VERSION)
         )
 
     def open_analyze_window(self, fundamental=None, harmonic=None):

@@ -49,6 +49,7 @@ from src.backend.solar.helioviewer import (
     fetch_preview,
 )
 from src.ui.common.gui_shared import fit_window_to_screen, screen_available_geometry
+from src.ui.common.i18n import tr
 
 _PREVIEW_PX = 512
 
@@ -120,7 +121,7 @@ class HelioviewerPreviewDialog(QDialog):
         super().__init__(parent)
         self.theme = theme
         self._instrument = str(instrument or DEFAULT_INSTRUMENT).strip().upper()
-        self.setWindowTitle(f"SOHO/{self._instrument} Near-Real-Time Preview (Helioviewer)")
+        self.setWindowTitle(tr("SOHO/{instrument} Near-Real-Time Preview (Helioviewer)").format(instrument=self._instrument))
         fit_window_to_screen(self, 640, 820)
 
         self._preview: HelioviewerPreview | None = None
@@ -152,18 +153,18 @@ class HelioviewerPreviewDialog(QDialog):
 
         top = QHBoxLayout()
         # LASCO picks a detector, EIT a passband, so the label follows the source.
-        top.addWidget(QLabel("Passband:" if self._instrument == "EIT" else "Detector:"))
+        top.addWidget(QLabel(tr("Passband:") if self._instrument == "EIT" else tr("Detector:")))
         self.detector_combo = QComboBox()
         for channel in channels_for(self._instrument):
             self.detector_combo.addItem(display_name(self._instrument, channel), userData=channel)
         top.addWidget(self.detector_combo)
         top.addStretch(1)
-        self.refresh_btn = QPushButton("Latest Frame")
-        self.refresh_btn.setToolTip("Reload the newest available quicklook still.")
+        self.refresh_btn = QPushButton(tr("Latest Frame"))
+        self.refresh_btn.setToolTip(tr("Reload the newest available quicklook still."))
         top.addWidget(self.refresh_btn)
         layout.addLayout(top)
 
-        self.image_label = QLabel("Loading...")
+        self.image_label = QLabel(tr("Loading..."))
         self.image_label.setAlignment(Qt.AlignCenter)
         # The full 512 px preview forces the dialog taller than a small laptop
         # screen; let the label shrink and rescale the pixmap to fit instead.
@@ -184,11 +185,11 @@ class HelioviewerPreviewDialog(QDialog):
         layout.addLayout(self._build_playback_row())
 
         bottom = QHBoxLayout()
-        self.open_browser_btn = QPushButton("Open in Browser")
+        self.open_browser_btn = QPushButton(tr("Open in Browser"))
         self.open_browser_btn.setEnabled(False)
         bottom.addWidget(self.open_browser_btn)
         bottom.addStretch(1)
-        self.close_btn = QPushButton("Close")
+        self.close_btn = QPushButton(tr("Close"))
         bottom.addWidget(self.close_btn)
         layout.addLayout(bottom)
 
@@ -200,7 +201,7 @@ class HelioviewerPreviewDialog(QDialog):
         self.close_btn.clicked.connect(self.close)
 
     def _build_movie_group(self) -> QGroupBox:
-        group = QGroupBox("Movie (time range · step)")
+        group = QGroupBox(tr("Movie (time range · step)"))
         grid = QGridLayout(group)
 
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
@@ -215,29 +216,29 @@ class HelioviewerPreviewDialog(QDialog):
         self.step_spin.setValue(30)
         self.step_spin.setSuffix(" min")
         self.step_spin.setToolTip(
-            "Time step between frames. Steps finer than the instrument's native cadence are de-duplicated."
+            tr("Time step between frames. Steps finer than the instrument's native cadence are de-duplicated.")
         )
 
         self.max_frames_spin = QSpinBox()
         self.max_frames_spin.setRange(2, 120)
         self.max_frames_spin.setValue(48)
-        self.max_frames_spin.setToolTip("Cap on the number of frames fetched (protects the Helioviewer service).")
+        self.max_frames_spin.setToolTip(tr("Cap on the number of frames fetched (protects the Helioviewer service)."))
 
-        self.build_btn = QPushButton("Build Movie")
-        self.build_btn.setToolTip("Fetch one Helioviewer frame per step across the selected range and play them.")
-        self.cancel_btn = QPushButton("Cancel")
+        self.build_btn = QPushButton(tr("Build Movie"))
+        self.build_btn.setToolTip(tr("Fetch one Helioviewer frame per step across the selected range and play them."))
+        self.cancel_btn = QPushButton(tr("Cancel"))
         self.cancel_btn.setEnabled(False)
 
         self.movie_status_label = QLabel("")
         self.movie_status_label.setWordWrap(True)
 
-        grid.addWidget(QLabel("Start (UTC)"), 0, 0)
+        grid.addWidget(QLabel(tr("Start (UTC)")), 0, 0)
         grid.addWidget(self.start_edit, 0, 1)
-        grid.addWidget(QLabel("End (UTC)"), 0, 2)
+        grid.addWidget(QLabel(tr("End (UTC)")), 0, 2)
         grid.addWidget(self.end_edit, 0, 3)
-        grid.addWidget(QLabel("Step"), 1, 0)
+        grid.addWidget(QLabel(tr("Step")), 1, 0)
         grid.addWidget(self.step_spin, 1, 1)
-        grid.addWidget(QLabel("Max frames"), 1, 2)
+        grid.addWidget(QLabel(tr("Max frames")), 1, 2)
         grid.addWidget(self.max_frames_spin, 1, 3)
         grid.addWidget(self.build_btn, 2, 0, 1, 2)
         grid.addWidget(self.cancel_btn, 2, 2, 1, 2)
@@ -247,8 +248,8 @@ class HelioviewerPreviewDialog(QDialog):
     def _build_playback_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
         self.prev_btn = QPushButton("◀")
-        self.play_btn = QPushButton("Play")
-        self.pause_btn = QPushButton("Pause")
+        self.play_btn = QPushButton(tr("Play"))
+        self.pause_btn = QPushButton(tr("Pause"))
         self.next_btn = QPushButton("▶")
         self.frame_slider = QSlider(Qt.Horizontal)
         self.frame_slider.setRange(0, 0)
@@ -256,9 +257,11 @@ class HelioviewerPreviewDialog(QDialog):
         self.fps_spin.setRange(1.0, 30.0)
         self.fps_spin.setDecimals(0)
         self.fps_spin.setValue(6.0)
-        self.fps_spin.setSuffix(" FPS")
-        for widget in (self.prev_btn, self.play_btn, self.pause_btn, self.next_btn):
+        self.fps_spin.setSuffix(tr(" FPS"))
+        for widget in (self.prev_btn, self.next_btn):
             widget.setMaximumWidth(70)
+        for widget in (self.play_btn, self.pause_btn):
+            widget.setMaximumWidth(90)
         row.addWidget(self.prev_btn)
         row.addWidget(self.play_btn)
         row.addWidget(self.pause_btn)
@@ -318,8 +321,8 @@ class HelioviewerPreviewDialog(QDialog):
         self._cancel_requested = False
         self._set_inputs_enabled(False)
         self.open_browser_btn.setEnabled(False)
-        self.image_label.setText(f"Loading latest {self._current_source_label()} from Helioviewer...")
-        self.status_label.setText("Contacting Helioviewer near-real-time service...")
+        self.image_label.setText(tr("Loading latest {current_source_label} from Helioviewer...").format(current_source_label=self._current_source_label()))
+        self.status_label.setText(tr("Contacting Helioviewer near-real-time service..."))
         worker = _StillWorker(detector, instrument=self._instrument)
         worker.finished.connect(self._on_still_finished)
         worker.failed.connect(self._on_fetch_failed)
@@ -329,13 +332,13 @@ class HelioviewerPreviewDialog(QDialog):
     def _on_still_finished(self, preview_obj: object) -> None:
         preview = preview_obj if isinstance(preview_obj, HelioviewerPreview) else None
         if preview is None:
-            self._on_fetch_failed("Unexpected preview payload.")
+            self._on_fetch_failed(tr("Unexpected preview payload."))
             return
         self._preview = preview
         # Movie playback (if any) owns the image; otherwise show the still.
         if not self._frames:
             if not self._set_image(preview.png_bytes):
-                self._on_fetch_failed("Could not decode the preview image.")
+                self._on_fetch_failed(tr("Could not decode the preview image."))
                 return
             self.status_label.setText(self._still_status_text(preview))
         self.open_browser_btn.setEnabled(True)
@@ -352,9 +355,10 @@ class HelioviewerPreviewDialog(QDialog):
         info = preview.info
         age = (datetime.now(timezone.utc).replace(tzinfo=None) - info.date).total_seconds()
         return (
-            f"<b>{info.name}</b> &mdash; latest available frame<br>"
-            f"Observed: {info.date:%Y-%m-%d %H:%M:%S} UTC ({self._format_age(age)})<br>"
-            f"Source: Helioviewer near-real-time quicklook (browse image, not analysis-grade FITS)."
+            tr("<b>{name}</b> &mdash; latest available frame<br>"
+               "Observed: {date:%Y-%m-%d %H:%M:%S} UTC ({age})<br>"
+               "Source: Helioviewer near-real-time quicklook (browse image, not analysis-grade FITS).")
+            .format(name=info.name, date=info.date, age=self._format_age(age))
         )
 
     # -- Movie ------------------------------------------------------------
@@ -364,7 +368,7 @@ class HelioviewerPreviewDialog(QDialog):
         start = self.start_edit.dateTime().toPython().replace(tzinfo=None)
         end = self.end_edit.dateTime().toPython().replace(tzinfo=None)
         if end <= start:
-            self.movie_status_label.setText("End time must be after start time.")
+            self.movie_status_label.setText(tr("End time must be after start time."))
             return
         detector = self._current_detector()
         step_seconds = int(self.step_spin.value()) * 60
@@ -374,7 +378,7 @@ class HelioviewerPreviewDialog(QDialog):
         self._cancel_requested = False
         self._set_inputs_enabled(False)
         self.movie_status_label.setText(
-            f"Building {detector} movie {start:%Y-%m-%d %H:%M} → {end:%H:%M} UTC ..."
+            tr("Building {detector} movie {start:%Y-%m-%d %H:%M} → {end:%H:%M} UTC ...").format(detector=detector, start=start, end=end)
         )
         worker = _MovieWorker(detector, start, end, step_seconds, max_frames,
                               instrument=self._instrument)
@@ -385,8 +389,8 @@ class HelioviewerPreviewDialog(QDialog):
 
     @Slot(int, int)
     def _on_movie_progress(self, done: int, total: int) -> None:
-        self.movie_status_label.setText(f"Fetching frames: {done}/{total}...")
-        self.image_label.setText(f"Fetching movie frames: {done}/{total}...")
+        self.movie_status_label.setText(tr("Fetching frames: {done}/{total}...").format(done=done, total=total))
+        self.image_label.setText(tr("Fetching movie frames: {done}/{total}...").format(done=done, total=total))
 
     @Slot(object)
     def _on_movie_finished(self, frames_obj: object) -> None:
@@ -394,7 +398,7 @@ class HelioviewerPreviewDialog(QDialog):
         cancelled = self._cancel_requested
         if not frames:
             self.movie_status_label.setText(
-                "Movie cancelled." if cancelled else "No frames were available for that range/step."
+                tr("Movie cancelled.") if cancelled else tr("No frames were available for that range/step.")
             )
             if self._preview is not None and self._set_image(self._preview.png_bytes):
                 self.status_label.setText(self._still_status_text(self._preview))
@@ -407,8 +411,8 @@ class HelioviewerPreviewDialog(QDialog):
         self.frame_slider.setValue(0)
         self.frame_slider.blockSignals(False)
         span = f"{frames[0].date:%Y-%m-%d %H:%M} → {frames[-1].date:%H:%M} UTC"
-        suffix = " (cancelled early)" if cancelled else ""
-        self.movie_status_label.setText(f"Loaded {len(frames)} frame(s): {span}{suffix}. Press Play.")
+        suffix = " " + tr("(cancelled early)") if cancelled else ""
+        self.movie_status_label.setText(tr("Loaded {count} frame(s): {span}{suffix}. Press Play.").format(count=len(frames), span=span, suffix=suffix))
         self._render_frame(0)
         self._refresh_playback_controls()
 
@@ -418,7 +422,7 @@ class HelioviewerPreviewDialog(QDialog):
         if isinstance(worker, _MovieWorker):
             worker.cancel()
         self.cancel_btn.setEnabled(False)
-        self.movie_status_label.setText("Cancelling...")
+        self.movie_status_label.setText(tr("Cancelling..."))
 
     # -- Playback ---------------------------------------------------------
     def _render_frame(self, index: int) -> None:
@@ -429,9 +433,8 @@ class HelioviewerPreviewDialog(QDialog):
         frame = self._frames[index]
         self._set_image(frame.png_bytes)
         self.status_label.setText(
-            f"<b>{self._current_source_label()} movie</b> &mdash; frame {index + 1}/{len(self._frames)}<br>"
-            f"Observed: {frame.date:%Y-%m-%d %H:%M:%S} UTC<br>"
-            f"Source: Helioviewer near-real-time quicklook."
+            tr("<b>{current_source_label} movie</b> &mdash; frame {index}/{count}<br>Observed: {date:%Y-%m-%d "
+               "%H:%M:%S} UTC<br>Source: Helioviewer near-real-time quicklook.").format(current_source_label=self._current_source_label(), index=index + 1, count=len(self._frames), date=frame.date)
         )
         if self.frame_slider.value() != index:
             self.frame_slider.blockSignals(True)
@@ -501,10 +504,10 @@ class HelioviewerPreviewDialog(QDialog):
     @Slot(str)
     def _on_fetch_failed(self, message: str) -> None:
         if not self._frames:
-            self.image_label.setText("Preview unavailable.")
+            self.image_label.setText(tr("Preview unavailable."))
         self.status_label.setText(
-            f"<b>Could not load from Helioviewer.</b><br>{message}<br>"
-            "Check your internet connection and try again."
+            tr("<b>Could not load from Helioviewer.</b><br>{message}<br>Check your internet connection and "
+               "try again.").format(message=message)
         )
         self.movie_status_label.setText("")
 
@@ -541,15 +544,15 @@ class HelioviewerPreviewDialog(QDialog):
     def _format_age(seconds: float) -> str:
         seconds = max(0, int(seconds))
         if seconds < 90:
-            return "just now"
+            return tr("just now")
         minutes = seconds // 60
         if minutes < 60:
-            return f"{minutes} min ago"
+            return tr("{minutes} min ago").format(minutes=minutes)
         hours = minutes // 60
         rem = minutes % 60
         if hours < 48:
-            return f"{hours} h {rem} min ago"
-        return f"{hours // 24} day(s) ago"
+            return tr("{hours} h {minutes} min ago").format(hours=hours, minutes=rem)
+        return tr("{days} day(s) ago").format(days=hours // 24)
 
     def closeEvent(self, event):
         self._play_timer.stop()

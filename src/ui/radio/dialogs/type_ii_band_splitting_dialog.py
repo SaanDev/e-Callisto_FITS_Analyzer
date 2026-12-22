@@ -91,6 +91,8 @@ from src.backend.radio.radio_figures import (
 from src.backend.radio.station_names import station_from_filename
 from src.backend.radio.ridge_tracking import nearest_peak
 from src.backend.radio.type_ii_band_splitting import fit_frequency, power_law
+from src.ui.common.backend_texts import backend_sentences, backend_text
+from src.ui.common.i18n import plural, tr
 from src.ui.radio.dialogs.session_header import ask_name
 from src.version import APP_NAME, APP_ORG
 from src.backend.common.table_export import DATA_EXPORT_FILTERS, DATA_EXPORT_OPEN_FILTER, path_with_extension
@@ -103,7 +105,7 @@ else:  # pragma: no cover - the dialog refuses to open without PyQtGraph
     _TimeAxisItem = None
 from src.ui.radio.dialogs.type_ii_export_dialog import TypeIIExportDialog
 from src.ui.radio.dialogs.type_ii_graph_settings_dialog import TypeIIGraphSettingsDialog
-from src.ui.radio.dialogs.type_ii_model_card import ModelComparisonPanel
+from src.ui.radio.dialogs.type_ii_model_card import ModelComparisonPanel, speed_mode_text
 from src.ui.radio.dialogs.type_ii_repeat_card import RepeatPicksPanel
 from src.ui.common.font_utils import normalize_font_family
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path, resource_path
@@ -204,7 +206,7 @@ class TypeIIBandSplittingDialog(QDialog):
         ut_start_sec=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Type II Band-splitting")
+        self.setWindowTitle(tr("Type II Band-splitting"))
         fit_window_to_screen(self, 1280, 760, grow_fraction=0.7)
 
         self.display_data = np.asarray(display_data if display_data is not None else spectrum_data, dtype=float).copy()
@@ -365,28 +367,28 @@ class TypeIIBandSplittingDialog(QDialog):
         self.plot_item.vb.sigRangeChangedManually.connect(self._on_view_changed_manually)
         self.plot_item.vb.sigRangeChanged.connect(self._place_lane_names)
 
-        self.upper_band_button = QPushButton("Upper band")
-        self.lower_band_button = QPushButton("Lower band")
+        self.upper_band_button = QPushButton(tr("Upper band"))
+        self.lower_band_button = QPushButton(tr("Lower band"))
         self.band_group = QButtonGroup(self)
         self.band_group.setExclusive(True)
         for button in (self.upper_band_button, self.lower_band_button):
             button.setCheckable(True)
             self.band_group.addButton(button)
-        self.upper_band_button.setToolTip("Clicks on the spectrum add points to the upper band.")
-        self.lower_band_button.setToolTip("Clicks on the spectrum add points to the lower band.")
+        self.upper_band_button.setToolTip(tr("Clicks on the spectrum add points to the upper band."))
+        self.lower_band_button.setToolTip(tr("Clicks on the spectrum add points to the lower band."))
         self.upper_band_button.setChecked(True)
         self.band_group.buttonToggled.connect(self._on_active_band_changed)
 
-        self.snap_check = QCheckBox("Snap to peak")
+        self.snap_check = QCheckBox(tr("Snap to peak"))
         self.snap_check.setToolTip(
-            "Move each new point to the intensity maximum near the click. "
-            "Leave it off where the two lanes are only a few channels apart."
+            tr("Move each new point to the intensity maximum near the click. "
+               "Leave it off where the two lanes are only a few channels apart.")
         )
 
         self.add_points_button = self._build_icon_button(
-            "Points",
-            "Click to add a point to the chosen band, drag a point to move it, right-click one to delete it. "
-            "The wheel zooms. Press again, or Esc, to stop.",
+            tr("Points"),
+            tr("Click to add a point to the chosen band, drag a point to move it, right-click one to delete it. "
+               "The wheel zooms. Press again, or Esc, to stop."),
             "add_points.svg",
             checkable=True,
         )
@@ -395,7 +397,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._picking_when_pressed = False
         self.add_points_button.pressed.connect(self._note_picking)
         self.add_points_button.clicked.connect(self._on_add_points_clicked)
-        self.pick_button = QPushButton("Start Picking")
+        self.pick_button = QPushButton(tr("Start Picking"))
         self.pick_button.setAutoDefault(False)
         self.pick_button.clicked.connect(self._toggle_picking)
         self._stop_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
@@ -403,34 +405,34 @@ class TypeIIBandSplittingDialog(QDialog):
         # Only while picking: otherwise Esc closes the window, as in every dialog.
         self._stop_shortcut.setEnabled(False)
 
-        self.fit_mode_label = QLabel("Fitting:")
+        self.fit_mode_label = QLabel(tr("Fitting:"))
         self.fit_mode_combo = QComboBox()
-        self.fit_mode_combo.addItem("Automatic", "auto")
-        self.fit_mode_combo.addItem("Manual", "manual")
+        self.fit_mode_combo.addItem(tr("Automatic"), "auto")
+        self.fit_mode_combo.addItem(tr("Manual"), "manual")
         self.fit_mode_combo.setCurrentIndex(1 if self._fit_mode == "manual" else 0)
         self.fit_mode_combo.setToolTip(
-            "Automatic: the fits and results follow every change to the points. "
-            "Manual: they wait until you press Fit and Calculate. Your choice is remembered."
+            tr("Automatic: the fits and results follow every change to the points. "
+               "Manual: they wait until you press Fit and Calculate. Your choice is remembered.")
         )
         self.fit_mode_combo.currentIndexChanged.connect(self._on_fit_mode_changed)
-        self.fit_button = QPushButton("Fit")
+        self.fit_button = QPushButton(tr("Fit"))
         self.fit_button.setAutoDefault(False)
-        self.fit_button.setToolTip("Fit a power law to each band with at least two points.")
+        self.fit_button.setToolTip(tr("Fit a power law to each band with at least two points."))
         self.fit_button.clicked.connect(self._fit_now)
-        self.calculate_button = QPushButton("Calculate")
+        self.calculate_button = QPushButton(tr("Calculate"))
         self.calculate_button.setAutoDefault(False)
-        self.calculate_button.setToolTip("Fit both bands and calculate X, M_A, V_A and B from the points as they are now.")
+        self.calculate_button.setToolTip(tr("Fit both bands and calculate X, M_A, V_A and B from the points as they are now."))
         self.calculate_button.clicked.connect(self._calculate)
 
         self.zoom_box_button = self._build_icon_button(
-            "Zoom Box",
-            "Drag a rectangle to zoom in (the wheel zooms too)",
+            tr("Zoom Box"),
+            tr("Drag a rectangle to zoom in (the wheel zooms too)"),
             "zoom_box.svg",
             checkable=True,
         )
         self.pan_button = self._build_icon_button(
-            "Pan",
-            "Drag to move the view (the wheel zooms)",
+            tr("Pan"),
+            tr("Drag to move the view (the wheel zooms)"),
             "pan.svg",
             checkable=True,
         )
@@ -441,83 +443,83 @@ class TypeIIBandSplittingDialog(QDialog):
             self.mouse_mode_group.addButton(button)
         self.mouse_mode_group.buttonToggled.connect(self._on_mouse_mode_toggled)
 
-        self.reset_view_button = self._build_icon_button("Reset", "Show the whole spectrum", "reset_view.svg")
+        self.reset_view_button = self._build_icon_button(tr("Reset"), tr("Show the whole spectrum"), "reset_view.svg")
         self.reset_view_button.clicked.connect(self._reset_view)
 
         self.undo_button = self._build_icon_button(
-            "Undo", "Undo the last change to the picked points (Ctrl+Z)", "undo_last_point.svg"
+            tr("Undo"), tr("Undo the last change to the picked points (Ctrl+Z)"), "undo_last_point.svg"
         )
         self.undo_button.clicked.connect(self._undo_last_point)
         self._undo_shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self)
         self._undo_shortcut.activated.connect(self._undo_last_point)
 
         self.clear_button = self._build_icon_button(
-            "Clear", "Remove every point of the chosen band", "clear_active_band.svg"
+            tr("Clear"), tr("Remove every point of the chosen band"), "clear_active_band.svg"
         )
         self.clear_button.clicked.connect(self._clear_active_band)
 
-        self.save_plot_button = self._build_icon_button("Save Plot", "Save the graph as a figure", "save_plot.svg")
+        self.save_plot_button = self._build_icon_button(tr("Save Plot"), tr("Save the graph as a figure"), "save_plot.svg")
         self.save_plot_button.clicked.connect(lambda: self._save_plot())
 
         self.export_button = self._build_icon_button(
-            "Export",
-            "Export X, M_A, V_A, B, the fits and the picked points (Excel, CSV, TXT or JSON)",
+            tr("Export"),
+            tr("Export X, M_A, V_A, B, the fits and the picked points (Excel, CSV, TXT or JSON)"),
             "export_xlsx.svg",
         )
         self.export_button.clicked.connect(lambda: self._export_results())
 
         self.bvr_button = self._build_icon_button(
-            "B vs R", "Show the magnetic field against shock height", "plot_BvR.svg", checkable=True
+            tr("B vs R"), tr("Show the magnetic field against shock height"), "plot_BvR.svg", checkable=True
         )
         self.bvr_button.toggled.connect(self._on_bvr_toggled)
 
         self.settings_button = self._build_icon_button(
-            "Settings", "Colours, fonts, labels and annotations of the graph", "settings.svg"
+            tr("Settings"), tr("Colours, fonts, labels and annotations of the graph"), "settings.svg"
         )
         self.settings_button.clicked.connect(self._open_or_focus_settings_dialog)
 
         self.speed_mode_combo = QComboBox()
-        self.speed_mode_combo.addItem("Initial shock speed", "initial")
-        self.speed_mode_combo.addItem("Average shock speed", "average")
+        self.speed_mode_combo.addItem(tr("Initial shock speed"), "initial")
+        self.speed_mode_combo.addItem(tr("Average shock speed"), "average")
         self.speed_mode_combo.setToolTip(
-            "The shock speed behind the B-versus-R graph and the report's event story. "
-            "The results always show V_A and B for both."
+            tr("The shock speed behind the B-versus-R graph and the report's event story. "
+               "The results always show V_A and B for both.")
         )
         self.speed_mode_combo.currentIndexChanged.connect(self._on_option_changed)
 
-        self.density_band_label = QLabel("Density for B from:")
+        self.density_band_label = QLabel(tr("Density for B from:"))
         self.density_band_combo = QComboBox()
-        self.density_band_combo.addItem("Lower band (ahead of the shock)", "lower")
-        self.density_band_combo.addItem("Upper band (behind the shock)", "upper")
+        self.density_band_combo.addItem(tr("Lower band (ahead of the shock)"), "lower")
+        self.density_band_combo.addItem(tr("Upper band (behind the shock)"), "upper")
         self.density_band_combo.setToolTip(
-            "The magnetic field formula needs the plasma ahead of the shock, which the lower band "
-            "shows in the usual interpretation. The upper band gives a field √X times higher."
+            tr("The magnetic field formula needs the plasma ahead of the shock, which the lower band "
+               "shows in the usual interpretation. The upper band gives a field √X times higher.")
         )
         self.density_band_combo.currentIndexChanged.connect(self._on_option_changed)
 
-        self.time_axis_label = QLabel("Time axis:")
+        self.time_axis_label = QLabel(tr("Time axis:"))
         self.time_axis_combo = QComboBox()
         self.time_axis_combo.addItem("UT", "ut")
-        self.time_axis_combo.addItem("Seconds", "seconds")
+        self.time_axis_combo.addItem(tr("Seconds"), "seconds")
         self.time_axis_combo.currentIndexChanged.connect(self._on_time_axis_changed)
 
-        self.cmap_label = QLabel("Colormap:")
+        self.cmap_label = QLabel(tr("Colormap:"))
         self.cmap_combo = QComboBox()
-        self.cmap_combo.addItem("Same as main window", "")
+        self.cmap_combo.addItem(tr("Same as main window"), "")
         for name in COLORMAP_CHOICES:
             self.cmap_combo.addItem(name, name)
-        self.cmap_combo.setToolTip("The colormap of this window's spectrum and of its saved figures.")
+        self.cmap_combo.setToolTip(tr("The colormap of this window's spectrum and of its saved figures."))
         self.cmap_combo.currentIndexChanged.connect(self._on_cmap_changed)
 
         self.event_combo = QComboBox()
-        self.event_combo.setToolTip("The band-splitting event being picked and calculated; the others are drawn faintly.")
+        self.event_combo.setToolTip(tr("The band-splitting event being picked and calculated; the others are drawn faintly."))
         self.event_combo.currentIndexChanged.connect(self._on_event_combo_changed)
-        self.new_event_button = QPushButton("New")
-        self.new_event_button.setToolTip("Start another band-splitting event on this spectrum.")
+        self.new_event_button = QPushButton(tr("New", "event"))
+        self.new_event_button.setToolTip(tr("Start another band-splitting event on this spectrum."))
         self.new_event_button.clicked.connect(lambda: self._new_event())
-        self.rename_event_button = QPushButton("Rename")
+        self.rename_event_button = QPushButton(tr("Rename"))
         self.rename_event_button.clicked.connect(lambda: self._rename_event())
-        self.delete_event_button = QPushButton("Delete")
+        self.delete_event_button = QPushButton(tr("Delete"))
         self.delete_event_button.clicked.connect(lambda: self._delete_event())
         event_buttons = QWidget()
         event_buttons_layout = QHBoxLayout(event_buttons)
@@ -528,14 +530,14 @@ class TypeIIBandSplittingDialog(QDialog):
             event_buttons_layout.addWidget(button)
         self.event_buttons = event_buttons
 
-        self.upper_run_label = QLabel("Upper band:")
+        self.upper_run_label = QLabel(tr("Upper band:"))
         self.upper_run_combo = QComboBox()
-        self.lower_run_label = QLabel("Lower band:")
+        self.lower_run_label = QLabel(tr("Lower band:"))
         self.lower_run_combo = QComboBox()
-        self.source_band_label = QLabel("Shock speed from:")
+        self.source_band_label = QLabel(tr("Shock speed from:"))
         self.source_band_combo = QComboBox()
-        self.source_band_combo.addItem("Upper band session", "upper")
-        self.source_band_combo.addItem("Lower band session", "lower")
+        self.source_band_combo.addItem(tr("Upper band session"), "upper")
+        self.source_band_combo.addItem(tr("Lower band session"), "lower")
         for combo in (
             self.event_combo,
             self.upper_run_combo,
@@ -584,7 +586,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.upper_stats_label = QLabel("")
         self.lower_fit_label = QLabel("")
         self.lower_stats_label = QLabel("")
-        self.speed_mode_label = QLabel("Shock speed for B vs R:")
+        self.speed_mode_label = QLabel(tr("Shock speed for B vs R:"))
         self.analyzer_fold_label = QLabel("")
         self.analyzer_start_freq_label = QLabel("")
         self.analyzer_avg_drift_label = QLabel("")
@@ -636,35 +638,36 @@ class TypeIIBandSplittingDialog(QDialog):
         ):
             self._configure_detail_label(label)
 
-        event_panel = self.event_panel = self._make_section_box("Event", (self.event_combo, self.event_buttons))
-        event_panel.setToolTip("Each event has its own picked bands, sessions and results.")
+        event_panel = self.event_panel = self._make_section_box(tr("Event"), (self.event_combo, self.event_buttons))
+        event_panel.setToolTip(tr("Each event has its own picked bands, sessions and results."))
 
-        self.results_panel = QGroupBox("Results")
+        self.results_panel = QGroupBox(tr("Results"))
         results_layout = QGridLayout(self.results_panel)
         results_layout.setContentsMargins(10, 10, 10, 10)
         results_layout.setHorizontalSpacing(14)
         results_layout.setVerticalSpacing(4)
         error_note = (
-            " The error comes from the scatter of the picked points and the Analyzer's shock-speed error; "
-            "the uncertainty of the density model itself is not included."
+            " "
+            + tr("The error comes from the scatter of the picked points and the Analyzer's shock-speed error; "
+               "the uncertainty of the density model itself is not included.")
         )
         for row, (symbol, label, tip) in enumerate(
             (
-                ("X", self.compression_label, "Compression ratio, (⟨f upper⟩ / ⟨f lower⟩)²."),
-                ("M<sub>A</sub>", self.mach_label, "Alfvén Mach number, for a perpendicular shock in a low-beta plasma."),
+                ("X", self.compression_label, tr("Compression ratio, (⟨f upper⟩ / ⟨f lower⟩)².")),
+                ("M<sub>A</sub>", self.mach_label, tr("Alfvén Mach number, for a perpendicular shock in a low-beta plasma.")),
                 *(
                     (
-                        f"V<sub>A</sub></b> ({mode})<b>",
+                        f"V<sub>A</sub></b> ({speed_mode_text(mode)})<b>",
                         self.alfven_speed_labels[mode],
-                        f"Alfvén speed, the {mode} shock speed divided by the Mach number.",
+                        tr("Alfvén speed, the {mode} shock speed divided by the Mach number.").format(mode=speed_mode_text(mode)),
                     )
                     for mode in SPEED_MODES
                 ),
                 *(
                     (
-                        f"B</b> ({mode})<b>",
+                        f"B</b> ({speed_mode_text(mode)})<b>",
                         self.magnetic_field_labels[mode],
-                        f"Magnetic field at the start of the averaging interval, with the {mode} shock speed.",
+                        tr("Magnetic field at the start of the averaging interval, with the {mode} shock speed.").format(mode=speed_mode_text(mode)),
                     )
                     for mode in SPEED_MODES
                 ),
@@ -694,7 +697,7 @@ class TypeIIBandSplittingDialog(QDialog):
         fit_row_layout.addWidget(self.fit_mode_combo, 1)
         fit_row_layout.addWidget(self.fit_button)
         points_panel = self._make_section_box(
-            "Points and Fitting", (band_buttons, self.pick_button, self.snap_check, fit_row)
+            tr("Points and Fitting"), (band_buttons, self.pick_button, self.snap_check, fit_row)
         )
 
         self.repeat_panel = RepeatPicksPanel()
@@ -702,11 +705,11 @@ class TypeIIBandSplittingDialog(QDialog):
         self.repeat_panel.saveRequested.connect(self._save_attempt)
         self.repeat_panel.cancelRequested.connect(self._cancel_attempt)
         self.repeat_panel.removeRequested.connect(self._remove_attempt)
-        self.repeat_box = self._make_section_box("Repeat Picks", (self.repeat_panel,))
-        self.repeat_box.setToolTip("Pick the same lanes several times to see how far the results move.")
+        self.repeat_box = self._make_section_box(tr("Repeat Picks"), (self.repeat_panel,))
+        self.repeat_box.setToolTip(tr("Pick the same lanes several times to see how far the results move."))
 
         sessions_panel = self.sessions_panel = self._make_section_box(
-            "Sessions",
+            tr("Sessions"),
             (
                 self.upper_run_label,
                 self.upper_run_combo,
@@ -717,12 +720,12 @@ class TypeIIBandSplittingDialog(QDialog):
             ),
         )
         sessions_panel.setToolTip(
-            "The named analysis session (A1f, B2 ...) measured on each band. "
-            "It supplies the shock speed for V_A and B."
+            tr("The named analysis session (A1f, B2 ...) measured on each band. "
+               "It supplies the shock speed for V_A and B.")
         )
 
         self.details_panel = self._make_section_box(
-            "Details",
+            tr("Details"),
             (
                 self.upper_fit_label,
                 self.upper_stats_label,
@@ -745,10 +748,10 @@ class TypeIIBandSplittingDialog(QDialog):
             ),
         )
         self.model_panel = ModelComparisonPanel()
-        self.models_box = self._make_section_box("Compare Models", (self.model_panel,))
-        self.models_box.setToolTip("The same event with each of the five density models.")
+        self.models_box = self._make_section_box(tr("Compare Models"), (self.model_panel,))
+        self.models_box.setToolTip(tr("The same event with each of the five density models."))
         self.options_panel = self._make_section_box(
-            "Options",
+            tr("Options"),
             (
                 self.speed_mode_label,
                 self.speed_mode_combo,
@@ -799,8 +802,8 @@ class TypeIIBandSplittingDialog(QDialog):
 
         self.status = QStatusBar()
         self.status.showMessage(
-            "Zoom in on the lanes, press Points, and click along the upper band, then along the lower band. "
-            "Press Points again to stop."
+            tr("Zoom in on the lanes, press Points, and click along the upper band, then along the lower band. "
+               "Press Points again to stop.")
         )
 
         root = QVBoxLayout()
@@ -1126,7 +1129,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._apply_plot_style(style, persist=True, emit_session=True)
         if self._settings_dialog is not None:
             self._settings_dialog.load_applied_style(self._plot_style)
-        self.status.showMessage("Type II graph style updated.", 2500)
+        self.status.showMessage(tr("Type II graph style updated."), 2500)
 
     def _apply_plot_style(
         self,
@@ -1246,18 +1249,18 @@ class TypeIIBandSplittingDialog(QDialog):
         if checked and not self._profile:
             self._set_bvr_button_checked(False)
             self.status.showMessage(
-                "B versus R needs calculated results from both bands and a session with an Analyzer fit.", 4000
+                tr("B versus R needs calculated results from both bands and a session with an Analyzer fit."), 4000
             )
             return
         if checked:
             self._view_range = self._current_view()
             self._plot_mode = "bvr"
             self.pan_button.setChecked(True)
-            self.status.showMessage("Showing magnetic field versus shock height.", 3000)
+            self.status.showMessage(tr("Showing magnetic field versus shock height."), 3000)
         else:
             self._plot_mode = "spectrum"
             self._restore_view_pending = not self._view_auto
-            self.status.showMessage("Returned to the Type II dynamic spectrum.", 3000)
+            self.status.showMessage(tr("Returned to the Type II dynamic spectrum."), 3000)
         self._refresh_plot()
         self._sync_controls()
 
@@ -1328,7 +1331,7 @@ class TypeIIBandSplittingDialog(QDialog):
         finally:
             self.time_axis_combo.blockSignals(blocked)
         self.time_axis_combo.setEnabled(has_ut)
-        self.time_axis_combo.setToolTip("" if has_ut else "This file has no UT start time, so the axis is in seconds.")
+        self.time_axis_combo.setToolTip("" if has_ut else tr("This file has no UT start time, so the axis is in seconds."))
         self._sync_clock_axis()
 
     def _sync_clock_axis(self) -> None:
@@ -1479,7 +1482,7 @@ class TypeIIBandSplittingDialog(QDialog):
         if self.plot_item is not None:
             self.plot_item.enableAutoRange()
             self.plot_item.autoRange()
-        self.status.showMessage("Showing the whole spectrum.", 2500)
+        self.status.showMessage(tr("Showing the whole spectrum."), 2500)
 
     def _on_mouse_mode_toggled(self, button, checked: bool) -> None:
         if not checked or self.plot_item is None:
@@ -1489,17 +1492,17 @@ class TypeIIBandSplittingDialog(QDialog):
             item.movable = button is self.add_points_button
         if button is self.zoom_box_button:
             view_box.setMouseMode(pg.ViewBox.RectMode)
-            self.status.showMessage("Drag a rectangle around the bands to zoom in. Reset View shows the whole spectrum.")
+            self.status.showMessage(tr("Drag a rectangle around the bands to zoom in. Reset View shows the whole spectrum."))
         else:
             view_box.setMouseMode(pg.ViewBox.PanMode)
             if button is self.pan_button:
-                self.status.showMessage("Drag to move the view; the wheel zooms.", 3000)
+                self.status.showMessage(tr("Drag to move the view; the wheel zooms."), 3000)
 
     # --- Named sessions ---------------------------------------------------------
 
     def _run_label(self, run: dict[str, Any]) -> str:
         """``A1f · f₀ 121.4 MHz · 1080 km/s · fold 2``"""
-        parts = [str(run.get("name") or "Session")]
+        parts = [str(run.get("name") or tr("Session"))]
         shock = dict(run.get("shock_summary") or {})
         start_freq = self._safe_float_value(shock.get("start_freq_mhz"))
         if start_freq is not None:
@@ -1507,7 +1510,7 @@ class TypeIIBandSplittingDialog(QDialog):
         speed = self._safe_float_value(shock.get("avg_shock_speed_km_s"))
         if speed is not None:
             parts.append(f"{speed:.0f} km/s")
-        parts.append(f"fold {int(run.get('fold', 1) or 1)}")
+        parts.append(tr("fold {fold}").format(fold=int(run.get("fold", 1) or 1)))
         return " · ".join(parts)
 
     def _named_sessions(self) -> list[dict[str, Any]]:
@@ -1534,19 +1537,19 @@ class TypeIIBandSplittingDialog(QDialog):
         try:
             for band, combo in (("upper", self.upper_run_combo), ("lower", self.lower_run_combo)):
                 combo.clear()
-                combo.addItem("(none)", "")
+                combo.addItem(tr("(none)"), "")
                 for item in sessions:
                     combo.addItem(self._run_label(item), str(item.get("id")))
                 chosen = str(assignment.get(band) or "")
                 index = combo.findData(chosen)
                 if chosen and index < 0:
                     # The session is still there but has no complete Analyzer result now.
-                    combo.addItem("(a session without an Analyzer result)", chosen)
+                    combo.addItem(tr("(a session without an Analyzer result)"), chosen)
                     index = combo.count() - 1
                 combo.setCurrentIndex(index if index >= 0 else 0)
                 combo.setEnabled(bool(sessions) or bool(chosen))
                 combo.setToolTip(
-                    combo.currentText() if sessions else "Run the Analyzer on a named analysis session first."
+                    combo.currentText() if sessions else tr("Run the Analyzer on a named analysis session first.")
                 )
             source = str(self._run_registry.get("analyzer_source_band") or "upper")
             self.source_band_combo.setCurrentIndex(1 if source == "lower" else 0)
@@ -1591,7 +1594,8 @@ class TypeIIBandSplittingDialog(QDialog):
             match = matching_session(event, band, sessions)
             if match and match not in assignment.values():
                 assignment[band] = match
-                chosen.append(f"{self._session_name(match)} for the {band} band")
+                text = tr("{name} for the upper band") if band == "upper" else tr("{name} for the lower band")
+                chosen.append(text.format(name=self._session_name(match)))
         if chosen:
             self._run_registry["analyzer_assignment"] = assignment
             self._refresh_run_combos()
@@ -1708,10 +1712,13 @@ class TypeIIBandSplittingDialog(QDialog):
         """With manual fitting: the next step before there are results."""
         missing = [band for band in ("upper", "lower") if len(self._band_points(band)) < 2]
         if missing:
-            return f"Pick at least two points on the {' and the '.join(missing)} band."
+            return {
+                ("upper",): tr("Pick at least two points on the upper band."),
+                ("lower",): tr("Pick at least two points on the lower band."),
+            }.get(tuple(missing), tr("Pick at least two points on the upper and the lower band."))
         if self._upper_fit and self._lower_fit:
-            return "Press Calculate to get the results."
-        return "Press Fit to fit the bands, or Calculate to fit them and get the results."
+            return tr("Press Calculate to get the results.")
+        return tr("Press Fit to fit the bands, or Calculate to fit them and get the results.")
 
     def _fit_bands(self, bands) -> list[str]:
         """Fit only, without results; the bands that were fitted."""
@@ -1725,7 +1732,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 self._fitted_points[band] = list(self._band_points(band))
         if not has_results(self._results):
             failed = [band for band in bands if band not in done]
-            self._message = out["message"] if failed else self._waiting_message()
+            self._message = backend_text(out["message"]) if failed else self._waiting_message()
         return done
 
     def _follow_points(self) -> None:
@@ -1752,14 +1759,23 @@ class TypeIIBandSplittingDialog(QDialog):
         if fitted:
             self._fit_bands(fitted)
 
+    @staticmethod
+    def _chosen_sessions_text(chosen: list[str]) -> str:
+        return tr("Chose session {sessions}; change it under Sessions.").format(sessions=tr(" and ").join(chosen))
+
     def _fit_now(self) -> None:
         bands = [band for band in ("upper", "lower") if len(self._band_points(band)) >= 2]
         if not bands:
-            self.status.showMessage("Pick at least two points on a band first.", 4000)
+            self.status.showMessage(tr("Pick at least two points on a band first."), 4000)
             return
         done = self._fit_bands(bands)
         self._show_results()
-        self.status.showMessage(f"Fitted the {' and the '.join(done)} band." if done else self._message, 4000)
+        fitted = {
+            ("upper",): tr("Fitted the upper band."),
+            ("lower",): tr("Fitted the lower band."),
+            ("upper", "lower"): tr("Fitted the upper and the lower band."),
+        }
+        self.status.showMessage(fitted.get(tuple(done), self._message), 4000)
         self._emit_session_changed()
 
     def _calculate(self) -> None:
@@ -1768,9 +1784,9 @@ class TypeIIBandSplittingDialog(QDialog):
         self._recalculate()
         self._show_results()
         if has_results(self._results):
-            text = f"Calculated {self._active_event_name()}."
+            text = tr("Calculated {name}.").format(name=self._active_event_name())
             if chosen:
-                text += f" Chose session {' and '.join(chosen)}; change it under Sessions."
+                text += " " + self._chosen_sessions_text(chosen)
             self.status.showMessage(text, 5000)
         else:
             self.status.showMessage(self._message, 5000)
@@ -1788,12 +1804,12 @@ class TypeIIBandSplittingDialog(QDialog):
         self._fit_mode = normalize_type_ii_fit_mode(self.fit_mode_combo.currentData())
         _make_settings().setValue(FIT_MODE_SETTING, self._fit_mode)
         if self._is_manual():
-            self.status.showMessage("Manual fitting: press Fit and Calculate when the points are ready.", 5000)
+            self.status.showMessage(tr("Manual fitting: press Fit and Calculate when the points are ready."), 5000)
         else:
             self._fit_waiting_events()
             if self._state not in (EARLIER_METHOD, OUTDATED):
                 self._recalculate()
-            self.status.showMessage("Automatic fitting: the results follow the points.", 5000)
+            self.status.showMessage(tr("Automatic fitting: the results follow the points."), 5000)
         self._show_results()
         self._emit_session_changed()
 
@@ -1804,9 +1820,9 @@ class TypeIIBandSplittingDialog(QDialog):
         self._lower_fit = out["lower_fit"]
         self._results = out["results"]
         self._profile = out["profile"]
-        self._message = out["message"]
+        self._message = backend_text(out["message"])
         if has_results(self._results) and self._message and not self._named_sessions():
-            self._message = "Run the Analyzer on one of the bands to get V_A and B."
+            self._message = tr("Run the Analyzer on one of the bands to get V_A and B.")
         self._state = CURRENT if has_results(self._results) else NO_RESULTS
         self._fitted_points = {band: list(self._band_points(band)) for band in ("upper", "lower")}
 
@@ -1852,7 +1868,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.delete_event_button.setEnabled(bool(self._events))
         self.new_event_button.setEnabled(len(self._events) < TYPE_II_EVENT_LIMIT)
         name = self._active_event_name()
-        self.setWindowTitle(f"Type II Band-splitting — {name}" if name else "Type II Band-splitting")
+        self.setWindowTitle(tr("Type II Band-splitting — {name}").format(name=name) if name else tr("Type II Band-splitting"))
 
     def _after_event_change(self, message: str) -> None:
         self._show_event()
@@ -1868,7 +1884,7 @@ class TypeIIBandSplittingDialog(QDialog):
             return
         self._store_active_event()
         self._load_event(self._events[index])
-        self._after_event_change(f"Working on {self._active_event_name()}.")
+        self._after_event_change(tr("Working on {active_event_name}.").format(active_event_name=self._active_event_name()))
 
     def _on_event_combo_changed(self, _index: int) -> None:
         if self._syncing_events:
@@ -1880,7 +1896,7 @@ class TypeIIBandSplittingDialog(QDialog):
             return False
         default = next_default_name(self._event_names(), prefix="Event ")
         if name is None:
-            name = ask_name(self, "New Event", "Name of the band-splitting event (any text, for example B1/B2):")
+            name = ask_name(self, tr("New Event"), tr("Name of the band-splitting event (any text, for example B1/B2):"))
             if name is None:
                 return False
         self._store_active_event()
@@ -1888,7 +1904,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._events.append(event)
         self._results = {}
         self._load_event(event)
-        self._after_event_change(f"Started {event['name']}. Choose its sessions and pick its lanes.")
+        self._after_event_change(tr("Started {name}. Choose its sessions and pick its lanes.").format(name=event['name']))
         return True
 
     def _rename_event(self, name: str | None = None) -> bool:
@@ -1896,12 +1912,12 @@ class TypeIIBandSplittingDialog(QDialog):
         if event is None:
             return False
         if name is None:
-            name = ask_name(self, "Rename Event", "New name of the event:", text=str(event.get("name") or ""))
+            name = ask_name(self, tr("Rename Event"), tr("New name of the event:"), text=str(event.get("name") or ""))
             if name is None:
                 return False
         others = [str(item.get("name") or "") for item in self._events if item is not event]
         event["name"] = unique_name(name, others, default=str(event.get("name") or "Event"))
-        self._after_event_change(f"Renamed the event to {event['name']}.")
+        self._after_event_change(tr("Renamed the event to {name}.").format(name=event['name']))
         return True
 
     def _delete_event(self, *, confirm: bool = True) -> bool:
@@ -1912,8 +1928,8 @@ class TypeIIBandSplittingDialog(QDialog):
         if confirm:
             answer = QMessageBox.question(
                 self,
-                "Delete Event",
-                f"Delete {name} with its picked points, fits and results?",
+                tr("Delete Event"),
+                tr("Delete {name} with its picked points, fits and results?").format(name=name),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return False
@@ -1923,7 +1939,7 @@ class TypeIIBandSplittingDialog(QDialog):
             self._ensure_event()
         else:
             self._load_event(self._events[min(index, len(self._events) - 1)])
-        self._after_event_change(f"Deleted {name}.")
+        self._after_event_change(tr("Deleted {name}.").format(name=name))
         return True
 
     def _lane_label(self, event: dict[str, Any], band: str) -> str:
@@ -1973,7 +1989,7 @@ class TypeIIBandSplittingDialog(QDialog):
         if self._settings_dialog is not None:
             self._settings_dialog.load_applied_style(self._plot_style)
         self._refresh_plot()
-        self.status.showMessage(f"Colormap: {name or 'same as the main window'}.", 2500)
+        self.status.showMessage(tr("Colormap: {name}.").format(name=name or tr("same as the main window")), 2500)
         self._emit_session_changed()
 
     # --- Lanes of the other events, names and intervals on the spectrum ---------
@@ -2145,7 +2161,7 @@ class TypeIIBandSplittingDialog(QDialog):
         state = self._working_event_state()
         out = evaluate_event(state, self._named_sessions())
         if not has_results(out["results"]):
-            self._attempt["reason"] = out["message"] or "These points give no result yet."
+            self._attempt["reason"] = backend_text(out["message"]) or tr("These points give no result yet.")
             self._sync_controls()
             return
         event = self._active_event()
@@ -2161,11 +2177,11 @@ class TypeIIBandSplittingDialog(QDialog):
             self._set_active_band("upper")
             self.add_points_button.setChecked(True)
             self._show_results()
-            self.status.showMessage(f"Saved attempt {done}. Pick both bands once more.", 6000)
+            self.status.showMessage(tr("Saved attempt {done}. Pick both bands once more.").format(done=done), 6000)
         else:
             self._end_attempt()
             self._show_results()
-            self.status.showMessage(f"Saved attempt {done}. The spread is under Repeat Picks.", 6000)
+            self.status.showMessage(tr("Saved attempt {done}. The spread is under Repeat Picks.").format(done=done), 6000)
         self._emit_session_changed()
 
     def _cancel_attempt(self) -> None:
@@ -2173,7 +2189,7 @@ class TypeIIBandSplittingDialog(QDialog):
             return
         self._end_attempt()
         self._show_results()
-        self.status.showMessage("Dropped the attempt; your points and results are back.", 5000)
+        self.status.showMessage(tr("Dropped the attempt; your points and results are back."), 5000)
 
     def _end_attempt(self) -> None:
         """Bring the event's own points and results back."""
@@ -2190,7 +2206,7 @@ class TypeIIBandSplittingDialog(QDialog):
         picks.pop()
         event["repeat_picks"] = picks
         self._show_results()
-        self.status.showMessage("Removed the last repeated attempt.", 4000)
+        self.status.showMessage(tr("Removed the last repeated attempt."), 4000)
         self._emit_session_changed()
 
     def _update_repeat_panel(self) -> None:
@@ -2275,8 +2291,8 @@ class TypeIIBandSplittingDialog(QDialog):
         box = QMessageBox(self)
         box.setWindowTitle(title)
         box.setText(text)
-        all_button = box.addButton("All Events", QMessageBox.ButtonRole.AcceptRole)
-        active_button = box.addButton(f"Active Event ({self._active_event_name()})", QMessageBox.ButtonRole.ActionRole)
+        all_button = box.addButton(tr("All Events"), QMessageBox.ButtonRole.AcceptRole)
+        active_button = box.addButton(tr("Active Event ({active_event_name})").format(active_event_name=self._active_event_name()), QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(active_button if default == "active" else all_button)
         box.exec()
@@ -2289,11 +2305,11 @@ class TypeIIBandSplittingDialog(QDialog):
 
     def _ask_export_path(self, append: bool) -> str:
         if append:
-            path, _ = QFileDialog.getOpenFileName(self, "Add to File", "", DATA_EXPORT_OPEN_FILTER)
+            path, _ = QFileDialog.getOpenFileName(self, tr("Add to File"), "", DATA_EXPORT_OPEN_FILTER)
             return str(path or "")
         path, selected = QFileDialog.getSaveFileName(
             self,
-            "Export Results",
+            tr("Export Results"),
             f"{self.filename}_Type_II_Band_Splitting.xlsx",
             DATA_EXPORT_FILTERS,
         )
@@ -2302,7 +2318,7 @@ class TypeIIBandSplittingDialog(QDialog):
     def _export_results(self, path: str | None = None, *, append: bool = False, scope: str | None = None) -> bool:
         with_results = self._events_with_results()
         if not with_results:
-            self.status.showMessage("There are no results to export yet.", 4000)
+            self.status.showMessage(tr("There are no results to export yet."), 4000)
             return False
         if path is None:
             ready = {str(event.get("id")) for event in with_results}
@@ -2316,7 +2332,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 event_count=len(with_results),
                 active_name=self._active_event_name(),
                 active_ready=self._active_event_id in ready,
-                note=f"Left out because their session has changed: {', '.join(skipped)}. Press Calculate on them first." if skipped else "",
+                note=tr("Left out because their session has changed: {skipped}. Press Calculate on them first.").format(skipped=', '.join(skipped)) if skipped else "",
             )
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return False
@@ -2326,18 +2342,22 @@ class TypeIIBandSplittingDialog(QDialog):
             return False
         payload = self.export_payload(scope or "all")
         if not payload["events"]:
-            self.status.showMessage("The active event has no results to export.", 4000)
+            self.status.showMessage(tr("The active event has no results to export."), 4000)
             return False
         try:
             written = write_type_ii_export(path, payload, append=append)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Failed", f"Could not write the results:\n{exc}")
-            self.status.showMessage("Export failed!", 3000)
+            QMessageBox.critical(self, tr("Export Failed"), tr("Could not write the results:\n{error}").format(error=exc))
+            self.status.showMessage(tr("Export failed!"), 3000)
             return False
         count = len(payload["events"])
-        noun = "event" if count == 1 else "events"
         names = ", ".join(os.path.basename(item) for item in written) or os.path.basename(path)
-        self.status.showMessage(f"Results of {count} {noun} {'appended to' if append else 'saved to'} {names}", 4000)
+        text = (
+            plural(count, tr("Results of {count} event appended to {names}"), tr("Results of {count} events appended to {names}"))
+            if append
+            else plural(count, tr("Results of {count} event saved to {names}"), tr("Results of {count} events saved to {names}"))
+        )
+        self.status.showMessage(text.format(count=count, names=names), 4000)
         return True
 
     def set_spectrum(
@@ -2543,8 +2563,8 @@ class TypeIIBandSplittingDialog(QDialog):
             scope = "active"
             if len(self._events_with_points()) > 1:
                 scope = self._ask_scope(
-                    "Save Plot",
-                    "Save the active event only, or every event on one graph?",
+                    tr("Save Plot"),
+                    tr("Save the active event only, or every event on one graph?"),
                     default=self._save_scope,
                 )
                 if not scope:
@@ -2560,7 +2580,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 name = f"{name}_{safe}"
             file_path, ext = pick_export_path(
                 self,
-                "Export Figure",
+                tr("Export Figure"),
                 name,
                 FIGURE_EXPORT_FILTERS,
                 default_filter="PNG (*.png)",
@@ -2571,9 +2591,9 @@ class TypeIIBandSplittingDialog(QDialog):
         if sys.platform.startswith("win") and file_path.lower().startswith("c:\\program files"):
             QMessageBox.warning(
                 self,
-                "Permission Denied",
-                "Windows does not allow saving files inside Program Files.\n"
-                "Please choose another folder such as Documents or Desktop."
+                tr("Permission Denied"),
+                tr("Windows does not allow saving files inside Program Files.\n"
+                   "Please choose another folder such as Documents or Desktop.")
             )
             return False
 
@@ -2581,12 +2601,12 @@ class TypeIIBandSplittingDialog(QDialog):
             if not os.path.splitext(file_path)[1]:
                 file_path = f"{file_path}.{self._normalize_export_extension(ext)}"
             save_figure(self.origin_figure(scope), file_path, tight=True)
-            QMessageBox.information(self, "Export Complete", f"Plot saved:\n{file_path}")
-            self.status.showMessage("Export successful!", 3000)
+            QMessageBox.information(self, tr("Export Complete"), tr("Plot saved:\n{file_path}").format(file_path=file_path))
+            self.status.showMessage(tr("Export successful!"), 3000)
             return True
         except Exception as exc:
-            QMessageBox.critical(self, "Export Failed", f"Could not save file:\n{exc}")
-            self.status.showMessage("Export failed!", 3000)
+            QMessageBox.critical(self, tr("Export Failed"), tr("Could not save file:\n{error}").format(error=exc))
+            self.status.showMessage(tr("Export failed!"), 3000)
             return False
 
     @staticmethod
@@ -2722,7 +2742,7 @@ class TypeIIBandSplittingDialog(QDialog):
     def restore_session(self, session: dict, *, emit_change: bool = True) -> None:
         if self._attempt is not None:
             self._end_attempt()
-            self.status.showMessage("The analysis changed, so the attempt being picked was dropped.", 6000)
+            self.status.showMessage(tr("The analysis changed, so the attempt being picked was dropped."), 6000)
         self._suppress_emit = True
         try:
             self._session_context = dict(session or {})
@@ -2788,18 +2808,21 @@ class TypeIIBandSplittingDialog(QDialog):
         self._sync_controls()
 
     def _on_add_points_toggled(self, checked: bool) -> None:
-        self.pick_button.setText("Stop Picking" if checked else "Start Picking")
+        self.pick_button.setText(tr("Stop Picking") if checked else tr("Start Picking"))
         self.pick_button.setToolTip(
-            "Stop adding points; clicks and drags then move the view (Esc)."
+            tr("Stop adding points; clicks and drags then move the view (Esc).")
             if checked
-            else "Click along the chosen band to add points."
+            else tr("Click along the chosen band to add points.")
         )
         self._stop_shortcut.setEnabled(bool(checked))
         if checked:
             self.plot_widget.viewport().setCursor(Qt.CursorShape.CrossCursor)
             self.status.showMessage(
-                f"Click along the {self._active_band_key()} band. Drag a point to move it; right-click one to "
-                "delete it. Press Stop Picking or Esc when you are done."
+                tr("Click along the upper band. Drag a point to move it; right-click one to delete "
+                   "it. Press Stop Picking or Esc when you are done.")
+                if self._active_band_key() == "upper"
+                else tr("Click along the lower band. Drag a point to move it; right-click one to delete "
+                        "it. Press Stop Picking or Esc when you are done.")
             )
         else:
             self.plot_widget.viewport().unsetCursor()
@@ -2820,7 +2843,7 @@ class TypeIIBandSplittingDialog(QDialog):
     def _stop_picking(self) -> None:
         """Back to moving the view; the points stay."""
         self.pan_button.setChecked(True)
-        self.status.showMessage("Stopped picking. Drag to move the view; press Points to go on.", 4000)
+        self.status.showMessage(tr("Stopped picking. Drag to move the view; press Points to go on."), 4000)
 
     def _set_points(self, band: str, points) -> None:
         """Replace the points of a band, as one step that can be undone."""
@@ -2834,7 +2857,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._follow_points()
         self._show_results()
         if chosen:
-            message = f"{message} Chose session {' and '.join(chosen)}; change it under Sessions.".strip()
+            message = f"{message} {self._chosen_sessions_text(chosen)}".strip()
         if message:
             self.status.showMessage(message, 6000 if chosen else 2500)
         self._emit_session_changed()
@@ -2868,7 +2891,9 @@ class TypeIIBandSplittingDialog(QDialog):
         band = self._active_band_key()
         self._push_undo()
         self._band_points(band).append((x, y))
-        self._points_changed(f"Added a point to the {band} band.")
+        self._points_changed(
+            tr("Added a point to the upper band.") if band == "upper" else tr("Added a point to the lower band.")
+        )
 
     def _delete_point_near(self, scene_pos) -> bool:
         """Delete the picked point of this event nearest to a click, when one is close."""
@@ -2880,12 +2905,14 @@ class TypeIIBandSplittingDialog(QDialog):
                 if distance <= DELETE_RADIUS_PX and (nearest is None or distance < nearest[0]):
                     nearest = (distance, band, index)
         if nearest is None:
-            self.status.showMessage("Right-click a picked point to delete it.", 2500)
+            self.status.showMessage(tr("Right-click a picked point to delete it."), 2500)
             return False
         _distance, band, index = nearest
         self._push_undo()
         self._band_points(band).pop(index)
-        self._points_changed(f"Deleted a point of the {band} band.")
+        self._points_changed(
+            tr("Deleted a point of the upper band.") if band == "upper" else tr("Deleted a point of the lower band.")
+        )
         return True
 
     def _on_point_dragged(self, band: str, index: int, x: float, y: float) -> None:
@@ -2899,7 +2926,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._update_result_labels()
 
     def _on_drag_finished(self) -> None:
-        self._points_changed("Moved a point.")
+        self._points_changed(tr("Moved a point."))
 
     def _undo_last_point(self) -> None:
         stack = self._undo.get(self._active_event_id) or []
@@ -2908,7 +2935,7 @@ class TypeIIBandSplittingDialog(QDialog):
         previous = stack.pop()
         self._upper_points = list(previous["upper"])
         self._lower_points = list(previous["lower"])
-        self._points_changed("Undid the last change to the points.")
+        self._points_changed(tr("Undid the last change to the points."))
 
     def _clear_active_band(self) -> None:
         band = self._active_band_key()
@@ -2916,7 +2943,11 @@ class TypeIIBandSplittingDialog(QDialog):
             return
         self._push_undo()
         self._band_points(band).clear()
-        self._points_changed(f"Removed every point of the {band} band. Undo brings them back.")
+        self._points_changed(
+            tr("Removed every point of the upper band. Undo brings them back.")
+            if band == "upper"
+            else tr("Removed every point of the lower band. Undo brings them back.")
+        )
 
     def _fit_curve_samples(self, band: str) -> tuple[np.ndarray, np.ndarray] | None:
         return self._fit_samples(self._band_points(band), self._band_fit(band))
@@ -3028,17 +3059,18 @@ class TypeIIBandSplittingDialog(QDialog):
         self._apply_view_after_refresh()
 
     def _update_fit_labels(self) -> None:
-        def _set_for(band_fit: dict[str, Any] | None, eq_label: QLabel, stats_label: QLabel, band_name: str) -> None:
-            band_symbol = "u" if "Upper" in band_name else "l"
+        def _set_for(band_fit: dict[str, Any] | None, eq_label: QLabel, stats_label: QLabel, band: str) -> None:
+            band_symbol = "u" if band == "upper" else "l"
+            band_name = tr("Upper Fit") if band == "upper" else tr("Lower Fit")
             if not band_fit:
                 eq_label.setText(self._detail_block(
                     f"{band_name}",
-                    f"f<sub>{band_symbol}</sub>(t) not fitted",
+                    tr("f<sub>{band_symbol}</sub>(t) not fitted").format(band_symbol=band_symbol),
                     muted=True,
                 ))
                 stats_label.setText(self._detail_block(
-                    "Selected points",
-                    str(len(self._band_points('upper' if 'Upper' in band_name else 'lower'))),
+                    tr("Selected points"),
+                    str(len(self._band_points(band))),
                 ))
                 return
             t0 = float(band_fit.get("t0_s") or 0.0)
@@ -3050,15 +3082,15 @@ class TypeIIBandSplittingDialog(QDialog):
             stats_label.setText(
                 self._detail_block("R<sup>2</sup>", self._format_value(band_fit.get('r2'), 4) or "—")
                 + self._detail_block("RMSE", self._format_value(band_fit.get('rmse'), 4) or "—")
-                + self._detail_block("Selected points", str(int(band_fit.get('point_count', 0) or 0)))
+                + self._detail_block(tr("Selected points"), str(int(band_fit.get('point_count', 0) or 0)))
             )
 
-        _set_for(self._upper_fit, self.upper_fit_label, self.upper_stats_label, "Upper Fit")
-        _set_for(self._lower_fit, self.lower_fit_label, self.lower_stats_label, "Lower Fit")
+        _set_for(self._upper_fit, self.upper_fit_label, self.upper_stats_label, "upper")
+        _set_for(self._lower_fit, self.lower_fit_label, self.lower_stats_label, "lower")
 
     def _update_analysis_input_labels(self) -> None:
         inputs = self._analysis_inputs_from_context()
-        self.analyzer_fold_label.setText(self._detail_block("Newkirk model", f"{int(inputs.get('fold', 1) or 1)}-fold"))
+        self.analyzer_fold_label.setText(self._detail_block(tr("Newkirk model"), tr("{fold}-fold").format(fold=int(inputs.get("fold", 1) or 1))))
         self.analyzer_start_freq_label.setText(self._detail_block(
             "f<sub>start</sub>",
             self._format_value(inputs.get('start_freq_mhz'), 4, ' MHz') or "—",
@@ -3088,27 +3120,27 @@ class TypeIIBandSplittingDialog(QDialog):
 
         run = self._selected_run()
         if run is not None:
-            self.analyzer_source_label.setText(self._detail_block("Session", html.escape(self._run_label(run))))
+            self.analyzer_source_label.setText(self._detail_block(tr("Session"), html.escape(self._run_label(run))))
         elif not self._named_sessions() and inputs.get("initial_shock_speed_km_s") is not None:
-            self.analyzer_source_label.setText(self._detail_block("Session", "the current Analyzer result"))
+            self.analyzer_source_label.setText(self._detail_block(tr("Session"), tr("the current Analyzer result")))
         else:
-            self.analyzer_source_label.setText(self._detail_block("Session", "none chosen", muted=True))
-        self.analyzer_status_label.setText("<b>From the Analyzer</b>")
+            self.analyzer_source_label.setText(self._detail_block(tr("Session"), tr("none chosen"), muted=True))
+        self.analyzer_status_label.setText(tr("<b>From the Analyzer</b>"))
 
     def _update_model_panel(self) -> None:
         """Compare Models, filled in only while it is open."""
         if not is_group_expanded(self.models_box):
             return
         if self._attempt is not None:
-            self.model_panel.set_comparison({}, "Hidden while you repeat the picks.")
+            self.model_panel.set_comparison({}, tr("Hidden while you repeat the picks."))
             return
         comparison = {} if self._state == OUTDATED else self._model_comparison_for(self._working_event_state())
         reason = ""
         if not comparison and has_results(self._results):
             if speed_values(self._results, self._analysis_inputs_from_context())["initial"]["alfven_speed_km_s"] is None:
-                reason = "Choose a session under Sessions to compare the models."
+                reason = tr("Choose a session under Sessions to compare the models.")
             else:
-                reason = "The session's fit cannot be repeated from its points. Press Best Fit in the Analyzer again."
+                reason = tr("The session's fit cannot be repeated from its points. Press Best Fit in the Analyzer again.")
         self.model_panel.set_comparison(comparison, reason)
 
     def _update_result_labels(self) -> None:
@@ -3132,26 +3164,26 @@ class TypeIIBandSplittingDialog(QDialog):
             text = value_with_error(source.get(key), source.get(error_key), digits=digits)
             text += unit if text != "—" else ""
             label.setText(f"<span style='font-size:15px;'><b>{text}</b></span>")
-        message = "Hidden while you repeat the picks." if picking else self._message
+        message = tr("Hidden while you repeat the picks.") if picking else self._message
         self.message_label.setText(html.escape(message))
         self.message_label.setVisible(bool(message))
-        warning = str(result.get("warning") or "").strip()
+        warning = backend_sentences(str(result.get("warning") or "").strip())
         self.warning_label.setText(
-            f"<span style='color:#b26a00;'><b>Note:</b> {html.escape(warning)}</span>" if warning else ""
+            tr("<span style='color:#b26a00;'><b>Note:</b> {warning}</span>").format(warning=html.escape(warning)) if warning else ""
         )
         self.warning_label.setVisible(bool(warning))
         self.method_label.setText(
             {
-                EARLIER_METHOD: "Made with an earlier method. Calculate redoes it; B can change.",
-                OUTDATED: "<span style='color:#b26a00;'><b>Out of date:</b> the session has changed since. "
-                "It is not exported until you press Calculate.</span>",
+                EARLIER_METHOD: tr("Made with an earlier method. Calculate redoes it; B can change."),
+                OUTDATED: tr("<span style='color:#b26a00;'><b>Out of date:</b> the session has changed since. "
+                   "It is not exported until you press Calculate.</span>"),
             }.get(self._state, "")
         )
         earlier = self._state in (EARLIER_METHOD, OUTDATED)
         self.method_label.setVisible(earlier)
 
         start, end = (self._format_time(result.get(key)) for key in ("start_time_s", "end_time_s"))
-        self.interval_label.setText(self._detail_block("Averaging interval", f"[{start}, {end}]" if result else "—"))
+        self.interval_label.setText(self._detail_block(tr("Averaging interval"), f"[{start}, {end}]" if result else "—"))
         self.start_freq_label.setText(
             self._detail_block(
                 "f<sub>u</sub>(t<sub>start</sub>)",
@@ -3194,7 +3226,8 @@ class TypeIIBandSplittingDialog(QDialog):
             button.setEnabled(spectrum_mode)
         for band, button in (("upper", self.upper_band_button), ("lower", self.lower_band_button)):
             count = len(self._band_points(band))
-            button.setText(f"{band.capitalize()} band ({count})" if count else f"{band.capitalize()} band")
+            text = tr("Upper band") if band == "upper" else tr("Lower band")
+            button.setText(f"{text} ({count})" if count else text)
         # Only a question when both bands have a session.
         assignment = dict(self._run_registry.get("analyzer_assignment") or {})
         both = bool(assignment.get("upper") and assignment.get("lower"))

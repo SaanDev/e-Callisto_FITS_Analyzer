@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -41,19 +41,20 @@ from src.backend.services.download_manager import (
     format_eta,
     format_speed,
 )
+from src.ui.common.i18n import tr
 
 #: Bytes a transfer must have moved before its ETA is shown (unless a file has
 #: already finished).
 _ETA_SETTLE_BYTES = 1024 * 1024
 
 _STATUS_LABELS = {
-    "queued": "Queued",
-    STATUS_DOWNLOADING: "Downloading",
-    STATUS_DONE: "Done",
-    STATUS_CACHED: "Cached",
-    STATUS_FAILED: "Failed",
-    "cancelled": "Cancelled",
-    "paused": "Paused",
+    "queued": QT_TRANSLATE_NOOP("", "Queued"),
+    STATUS_DOWNLOADING: QT_TRANSLATE_NOOP("", "Downloading"),
+    STATUS_DONE: QT_TRANSLATE_NOOP("", "Done"),
+    STATUS_CACHED: QT_TRANSLATE_NOOP("", "Cached"),
+    STATUS_FAILED: QT_TRANSLATE_NOOP("", "Failed"),
+    "cancelled": QT_TRANSLATE_NOOP("", "Cancelled"),
+    "paused": QT_TRANSLATE_NOOP("", "Paused"),
 }
 
 
@@ -84,7 +85,7 @@ class DownloadProgressPanel(QWidget):
         stats_row.addWidget(self.eta_label, 0)
         layout.addLayout(stats_row)
 
-        self.details_btn = QPushButton("Show file details", self)
+        self.details_btn = QPushButton(tr("Show file details"), self)
         self.details_btn.setCheckable(True)
         self.details_btn.setFlat(True)
         self.details_btn.setCursor(Qt.PointingHandCursor)
@@ -93,7 +94,7 @@ class DownloadProgressPanel(QWidget):
         layout.addWidget(self.details_btn, 0, Qt.AlignLeft)
 
         self.file_table = QTableWidget(0, 4, self)
-        self.file_table.setHorizontalHeaderLabels(["File", "Progress", "Speed", "Status"])
+        self.file_table.setHorizontalHeaderLabels([tr("File"), tr("Progress"), tr("Speed"), tr("Status")])
         self.file_table.verticalHeader().setVisible(False)
         self.file_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.file_table.setSelectionMode(QTableWidget.NoSelection)
@@ -168,7 +169,7 @@ class DownloadProgressPanel(QWidget):
                 settled = int(getattr(agg, "files_done", 0) or 0) > 0 or int(
                     getattr(agg, "bytes_done", 0) or 0
                 ) >= _ETA_SETTLE_BYTES
-                eta_text += f"  ·  ETA {format_eta(eta)}" if settled else "  ·  ETA estimating…"
+                eta_text += "  ·  " + (tr("ETA {time}").format(time=format_eta(eta)) if settled else tr("ETA estimating…"))
         self.eta_label.setText(eta_text)
 
         per_file = list(getattr(agg, "per_file", []) or [])
@@ -182,11 +183,11 @@ class DownloadProgressPanel(QWidget):
             return
         self._has_per_file = True
         self.details_btn.setVisible(True)
-        self.details_btn.setText(f"Show file details ({count})")
+        self.details_btn.setText(tr("Show file details ({count})").format(count=count))
 
     def _on_details_toggled(self, checked: bool) -> None:
         self.file_table.setVisible(checked)
-        self.details_btn.setText("Hide file details" if checked else "Show file details")
+        self.details_btn.setText(tr("Hide file details") if checked else tr("Show file details"))
 
     def _populate_file_table(self, per_file: list[Any]) -> None:
         table = self.file_table
@@ -204,7 +205,7 @@ class DownloadProgressPanel(QWidget):
             else:
                 progress_text = format_bytes(done)
             speed_text = format_speed(speed) if status == STATUS_DOWNLOADING else ""
-            status_text = _STATUS_LABELS.get(status, status.title() if status else "")
+            status_text = tr(_STATUS_LABELS[status]) if status in _STATUS_LABELS else status.title()
 
             self._set_cell(table, row, 0, name)
             self._set_cell(table, row, 1, progress_text)
@@ -238,8 +239,8 @@ def _format_stats_line(agg: Any) -> str:
     files_total = int(getattr(agg, "files_total", 0) or 0)
     files_done = int(getattr(agg, "files_done", 0) or 0)
     if files_total > 0:
-        parts.append(f"Frame {min(files_done + 1, files_total)} of {files_total}"
-                     if files_done < files_total else f"{files_total} of {files_total} frames")
+        parts.append(tr("Frame {frame} of {files_total}").format(frame=min(files_done + 1, files_total), files_total=files_total)
+                     if files_done < files_total else tr("{files_total} of {files_total} frames").format(files_total=files_total))
 
     bytes_done = int(getattr(agg, "bytes_done", 0) or 0)
     bytes_total = getattr(agg, "bytes_total", None)

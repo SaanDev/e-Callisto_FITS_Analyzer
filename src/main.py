@@ -272,6 +272,7 @@ from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from src.ui.common.font_utils import sanitize_application_font
+from src.ui.common.i18n import install_language, tr
 from src.core.paths import find_startup_logo_path
 from src.version import APP_NAME, APP_VERSION
 
@@ -349,25 +350,25 @@ def _run_main_mode(app: QApplication) -> int:
     if not app.windowIcon().isNull():
         startup_loading.setWindowIcon(app.windowIcon())
     startup_loading.present()
-    startup_loading.set_progress(15, "Loading analysis modules...")
+    startup_loading.set_progress(15, tr("Loading analysis modules..."))
 
     try:
         from src.ui.app.main_window import MainWindow
         from src.ui.common.mpl_style import apply_origin_style
         from src.ui.common.theme_manager import AppTheme
 
-        startup_loading.set_progress(45, "Applying interface styling...")
+        startup_loading.set_progress(45, tr("Applying interface styling..."))
         apply_origin_style()
         theme = AppTheme(app)
         app.setProperty("theme_manager", theme)
 
-        startup_loading.set_progress(80, "Preparing the main workspace...")
+        startup_loading.set_progress(80, tr("Preparing the main workspace..."))
         window = MainWindow(theme=theme)
         if sys.platform.startswith("win"):
             app_icon = app.windowIcon()
             if not app_icon.isNull():
                 window.setWindowIcon(app_icon)
-        startup_loading.set_progress(100, "Opening analyzer...")
+        startup_loading.set_progress(100, tr("Opening analyzer..."))
 
         # Register the main window as visible before closing the splash so Qt
         # does not treat splash dismissal as the last window closing.
@@ -491,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
     qt_argv = [argv[0], *qt_args]
     app = QApplication(qt_argv)
     sanitize_application_font(app)
+    install_language(app)
 
     if args.mode == "cme-helper":
         return _run_cme_helper_mode(

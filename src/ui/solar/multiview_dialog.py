@@ -43,6 +43,7 @@ from src.backend.solar.multiview import observer_separation_deg, reproject_map_t
 from src.backend.solar.solar_data_analysis import extract_map_frames, frame_observation_time
 from src.backend.solar.sunpy_archive import SunPySearchRow, build_spec_for_observable
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas
 
 # Re-exported: the overlay-layer downloader in the main window builds the same
@@ -89,7 +90,7 @@ class MultiViewpointDialog(QDialog):
         theme: Any | None = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Compare Viewpoint")
+        self.setWindowTitle(tr("Compare Viewpoint"))
         fit_window_to_screen(self, 1080, 620)
 
         self._window_ref = parent
@@ -127,13 +128,13 @@ class MultiViewpointDialog(QDialog):
         self.window_spin.setRange(1, 720)
         self.window_spin.setValue(30)
         self.window_spin.setSuffix(" min")
-        self.window_spin.setToolTip("Search this far either side of the reference frame's time.")
-        self.fetch_btn = QPushButton("Fetch Viewpoint B")
-        self.blink_check = QCheckBox("Blink")
+        self.window_spin.setToolTip(tr("Search this far either side of the reference frame's time."))
+        self.fetch_btn = QPushButton(tr("Fetch Viewpoint B"))
+        self.blink_check = QCheckBox(tr("Blink"))
         self.blink_check.setEnabled(False)
         self.blink_check.toggled.connect(self._on_blink_toggled)
-        self.separation_label = QLabel("Observer separation: —")
-        controls.addWidget(QLabel("Second viewpoint"), 0, 0)
+        self.separation_label = QLabel(tr("Observer separation: —"))
+        controls.addWidget(QLabel(tr("Second viewpoint")), 0, 0)
         controls.addWidget(self.observable_combo, 0, 1)
         controls.addWidget(QLabel("±"), 0, 2)
         controls.addWidget(self.window_spin, 0, 3)
@@ -150,7 +151,7 @@ class MultiViewpointDialog(QDialog):
         left.addWidget(self.label_a)
         left.addWidget(self.canvas_a, 1)
         right = QVBoxLayout()
-        self.label_b = QLabel("B · (not fetched)")
+        self.label_b = QLabel(tr("B · (not fetched)"))
         self.canvas_b = SunPyPlotCanvas(theme=self.theme)
         right.addWidget(self.label_b)
         right.addWidget(self.canvas_b, 1)
@@ -158,7 +159,7 @@ class MultiViewpointDialog(QDialog):
         panels.addLayout(right, 1)
         layout.addLayout(panels, 1)
 
-        self.status_label = QLabel("Pick the second observable and fetch.")
+        self.status_label = QLabel(tr("Pick the second observable and fetch."))
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
@@ -207,7 +208,7 @@ class MultiViewpointDialog(QDialog):
     def _render_reference(self) -> None:
         frame = self._reference_map()
         if frame is None:
-            self.status_label.setText("No reference frames were provided.")
+            self.status_label.setText(tr("No reference frames were provided."))
             self.fetch_btn.setEnabled(False)
             return
         when = self._reference_time()
@@ -215,9 +216,9 @@ class MultiViewpointDialog(QDialog):
         self._plot_on(self.canvas_a, frame, f"A · {self._reference_label}{stamp}")
         if not hasattr(frame, "reproject_to"):
             self.status_label.setText(
-                "Note: the loaded frames are derived arrays without full WCS "
-                "(e.g. cropped/composited locally) — viewpoint B will be shown "
-                "side-by-side without reprojection onto A."
+                tr("Note: the loaded frames are derived arrays without full WCS "
+                   "(e.g. cropped/composited locally) — viewpoint B will be shown "
+                   "side-by-side without reprojection onto A.")
             )
 
     @staticmethod
@@ -237,11 +238,11 @@ class MultiViewpointDialog(QDialog):
     # ---------------------------------------------------------------- search
     def _start_search(self) -> None:
         if self._active_thread is not None:
-            self.status_label.setText("Another operation is still running.")
+            self.status_label.setText(tr("Another operation is still running."))
             return
         when = self._reference_time()
         if when is None:
-            self.status_label.setText("The reference frame has no observation time to match against.")
+            self.status_label.setText(tr("The reference frame has no observation time to match against."))
             return
         data = self.observable_combo.currentData()
         if not (isinstance(data, (tuple, list)) and len(data) == 2):
@@ -251,7 +252,7 @@ class MultiViewpointDialog(QDialog):
 
         from src.ui.solar.sunpy_solar_viewer import SunPyWorker
 
-        self.status_label.setText(f"Searching for {self.observable_combo.currentText()} near {when:%H:%M}…")
+        self.status_label.setText(tr("Searching for {currenttext} near {when:%H:%M}…").format(currenttext=self.observable_combo.currentText(), when=when))
         self.fetch_btn.setEnabled(False)
         worker = SunPyWorker("search", query_spec=spec)
         worker.search_finished.connect(self._on_search_finished)
@@ -263,14 +264,14 @@ class MultiViewpointDialog(QDialog):
         rows = list(getattr(result, "rows", []) or [])
         if not rows:
             self.status_label.setText(
-                "No records found in the ± window — widen it or pick another observable."
+                tr("No records found in the ± window — widen it or pick another observable.")
             )
             self.fetch_btn.setEnabled(True)
             return
         self._search_result = result
         when = self._reference_time()
         nearest = self._choose_nearest_row(rows, when) if when else 0
-        self.status_label.setText(f"Found {len(rows)} record(s); downloading the nearest…")
+        self.status_label.setText(tr("Found {count} record(s); downloading the nearest…").format(count=len(rows)))
         self._start_fetch(nearest)
 
     def _start_fetch(self, row_index: int) -> None:
@@ -287,14 +288,14 @@ class MultiViewpointDialog(QDialog):
         )
         worker.load_finished.connect(self._on_load_finished)
         worker.failed.connect(self._on_worker_failed)
-        worker.cancelled.connect(lambda: self._on_worker_failed("Download was cancelled."))
+        worker.cancelled.connect(lambda: self._on_worker_failed(tr("Download was cancelled.")))
         self._launch(worker)
 
     def _on_load_finished(self, _fetch_result: Any, load_result: Any) -> None:
         self._teardown_worker()
         frames = extract_map_frames(getattr(load_result, "maps_or_timeseries", None))
         if not frames:
-            self._on_worker_failed("The download produced no loadable map frames.")
+            self._on_worker_failed(tr("The download produced no loadable map frames."))
             return
         when = self._reference_time()
         if when is not None and len(frames) > 1:
@@ -302,7 +303,7 @@ class MultiViewpointDialog(QDialog):
         self._map_b = frames[0]
         map_a = self._reference_map()
         if hasattr(map_a, "reproject_to") and hasattr(self._map_b, "wcs"):
-            self.status_label.setText("Reprojecting viewpoint B onto A's frame…")
+            self.status_label.setText(tr("Reprojecting viewpoint B onto A's frame…"))
             self._start_reprojection(self._map_b)
         else:
             # Derived/cropped reference: show B natively, still side-by-side.
@@ -324,8 +325,8 @@ class MultiViewpointDialog(QDialog):
         self._teardown_worker()
         last = [line for line in str(tb_text).strip().splitlines() if line.strip()]
         self.status_label.setText(
-            "Reprojection failed — showing viewpoint B in its own frame. "
-            f"({last[-1] if last else 'unknown error'})"
+            tr("Reprojection failed — showing viewpoint B in its own frame. ({error})").format(
+                error=last[-1] if last else tr("unknown error"))
         )
         if self._map_b is not None:
             self._show_b(self._map_b, reprojected=False, separation=None)
@@ -336,18 +337,18 @@ class MultiViewpointDialog(QDialog):
         stamp = f" @ {when:%Y-%m-%d %H:%M}" if when else ""
         suffix = " (reprojected onto A)" if reprojected else ""
         label = self.observable_combo.currentText()
-        self.label_b.setText(f"B · {label}{suffix}")
+        self.label_b.setText(f"B · {label}" + (" " + tr("(reprojected onto A)") if reprojected else ""))
         self._plot_on(self.canvas_b, frame, f"B · {label}{stamp}{suffix}")
         if separation is not None:
-            self.separation_label.setText(f"Observer separation: {float(separation):.1f}°")
+            self.separation_label.setText(tr("Observer separation: {separation:.1f}°").format(separation=float(separation)))
         else:
-            self.separation_label.setText("Observer separation: n/a")
+            self.separation_label.setText(tr("Observer separation: n/a"))
         self.blink_check.setEnabled(reprojected)
         self.fetch_btn.setEnabled(True)
         self.status_label.setText(
-            "Viewpoints ready — use Blink to flip panel A between the two views."
+            tr("Viewpoints ready — use Blink to flip panel A between the two views.")
             if reprojected
-            else "Viewpoint B loaded (no reprojection available for this pair)."
+            else tr("Viewpoint B loaded (no reprojection available for this pair).")
         )
 
     # ------------------------------------------------------------------ blink
@@ -398,7 +399,7 @@ class MultiViewpointDialog(QDialog):
     def _on_worker_failed(self, message: str) -> None:
         self._teardown_worker()
         last = [line for line in str(message).strip().splitlines() if line.strip()]
-        self.status_label.setText(f"Failed: {last[-1] if last else 'unknown error'}")
+        self.status_label.setText(tr("Failed: {error}").format(error=last[-1] if last else tr("unknown error")))
         self.fetch_btn.setEnabled(True)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt naming)

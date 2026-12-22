@@ -12,7 +12,7 @@ import re
 import sys
 
 import numpy as np
-from PySide6.QtCore import Qt, QTime, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QTime, Signal
 from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -53,6 +53,7 @@ from src.backend.radio.radio_figures import draw_fit_graph, fit_graph_figure, or
 from src.backend.radio.station_names import station_from_filename
 from src.backend.session.analysis_session import DEFAULT_T0_MODE, normalize_t0_mode
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
+from src.ui.common.i18n import add_values, tr
 from src.ui.radio.dialogs.session_header import SessionHeader
 from src.backend.common.table_export import (
     DATA_EXPORT_FILTERS,
@@ -67,16 +68,22 @@ from src.ui.widgets.responsive import flow_row
 
 #: t0 choices offered by the Analyzer: (session value, label).
 T0_CHOICES = (
-    ("file_start", "File start"),
-    ("burst_onset", "Burst onset"),
-    ("custom", "Custom time"),
+    ("file_start", QT_TRANSLATE_NOOP("", "File start")),
+    ("burst_onset", QT_TRANSLATE_NOOP("", "Burst onset")),
+    ("custom", QT_TRANSLATE_NOOP("", "Custom time")),
+)
+#: The graphs under "Extra Plots".
+EXTRA_PLOTS = (
+    QT_TRANSLATE_NOOP("", "Shock Speed vs Shock Height"),
+    QT_TRANSLATE_NOOP("", "Shock Speed vs Frequency"),
+    QT_TRANSLATE_NOOP("", "Shock Height vs Frequency"),
 )
 #: Columns of the density-model comparison table: (summary key, header, tooltip, digits).
 _COMPARISON_COLUMNS = (
-    ("initial_shock_speed_km_s", "v₀\nkm/s", "Initial shock speed", 1),
-    ("initial_shock_height_rs", "h₀\nR☉", "Initial shock height", 3),
-    ("avg_shock_speed_km_s", "v̄\nkm/s", "Average shock speed", 1),
-    ("avg_shock_height_rs", "h̄\nR☉", "Average shock height", 3),
+    ("initial_shock_speed_km_s", "v₀\nkm/s", QT_TRANSLATE_NOOP("", "Initial shock speed"), 1),
+    ("initial_shock_height_rs", "h₀\nR☉", QT_TRANSLATE_NOOP("", "Initial shock height"), 3),
+    ("avg_shock_speed_km_s", "v̄\nkm/s", QT_TRANSLATE_NOOP("", "Average shock speed"), 1),
+    ("avg_shock_height_rs", "h̄\nR☉", QT_TRANSLATE_NOOP("", "Average shock height"), 3),
 )
 
 
@@ -95,7 +102,7 @@ class AnalyzeDialog(QDialog):
     sessionChanged = Signal(dict)
     #: The user picked another named analysis session in the header.
     sessionSwitchRequested = Signal(str)
-    _WINDOW_TITLE = "Analyzer"
+    _WINDOW_TITLE = QT_TRANSLATE_NOOP("", "Analyzer")
 
     def __init__(
         self,
@@ -112,7 +119,7 @@ class AnalyzeDialog(QDialog):
         self.fundamental = fundamental
         self.harmonic = harmonic
 
-        self.setWindowTitle(self._WINDOW_TITLE)
+        self.setWindowTitle(tr(self._WINDOW_TITLE))
         fit_window_to_screen(self, 1180, 740, grow_fraction=0.65)
         self._session_name = ""
         self.session_header = SessionHeader(self)
@@ -144,23 +151,19 @@ class AnalyzeDialog(QDialog):
         style_axes(self.canvas.ax)
 
         # Buttons
-        self.max_button = QPushButton("Maximum Intensities")
-        self.fit_button = QPushButton("Best Fit")
-        self.save_plot_button = QPushButton("Save Graph")
-        self.save_data_button = QPushButton("Save Data")
-        self.existing_excel_checkbox = QCheckBox("Add to Existing File")
+        self.max_button = QPushButton(tr("Maximum Intensities"))
+        self.fit_button = QPushButton(tr("Best Fit"))
+        self.save_plot_button = QPushButton(tr("Save Graph"))
+        self.save_data_button = QPushButton(tr("Save Data"))
+        self.existing_excel_checkbox = QCheckBox(tr("Add to Existing File"))
         self.existing_excel_checkbox.setToolTip(
-            "Add the row to a file saved earlier (Excel, CSV, TXT or JSON) instead of making a new one."
+            tr("Add the row to a file saved earlier (Excel, CSV, TXT or JSON) instead of making a new one.")
         )
 
-        self.extra_plot_label = QLabel("Extra Plots:")
+        self.extra_plot_label = QLabel(tr("Extra Plots:"))
         self.extra_plot_combo = QComboBox()
-        self.extra_plot_combo.addItems([
-            "Shock Speed vs Shock Height",
-            "Shock Speed vs Frequency",
-            "Shock Height vs Frequency"
-        ])
-        self.extra_plot_button = QPushButton("Plot")
+        add_values(self.extra_plot_combo, EXTRA_PLOTS)
+        self.extra_plot_button = QPushButton(tr("Plot"))
 
         self.max_button.clicked.connect(self.plot_max)
         self.fit_button.clicked.connect(self.plot_fit)
@@ -174,21 +177,21 @@ class AnalyzeDialog(QDialog):
         self.t0_label = QLabel("t₀:")
         self.t0_combo = QComboBox()
         for value, label in T0_CHOICES:
-            self.t0_combo.addItem(label, value)
+            self.t0_combo.addItem(tr(label), value)
         self.t0_combo.setToolTip(
-            "Time origin of the power-law fit f = a·(t − t₀)^−b.\n"
-            "File start: t measured from the start of the loaded data (the previous behaviour).\n"
-            "Burst onset: one sample before the first fitted point.\n"
-            "Custom time: a time you enter."
+            tr("Time origin of the power-law fit f = a·(t − t₀)^−b.\n"
+               "File start: t measured from the start of the loaded data (the previous behaviour).\n"
+               "Burst onset: one sample before the first fitted point.\n"
+               "Custom time: a time you enter.")
         )
         self.t0_time_edit = QTimeEdit()
         self.t0_time_edit.setDisplayFormat("HH:mm:ss.zzz")
-        self.t0_time_edit.setToolTip("Custom t₀ in UT")
+        self.t0_time_edit.setToolTip(tr("Custom t₀ in UT"))
         self.t0_seconds_spin = QDoubleSpinBox()
         self.t0_seconds_spin.setDecimals(2)
         self.t0_seconds_spin.setRange(-86400.0, 86400.0)
         self.t0_seconds_spin.setSuffix(" s")
-        self.t0_seconds_spin.setToolTip("Custom t₀ in seconds from the start of the loaded data")
+        self.t0_seconds_spin.setToolTip(tr("Custom t₀ in seconds from the start of the loaded data"))
         self.t0_combo.currentIndexChanged.connect(self._on_t0_mode_changed)
         self.t0_time_edit.editingFinished.connect(self._on_t0_value_edited)
         self.t0_seconds_spin.editingFinished.connect(self._on_t0_value_edited)
@@ -214,12 +217,12 @@ class AnalyzeDialog(QDialog):
         # === Info Panel ===
 
         # --- Newkirk fold selection (n-fold) ---
-        self.fold_label = QLabel("Fold-number:")
+        self.fold_label = QLabel(tr("Fold-number:"))
         self.fold_combo = QComboBox()
         self.fold_combo.addItems(["1", "2", "3", "4"])
         self.fold_combo.setCurrentIndex(0)
 
-        self.fold_calc_button = QPushButton("Calculate")
+        self.fold_calc_button = QPushButton(tr("Calculate"))
         self.fold_calc_button.setEnabled(False)  # enable only after Best Fit
         self.fold_calc_button.clicked.connect(self.recalculate_shock_parameters)
 
@@ -237,7 +240,7 @@ class AnalyzeDialog(QDialog):
         self.fold_combo.setMinimumWidth(max(70, self.fold_combo.sizeHint().width()))
 
         # --- Coronal density model ---
-        self.density_model_label = QLabel("Density model:")
+        self.density_model_label = QLabel(tr("Density model:"))
         self.density_model_combo = QComboBox()
         for key in DENSITY_MODEL_ORDER:
             model = DENSITY_MODELS[key]
@@ -245,7 +248,7 @@ class AnalyzeDialog(QDialog):
             self.density_model_combo.setItemData(
                 self.density_model_combo.count() - 1, model.reference, Qt.ItemDataRole.ToolTipRole
             )
-        self.density_model_combo.setToolTip("Density model used to turn frequency and drift into shock height and speed.")
+        self.density_model_combo.setToolTip(tr("Density model used to turn frequency and drift into shock height and speed."))
         self.density_model_combo.currentIndexChanged.connect(self._on_density_model_changed)
         self.model_row_widget = QWidget()
         model_row_layout = QHBoxLayout(self.model_row_widget)
@@ -254,12 +257,12 @@ class AnalyzeDialog(QDialog):
         model_row_layout.addWidget(self.density_model_combo, 1)
 
         # --- Side-by-side comparison of every density model ---
-        self.comparison_header = QLabel("<b>Density model comparison:</b>")
+        self.comparison_header = QLabel(tr("<b>Density model comparison:</b>"))
         self.comparison_table = QTableWidget(len(DENSITY_MODEL_ORDER), len(_COMPARISON_COLUMNS))
-        self.comparison_table.setVerticalHeaderLabels([DENSITY_MODELS[key].label for key in DENSITY_MODEL_ORDER])
+        self.comparison_table.setVerticalHeaderLabels([tr(DENSITY_MODELS[key].label) for key in DENSITY_MODEL_ORDER])
         for column, (_key, header, tooltip, _digits) in enumerate(_COMPARISON_COLUMNS):
             item = QTableWidgetItem(header)
-            item.setToolTip(tooltip)
+            item.setToolTip(tr(tooltip))
             self.comparison_table.setHorizontalHeaderItem(column, item)
         self.comparison_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.comparison_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -270,16 +273,18 @@ class AnalyzeDialog(QDialog):
         self.comparison_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._fit_comparison_table_height()
 
-        self.equation_label = QLabel("Best Fit Equation:")
+        self.equation_label = QLabel(tr("Best Fit Equation:"))
         self.equation_display = QLabel("")
         self.equation_display.setTextFormat(Qt.RichText)
         self.equation_display.setStyleSheet("font-size: 16px; padding: 4px;")
 
-        self.stats_header = QLabel("<b>Fit Metrics:</b>")
+        self.stats_header = QLabel(tr("<b>Fit Metrics:</b>"))
         self.r2_display = QLabel("R² = ")
         self.rmse_display = QLabel("RMSE = ")
 
-        self.shock_header = QLabel("<b>Shock Parameters:</b>")
+        self.shock_header = QLabel(tr("<b>Shock Parameters:</b>"))
+        #: The numbers on the summary labels, as (value, error), for "Save Data".
+        self._summary_values: dict[str, tuple[str, str]] = {}
         self.avg_freq_display = QLabel("")
         self.drift_display = QLabel("")
         self.start_freq_display = QLabel("")
@@ -303,20 +308,20 @@ class AnalyzeDialog(QDialog):
         side_layout.setContentsMargins(8, 8, 8, 8)
         side_layout.setSpacing(8)
         for group in (
-            card("Density Model", self.model_row_widget, self.fold_row_widget),
+            card(tr("Density Model"), self.model_row_widget, self.fold_row_widget),
             card(
-                "Best Fit",
+                tr("Best Fit"),
                 self.equation_label, self.equation_display,
                 self.stats_header, self.r2_display, self.rmse_display,
             ),
             card(
-                "Shock Results",
+                tr("Shock Results"),
                 self.shock_header,
                 self.avg_freq_display, self.drift_display, self.start_freq_display,
                 self.initial_shock_speed_display, self.initial_shock_height_display,
                 self.avg_shock_speed_display, self.avg_shock_height_display,
             ),
-            card("Compare Models", self.comparison_header, self.comparison_table),
+            card(tr("Compare Models"), self.comparison_header, self.comparison_table),
         ):
             side_layout.addWidget(group)
         side_layout.addStretch(1)
@@ -342,7 +347,7 @@ class AnalyzeDialog(QDialog):
             theme.themeChanged.connect(self._apply_panel_style)
 
         self.status = QStatusBar()
-        self.status.showMessage("Ready")
+        self.status.showMessage(tr("Ready"))
 
         # Main layout
         self.main_splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -539,7 +544,7 @@ class AnalyzeDialog(QDialog):
         if hasattr(self, "_drift_vals"):
             self._update_shock_parameters(self._selected_fold())
             label = density_model_label(self._selected_density_model())
-            self.status.showMessage(f"Updated using the {label} density model.", 3000)
+            self.status.showMessage(tr("Updated using the {label} density model.").format(label=label), 3000)
         else:
             self._refresh_comparison_table()
         self._emit_session_changed()
@@ -561,7 +566,7 @@ class AnalyzeDialog(QDialog):
                 if value is not None and np.isfinite(value):
                     text = f"{float(value):.{digits}f}"
                 elif have_results:
-                    tooltip = "This frequency range lies outside the model (below the photosphere or beyond 1 AU)."
+                    tooltip = tr("This frequency range lies outside the model (below the photosphere or beyond 1 AU).")
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 if tooltip:
@@ -576,7 +581,7 @@ class AnalyzeDialog(QDialog):
             header_font.setBold(key == selected)
             header_item.setFont(header_font)
             self.comparison_table.setVerticalHeaderItem(row, header_item)
-        self.comparison_header.setText(f"<b>Density model comparison ({self._selected_fold()}-fold):</b>")
+        self.comparison_header.setText(tr("<b>Density model comparison ({selected_fold}-fold):</b>").format(selected_fold=self._selected_fold()))
         self._fit_comparison_table_height()
 
     def _emit_session_changed(self):
@@ -592,7 +597,7 @@ class AnalyzeDialog(QDialog):
             return
         fold = int(summary.get("fold", self._selected_fold()) or self._selected_fold())
         model = density_model_label(summary.get("density_model", self._selected_density_model()))
-        self.shock_header.setText(f"<b>Shock Parameters ({model} {fold}-fold):</b>")
+        self.shock_header.setText(tr("<b>Shock Parameters ({model} {fold}-fold):</b>").format(model=model, fold=fold))
 
         def _f(v, digits=2):
             if v is None:
@@ -604,27 +609,18 @@ class AnalyzeDialog(QDialog):
             # A frequency outside the chosen density model's range has no value.
             return f"{value:.{digits}f}" if np.isfinite(value) else "—"
 
-        self.avg_freq_display.setText(
-            f"Average Frequency: <b>{_f(summary.get('avg_freq_mhz'), 2)} ± {_f(summary.get('avg_freq_err_mhz'), 2)}</b> MHz"
-        )
-        self.drift_display.setText(
-            f"Average Drift Rate: <b>{_f(summary.get('avg_drift_mhz_s'), 4)} ± {_f(summary.get('avg_drift_err_mhz_s'), 4)}</b> MHz/s"
-        )
-        self.start_freq_display.setText(
-            f"Starting Frequency: <b>{_f(summary.get('start_freq_mhz'), 2)} ± {_f(summary.get('start_freq_err_mhz'), 2)}</b> MHz"
-        )
-        self.initial_shock_speed_display.setText(
-            f"Initial Shock Speed: <b>{_f(summary.get('initial_shock_speed_km_s'), 2)} ± {_f(summary.get('initial_shock_speed_err_km_s'), 2)}</b> km/s"
-        )
-        self.initial_shock_height_display.setText(
-            f"Initial Shock Height: <b>{_f(summary.get('initial_shock_height_rs'), 3)} ± {_f(summary.get('initial_shock_height_err_rs'), 3)}</b> Rₛ"
-        )
-        self.avg_shock_speed_display.setText(
-            f"Average Shock Speed: <b>{_f(summary.get('avg_shock_speed_km_s'), 2)} ± {_f(summary.get('avg_shock_speed_err_km_s'), 2)}</b> km/s"
-        )
-        self.avg_shock_height_display.setText(
-            f"Average Shock Height: <b>{_f(summary.get('avg_shock_height_rs'), 3)} ± {_f(summary.get('avg_shock_height_err_rs'), 3)}</b> Rₛ"
-        )
+        for key, label, text, name, error_name, digits in (
+            ("avg_freq", self.avg_freq_display, tr("Average Frequency: {value} MHz"), "avg_freq_mhz", "avg_freq_err_mhz", 2),
+            ("drift", self.drift_display, tr("Average Drift Rate: {value} MHz/s"), "avg_drift_mhz_s", "avg_drift_err_mhz_s", 4),
+            ("start_freq", self.start_freq_display, tr("Starting Frequency: {value} MHz"), "start_freq_mhz", "start_freq_err_mhz", 2),
+            ("initial_speed", self.initial_shock_speed_display, tr("Initial Shock Speed: {value} km/s"), "initial_shock_speed_km_s", "initial_shock_speed_err_km_s", 2),
+            ("initial_height", self.initial_shock_height_display, tr("Initial Shock Height: {value} Rₛ"), "initial_shock_height_rs", "initial_shock_height_err_rs", 3),
+            ("avg_speed", self.avg_shock_speed_display, tr("Average Shock Speed: {value} km/s"), "avg_shock_speed_km_s", "avg_shock_speed_err_km_s", 2),
+            ("avg_height", self.avg_shock_height_display, tr("Average Shock Height: {value} Rₛ"), "avg_shock_height_rs", "avg_shock_height_err_rs", 3),
+        ):
+            value, error = _f(summary.get(name), digits), _f(summary.get(error_name), digits)
+            self._summary_values[key] = (value, error)
+            label.setText(text.format(value=f"<b>{value} ± {error}</b>"))
 
     def plot_max(self):
         self.canvas.ax.clear()
@@ -645,7 +641,7 @@ class AnalyzeDialog(QDialog):
         }
         self.equation_display.setText("")
         self.fold_calc_button.setEnabled(False)
-        self.status.showMessage("Max intensities plotted successfully!", 3000)
+        self.status.showMessage(tr("Max intensities plotted successfully!"), 3000)
 
     def plot_fit(self, _checked=False, params=None, std_errs=None):
         def model_func(x, a, b): return a * x ** (-b)
@@ -658,13 +654,13 @@ class AnalyzeDialog(QDialog):
         t0 = self._resolved_t0()
         fit_mask = self._power_law_fit_mask(plot_time - t0, plot_freq)
         if np.count_nonzero(fit_mask) < 2:
-            where = "time > 0 s" if t0 == 0.0 else f"time after t₀ = {t0:.2f} s"
+            where = tr("time > 0 s") if t0 == 0.0 else tr("time after t₀ = {t0:.2f} s").format(t0=t0)
             QMessageBox.warning(
                 self,
-                "Analyzer",
-                f"Power-law fitting requires at least two points with {where} and frequency > 0 MHz.",
+                tr("Analyzer"),
+                tr("Power-law fitting requires at least two points with {where} and frequency > 0 MHz.").format(where=where),
             )
-            self.status.showMessage("Best fit failed: insufficient positive time samples.", 3000)
+            self.status.showMessage(tr("Best fit failed: insufficient positive time samples."), 3000)
             return
 
         fit_time = plot_time[fit_mask] - t0
@@ -767,7 +763,7 @@ class AnalyzeDialog(QDialog):
         # Compute and display shock parameters using selected fold-number
         self._update_shock_parameters(self._selected_fold())
 
-        self.status.showMessage("Best fit plotted successfully!", 3000)
+        self.status.showMessage(tr("Best fit plotted successfully!"), 3000)
         self._emit_session_changed()
 
     def session_state(self) -> dict:
@@ -818,7 +814,7 @@ class AnalyzeDialog(QDialog):
 
     def _update_session_title(self) -> None:
         name = str(getattr(self, "_session_name", "") or "")
-        base = self._WINDOW_TITLE
+        base = tr(self._WINDOW_TITLE)
         self.setWindowTitle(f"{base} — {name}" if name else base)
 
     def restore_session(self, state: dict, *, emit_change: bool = True):
@@ -903,13 +899,13 @@ class AnalyzeDialog(QDialog):
 
     def recalculate_shock_parameters(self):
         if not hasattr(self, "_drift_vals") or not hasattr(self, "_drift_errs"):
-            QMessageBox.information(self, "Analyzer", "Please click 'Best Fit' first.")
+            QMessageBox.information(self, tr("Analyzer"), tr("Please click 'Best Fit' first."))
             return
 
         n = self._selected_fold()
         self._update_shock_parameters(n)
         label = density_model_label(self._selected_density_model())
-        self.status.showMessage(f"Updated using {label} {n}-fold model.", 3000)
+        self.status.showMessage(tr("Updated using {label} {n}-fold model.").format(label=label, n=n), 3000)
         self._emit_session_changed()
 
     def _update_shock_parameters(self, n):
@@ -1000,14 +996,14 @@ class AnalyzeDialog(QDialog):
     def save_graph(self):
         """Save the graph on show as an OriginPro-style figure; the window keeps its look."""
         if self._graph is None:
-            QMessageBox.information(self, "Save Graph", "Plot the maximum intensities or the best fit first.")
+            QMessageBox.information(self, tr("Save Graph"), tr("Plot the maximum intensities or the best fit first."))
             return
 
         plot_name = getattr(self, "current_plot_title", None) or f"{self._title_base()}_Plot"
 
         file_path, ext = pick_export_path(
             self,
-            "Export Figure",
+            tr("Export Figure"),
             plot_name,
             FIGURE_EXPORT_FILTERS,
             default_filter="PNG (*.png)"
@@ -1019,9 +1015,9 @@ class AnalyzeDialog(QDialog):
         if sys.platform.startswith("win") and file_path.lower().startswith("c:\\program files"):
             QMessageBox.warning(
                 self,
-                "Permission Denied",
-                "Windows does not allow saving files inside Program Files.\n"
-                "Please choose another folder such as Documents or Desktop."
+                tr("Permission Denied"),
+                tr("Windows does not allow saving files inside Program Files.\n"
+                   "Please choose another folder such as Documents or Desktop.")
             )
             return
 
@@ -1035,12 +1031,12 @@ class AnalyzeDialog(QDialog):
                 ext = current_ext.lower().lstrip(".")
 
             save_figure(fit_graph_figure(**self._graph), file_path, tight=True)
-            QMessageBox.information(self, "Export Complete", f"Plot saved:\n{file_path}")
-            self.status.showMessage("Export successful!", 3000)
+            QMessageBox.information(self, tr("Export Complete"), tr("Plot saved:\n{file_path}").format(file_path=file_path))
+            self.status.showMessage(tr("Export successful!"), 3000)
 
         except Exception as e:
-            QMessageBox.critical(self, "Export Failed", f"Could not save file:\n{e}")
-            self.status.showMessage("Export failed!", 3000)
+            QMessageBox.critical(self, tr("Export Failed"), tr("Could not save file:\n{error}").format(error=e))
+            self.status.showMessage(tr("Export failed!"), 3000)
 
     def save_data(self):
 
@@ -1058,10 +1054,10 @@ class AnalyzeDialog(QDialog):
 
         appending = self.existing_excel_checkbox.isChecked()
         if appending:
-            path, _ = QFileDialog.getOpenFileName(self, "Select Existing File", "", DATA_EXPORT_OPEN_FILTER)
+            path, _ = QFileDialog.getOpenFileName(self, tr("Select Existing File"), "", DATA_EXPORT_OPEN_FILTER)
         else:
             path, selected = QFileDialog.getSaveFileName(
-                self, "Save Data", f"{self._title_base()}_data.xlsx", DATA_EXPORT_FILTERS
+                self, tr("Save Data"), f"{self._title_base()}_data.xlsx", DATA_EXPORT_FILTERS
             )
             path = path_with_extension(str(path or ""), selected)
         if not path:
@@ -1082,7 +1078,7 @@ class AnalyzeDialog(QDialog):
                         ws = wb.create_sheet("Sessions")
                         ws.append(ANALYZER_XLSX_HEADERS)
             except Exception as e:
-                QMessageBox.critical(self, "Load Error", f"Could not open Excel file:\n{str(e)}")
+                QMessageBox.critical(self, tr("Load Error"), tr("Could not open Excel file:\n{error}").format(error=str(e)))
                 return
         elif fmt == "xlsx":
             try:
@@ -1090,24 +1086,8 @@ class AnalyzeDialog(QDialog):
                 ws = wb.active
                 ws.append(ANALYZER_XLSX_HEADERS)
             except Exception as e:
-                QMessageBox.critical(self, "Save Error", f"Could not create Excel file:\n{str(e)}")
+                QMessageBox.critical(self, tr("Save Error"), tr("Could not create Excel file:\n{error}").format(error=str(e)))
                 return
-
-        # ✅ Extract and clean text
-        def extract_val_err(label):
-            # Remove HTML tags
-            clean_text = re.sub(r'<[^>]+>', '', label.text())
-            # Remove units and stray characters
-            clean_text = re.sub(r'(MHz|km/s|Rₛ|s|/)', '', clean_text)
-            # Clean spaces
-            clean_text = clean_text.strip()
-            # Extract value ± error
-            value_text = clean_text.split(":")[-1].strip()
-            if "±" in value_text:
-                value, err = value_text.split("±")
-                return value.strip(), err.strip()
-            else:
-                return value_text.strip(), ""
 
         # ✅ Read values
         try:
@@ -1115,19 +1095,19 @@ class AnalyzeDialog(QDialog):
             r2 = self.r2_display.text().split("=")[-1].strip()
             rmse = self.rmse_display.text().split("=")[-1].strip()
 
-            avg_freq, avg_freq_err = extract_val_err(self.avg_freq_display)
-            avg_drift, avg_drift_err = extract_val_err(self.drift_display)
+            avg_freq, avg_freq_err = self._summary_values.get("avg_freq", ("", ""))
+            avg_drift, avg_drift_err = self._summary_values.get("drift", ("", ""))
 
             try:
                 avg_drift_abs = abs(float(avg_drift))
             except ValueError:
                 avg_drift_abs = ""
 
-            start_freq, start_freq_err = extract_val_err(self.start_freq_display)
-            init_speed, init_speed_err = extract_val_err(self.initial_shock_speed_display)
-            init_height, init_height_err = extract_val_err(self.initial_shock_height_display)
-            avg_speed, avg_speed_err = extract_val_err(self.avg_shock_speed_display)
-            avg_height, avg_height_err = extract_val_err(self.avg_shock_height_display)
+            start_freq, start_freq_err = self._summary_values.get("start_freq", ("", ""))
+            init_speed, init_speed_err = self._summary_values.get("initial_speed", ("", ""))
+            init_height, init_height_err = self._summary_values.get("initial_height", ("", ""))
+            avg_speed, avg_speed_err = self._summary_values.get("avg_speed", ("", ""))
+            avg_height, avg_height_err = self._summary_values.get("avg_height", ("", ""))
 
             row = [
                 date, station, str(self._session_name or ""), best_fit, r2, rmse,
@@ -1149,14 +1129,14 @@ class AnalyzeDialog(QDialog):
                     format_id="e-callisto-analyzer",
                     title="e-CALLISTO FITS Analyzer: Analyzer results",
                 )
-            self.status.showMessage(f"✅ Data saved to {os.path.basename(path)}", 3000)
+            self.status.showMessage(tr("✅ Data saved to {file_name}").format(file_name=os.path.basename(path)), 3000)
 
         except Exception as e:
-            QMessageBox.critical(self, "Write Error", f"Could not write the data file:\n{str(e)}")
-            self.status.showMessage("❌ Failed to save the data.", 3000)
+            QMessageBox.critical(self, tr("Write Error"), tr("Could not write the data file:\n{error}").format(error=str(e)))
+            self.status.showMessage(tr("❌ Failed to save the data."), 3000)
 
     def plot_extra(self):
-        choice = self.extra_plot_combo.currentText()
+        choice = self.extra_plot_combo.currentData()
         freq_axis = np.asarray(getattr(self, "_shock_freq_values", getattr(self, "_fit_freq", self.freq)), dtype=float).reshape(-1)
         # choice -> (x, y, x label, y label, title suffix, on-screen colour)
         plots = {
@@ -1186,7 +1166,7 @@ class AnalyzeDialog(QDialog):
                 "x_label": x_label,
                 "y_label": y_label,
             }
-            self.status.showMessage(f"{choice} plotted successfully!", 3000)
+            self.status.showMessage(tr("{choice} plotted successfully!").format(choice=tr(choice)), 3000)
         self.canvas.ax.grid(True)
         self.canvas.draw()
 

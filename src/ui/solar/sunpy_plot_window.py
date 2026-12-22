@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.common.gui_shared import fit_window_to_screen, screen_for_widget
+from src.ui.common.i18n import tr
 
 
 def _safe_text(value: Any) -> str:
@@ -183,7 +184,7 @@ def save_graphics_view(view, path: str) -> None:
             device.setFileName(str(path))
             device.setSize(QSize(width, height))
             device.setViewBox(QRect(0, 0, width, height))
-            device.setTitle("e-CALLISTO FITS Analyzer plot")
+            device.setTitle(tr("e-CALLISTO FITS Analyzer plot"))
         else:
             device = QPdfWriter(str(path))
             # One page the size of the plot, one screen pixel to a point. At
@@ -1920,7 +1921,7 @@ class SunPyPlotWindow(QMainWindow):
 
     def __init__(self, parent: QWidget | None = None, *, theme: Any | None = None):
         super().__init__(parent)
-        self.setWindowTitle("SunPy Plot and Animation")
+        self.setWindowTitle(tr("SunPy Plot and Animation"))
         fit_window_to_screen(self, 980, 840)
 
         self.theme = theme
@@ -1947,7 +1948,7 @@ class SunPyPlotWindow(QMainWindow):
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
-        self.mode_label = QLabel("No data loaded.")
+        self.mode_label = QLabel(tr("No data loaded."))
         layout.addWidget(self.mode_label)
 
         self.canvas = SunPyPlotCanvas(theme=self.theme)
@@ -1967,40 +1968,40 @@ class SunPyPlotWindow(QMainWindow):
         bottom_row.setContentsMargins(0, 0, 0, 0)
         bottom_row.setSpacing(6)
 
-        self.frame_label = QLabel("Frame 0/0")
+        self.frame_label = QLabel(tr("Frame 0/0"))
         self.frame_label.setMinimumWidth(110)
         self.frame_slider = QSlider(Qt.Horizontal)
         self.frame_slider.setRange(0, 0)
         self.frame_slider.setEnabled(False)
-        self.running_diff_check = QCheckBox("Run Diff")
+        self.running_diff_check = QCheckBox(tr("Run Diff"))
         self.running_diff_check.setEnabled(False)
-        self.base_diff_check = QCheckBox("Base Diff")
+        self.base_diff_check = QCheckBox(tr("Base Diff"))
         self.base_diff_check.setEnabled(False)
         self.base_diff_check.setVisible(False)
-        self.aia_limb_check = QCheckBox("AIA Limb (EUVI)")
+        self.aia_limb_check = QCheckBox(tr("AIA Limb (EUVI)"))
         self.aia_limb_check.setEnabled(False)
-        self.nrgf_check = QCheckBox("NRGF")
+        self.nrgf_check = QCheckBox(tr("NRGF"))
         self.nrgf_check.setEnabled(False)
         self.nrgf_check.setToolTip(
-            "Normalizing-Radial-Graded Filter: flattens the coronagraph's radial "
-            "brightness fall-off to reveal faint CME fronts (COR1/COR2, LASCO)."
+            tr("Normalizing-Radial-Graded Filter: flattens the coronagraph's radial "
+               "brightness fall-off to reveal faint CME fronts (COR1/COR2, LASCO).")
         )
-        self.play_btn = QPushButton("Play")
+        self.play_btn = QPushButton(tr("Play"))
         self.play_btn.setEnabled(False)
-        self.pause_btn = QPushButton("Pause")
+        self.pause_btn = QPushButton(tr("Pause"))
         self.pause_btn.setEnabled(False)
-        self.rewind_btn = QPushButton("Rewind")
+        self.rewind_btn = QPushButton(tr("Rewind"))
         self.rewind_btn.setEnabled(False)
         self.fps_spin = QDoubleSpinBox()
         self.fps_spin.setRange(1.0, 30.0)
         self.fps_spin.setSingleStep(1.0)
         self.fps_spin.setDecimals(0)
         self.fps_spin.setValue(4.0)
-        self.fps_spin.setSuffix(" FPS")
-        self.roi_select_check = QCheckBox("Select ROI")
+        self.fps_spin.setSuffix(tr(" FPS"))
+        self.roi_select_check = QCheckBox(tr("Select ROI"))
         self.roi_select_check.setEnabled(False)
-        self.roi_select_check.setToolTip("Draw a rectangle on the map to analyse a region of interest.")
-        self.reset_roi_btn = QPushButton("Reset ROI")
+        self.roi_select_check.setToolTip(tr("Draw a rectangle on the map to analyse a region of interest."))
+        self.reset_roi_btn = QPushButton(tr("Reset ROI"))
         self.reset_roi_btn.setEnabled(False)
 
         top_row.addWidget(self.frame_label)
@@ -2023,8 +2024,8 @@ class SunPyPlotWindow(QMainWindow):
 
         self.map_controls.setVisible(False)
 
-        difference_menu = self.menuBar().addMenu("Difference")
-        self.base_diff_action = QAction("Base Difference", self)
+        difference_menu = self.menuBar().addMenu(tr("Difference"))
+        self.base_diff_action = QAction(tr("Base Difference"), self)
         self.base_diff_action.setCheckable(True)
         self.base_diff_action.setEnabled(False)
         difference_menu.addAction(self.base_diff_action)
@@ -2152,7 +2153,7 @@ class SunPyPlotWindow(QMainWindow):
         self._refresh_playback_buttons()
         if drop_note:
             try:
-                self.statusBar().showMessage(f"Sequence: {drop_note}", 12000)
+                self.statusBar().showMessage(tr("Sequence: {drop_note}").format(drop_note=drop_note), 12000)
             except Exception:
                 pass
 
@@ -2209,13 +2210,13 @@ class SunPyPlotWindow(QMainWindow):
     def show_map_mode(self) -> None:
         self.canvas.show_map()
         self.map_controls.setVisible(True)
-        self.mode_label.setText("Map mode")
+        self.mode_label.setText(tr("Map mode"))
         self._set_square_window_mode(True)
 
     def show_timeseries_mode(self) -> None:
         self.canvas.show_timeseries()
         self.map_controls.setVisible(False)
-        self.mode_label.setText("Timeseries mode")
+        self.mode_label.setText(tr("Timeseries mode"))
         self._set_square_window_mode(False)
 
     def current_map_data(self) -> np.ndarray | None:
@@ -2442,7 +2443,7 @@ class SunPyPlotWindow(QMainWindow):
 
         self._current_map_data = current
         self._current_frame_index = idx
-        self.frame_label.setText(f"Frame {idx + 1}/{len(self._map_frames)}")
+        self.frame_label.setText(tr("Frame {idx}/{count}").format(idx=idx + 1, count=len(self._map_frames)))
         axis_transform = self._axis_transform_for_arcsec(frame=frame, data_shape=current.shape)
         self.canvas.plot_map_data(current, title=title, vmin=vmin, vmax=vmax, axis_transform=axis_transform)
         self.canvas.set_region_overlays(self._region_overlays)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import html
 from typing import Any, Mapping
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -29,13 +29,24 @@ from PySide6.QtWidgets import (
 
 from src.backend.radio.density_models import DENSITY_MODEL_ORDER, density_model_label
 from src.backend.session.type_ii_events import SPEED_MODES, model_range_text, value_with_error
+from src.ui.common.i18n import tr
 
 _COLUMNS = (
-    ("shock_speed_km_s", "shock_speed_err_km_s", "Vₛ\nkm/s", "Shock speed", 0),
-    ("alfven_speed_km_s", "alfven_speed_err_km_s", "Vᴀ\nkm/s", "Alfvén speed", 0),
-    ("magnetic_field_g", "magnetic_field_err_g", "B\nG", "Magnetic field", 3),
+    ("shock_speed_km_s", "shock_speed_err_km_s", "Vₛ\nkm/s", QT_TRANSLATE_NOOP("", "Shock speed"), 0),
+    ("alfven_speed_km_s", "alfven_speed_err_km_s", "Vᴀ\nkm/s", QT_TRANSLATE_NOOP("", "Alfvén speed"), 0),
+    ("magnetic_field_g", "magnetic_field_err_g", "B\nG", QT_TRANSLATE_NOOP("", "Magnetic field"), 3),
 )
-_OUTSIDE = "This frequency range lies outside the model (below the photosphere or beyond 1 AU)."
+_OUTSIDE = QT_TRANSLATE_NOOP("", "This frequency range lies outside the model (below the photosphere or beyond 1 AU).")
+
+
+def speed_mode_text(mode: str) -> str:
+    """"initial" or "average" in the language of the windows."""
+    return {"initial": tr("initial"), "average": tr("average")}.get(mode, mode)
+
+
+def _speed_heading(mode: str, fold: int) -> str:
+    text = tr("Initial shock speed ({fold}-fold)") if mode == "initial" else tr("Average shock speed ({fold}-fold)")
+    return text.format(fold=fold)
 
 
 class ModelComparisonPanel(QWidget):
@@ -50,9 +61,9 @@ class ModelComparisonPanel(QWidget):
         # One section per shock speed: a heading row, then the five models.
         self._first_row = {mode: index * (len(DENSITY_MODEL_ORDER) + 1) for index, mode in enumerate(SPEED_MODES)}
         self.table = QTableWidget(len(SPEED_MODES) * (len(DENSITY_MODEL_ORDER) + 1), len(_COLUMNS) + 1)
-        self.table.setHorizontalHeaderLabels(["Model", *(header for _k, _e, header, _tip, _d in _COLUMNS)])
+        self.table.setHorizontalHeaderLabels([tr("Model"), *(header for _k, _e, header, _tip, _d in _COLUMNS)])
         for column, (_key, _err, _header, tip, _digits) in enumerate(_COLUMNS, start=1):
-            self.table.horizontalHeaderItem(column).setToolTip(tip)
+            self.table.horizontalHeaderItem(column).setToolTip(tr(tip))
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -69,7 +80,7 @@ class ModelComparisonPanel(QWidget):
 
         self.range_label = QLabel("")
         self.note_label = QLabel(
-            "X and M<sub>A</sub> do not depend on the density model. B changes only through the shock speed."
+            tr("X and M<sub>A</sub> do not depend on the density model. B changes only through the shock speed.")
         )
         self.empty_label = QLabel("")
         for label in (self.empty_label, self.range_label, self.note_label):
@@ -85,27 +96,27 @@ class ModelComparisonPanel(QWidget):
         """Show a comparison, or why there is none."""
         self._comparison = dict(comparison or {})
         rows = list(self._comparison.get("rows") or [])
-        self.empty_label.setText(html.escape(reason or "Shown once there are results."))
+        self.empty_label.setText(html.escape(reason or tr("Shown once there are results.")))
         if rows:
             used = self._comparison.get("density_model")
             fold = int(self._comparison.get("fold") or 1)
             for mode, first in self._first_row.items():
-                self._put(first, 0, f"{mode.capitalize()} shock speed ({fold}-fold)", bold=True, left=True)
+                self._put(first, 0, _speed_heading(mode, fold), bold=True, left=True)
                 for offset, row in enumerate(rows, start=1):
                     bold = row["density_model"] == used
-                    tip = "The model the results above use." if bold else ""
-                    self._put(first + offset, 0, density_model_label(row["density_model"]), bold=bold, left=True, tip=tip)
+                    tip = tr("The model the results above use.") if bold else ""
+                    self._put(first + offset, 0, tr(density_model_label(row["density_model"])), bold=bold, left=True, tip=tip)
                     for column, (key, err_key, _header, name, digits) in enumerate(_COLUMNS, start=1):
                         value = row[mode].get(key)
                         text = "—" if value is None else f"{value:.{digits}f}"
                         full = value_with_error(value, row[mode].get(err_key), digits=digits)
                         self._put(
-                            first + offset, column, text, bold=bold, tip=_OUTSIDE if value is None else f"{name}: {full}"
+                            first + offset, column, text, bold=bold, tip=tr(_OUTSIDE) if value is None else f"{tr(name)}: {full}"
                         )
             self.range_label.setText(
-                "<b>Range between the models</b><br>"
+                "<b>" + tr("Range between the models") + "</b><br>"
                 + "<br>".join(
-                    f"{mode.capitalize()}: {html.escape(text).replace('V_A', 'V<sub>A</sub>')}"
+                    f"{speed_mode_text(mode).capitalize()}: {html.escape(text).replace('V_A', 'V<sub>A</sub>')}"
                     for mode, text in ((mode, model_range_text(self._comparison, mode)) for mode in SPEED_MODES)
                     if text
                 )

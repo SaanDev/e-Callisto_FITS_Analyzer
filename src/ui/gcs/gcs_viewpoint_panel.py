@@ -47,6 +47,8 @@ from PySide6.QtWidgets import (
 from src.backend.solar import helioviewer_jp2 as hvjp2
 from src.backend.gcs.gcs_model import ObserverGeometry
 from src.backend.solar.solar_data_analysis import frame_observation_time
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import plural, tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas
 
 #: Threads still running, kept alive independently of the widget that started
@@ -78,7 +80,8 @@ COLORMAP_CHOICES: tuple[str, ...] = (
 #: The colormap every panel shows when frames are loaded.
 DEFAULT_COLORMAP = "gray"
 
-#: Difference modes, in the order they appear in the shared toolbar.
+#: Difference modes, in the order they appear in the shared toolbar. The names go
+#: into the image captions, which are exported, so they stay in English.
 DIFFERENCE_MODES: tuple[tuple[str, str], ...] = (
     ("raw", "Raw"),
     ("running", "Running difference"),
@@ -324,7 +327,7 @@ class GCSViewpointPanel(QWidget):
         self.canvas.set_map_chrome_visible(False)
         layout.addWidget(self.canvas)
         self.title_label = ImageCaption(self.canvas)
-        self.title_label.setText(f"{self.label} · not loaded")
+        self._show_empty(tr("not loaded"), "not loaded")
         self.canvas.set_hover_callback(lambda x, y: self.hovered.emit(x, y))
 
     def _build_controls(self) -> None:
@@ -335,8 +338,8 @@ class GCSViewpointPanel(QWidget):
         for jp2_source in hvjp2.GCS_JP2_SOURCES:
             self.source_combo.addItem(jp2_source.label, userData=jp2_source.key)
         self.source_combo.setToolTip(
-            "Coronagraph to load, as Helioviewer JPEG2000 frames. Entries a spacecraft\n"
-            "could not have observed in this channel's date range are disabled."
+            tr("Coronagraph to load, as Helioviewer JPEG2000 frames. Entries a spacecraft\n"
+               "could not have observed in this channel's date range are disabled.")
         )
 
         now = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0)
@@ -346,30 +349,30 @@ class GCSViewpointPanel(QWidget):
             edit.setTimeSpec(Qt.UTC)
             edit.setCalendarPopup(True)
             edit.setDisplayFormat(RANGE_FORMAT)
-            edit.setToolTip(f"UTC time of the {which} frame this channel should load.")
+            edit.setToolTip(tr("UTC time of the {which} frame this channel should load.").format(which=which))
 
-        self.fetch_btn = QPushButton("Load")
-        self.fetch_btn.setToolTip("Load this channel's frames for its date range.")
+        self.fetch_btn = QPushButton(tr("Load"))
+        self.fetch_btn.setToolTip(tr("Load this channel's frames for its date range."))
         self.fetch_btn.clicked.connect(lambda: self.start_fetch())
 
         self.frames_label = QLabel("—")
         self.frames_label.setMinimumWidth(64)
-        self.frames_label.setToolTip("Frames loaded for this channel.")
+        self.frames_label.setToolTip(tr("Frames loaded for this channel."))
 
         self.colormap_combo = QComboBox()
         self.colormap_combo.addItems(COLORMAP_CHOICES)
-        self.colormap_combo.setToolTip("Colormap for this viewpoint. Every load resets it to gray.")
+        self.colormap_combo.setToolTip(tr("Colormap for this viewpoint. Every load resets it to gray."))
         self.colormap_combo.currentTextChanged.connect(lambda _t: self.render())
 
         # Raw frames: a low/high percentile stretch over the in-field pixels.
         # Difference frames: "High" sets the symmetric clip about zero.
-        self.low_slider = GCSParameterSlider("Low", 1.0, minimum=0.0, maximum=20.0, unit="%", decimals=1)
-        self.high_slider = GCSParameterSlider("High", 99.0, minimum=80.0, maximum=100.0, unit="%", decimals=1)
-        self.low_slider.setToolTip("Raw frames: percentile mapped to the bottom of the colour scale.")
+        self.low_slider = GCSParameterSlider(tr("Low"), 1.0, minimum=0.0, maximum=20.0, unit="%", decimals=1)
+        self.high_slider = GCSParameterSlider(tr("High"), 99.0, minimum=80.0, maximum=100.0, unit="%", decimals=1)
+        self.low_slider.setToolTip(tr("Raw frames: percentile mapped to the bottom of the colour scale."))
         self.high_slider.setToolTip(
-            "Raw frames: percentile mapped to the top of the colour scale.\n"
-            "Difference frames: percentile of |change| that saturates — lower it to\n"
-            "boost a faint front, raise it if the noise is overwhelming."
+            tr("Raw frames: percentile mapped to the top of the colour scale.\n"
+               "Difference frames: percentile of |change| that saturates — lower it to\n"
+               "boost a faint front, raise it if the noise is overwhelming.")
         )
         self.low_slider.valueChanged.connect(lambda _v: self.render())
         self.high_slider.valueChanged.connect(lambda _v: self.render())
@@ -446,7 +449,7 @@ class GCSViewpointPanel(QWidget):
             try:
                 ordered, dropped = hvjp2.harmonise_sequence(ordered)
             except Exception as exc:
-                self.statusChanged.emit(f"{self.label}: frames could not be aligned ({exc}).")
+                self.statusChanged.emit(tr("{label}: frames could not be aligned ({error}).").format(label=self.label, error=exc))
             if previous is not None and ordered:
                 try:
                     previous = hvjp2.align_to_grid(previous, ordered[0])
@@ -454,8 +457,7 @@ class GCSViewpointPanel(QWidget):
                     previous = None
         if dropped:
             self.statusChanged.emit(
-                f"{self.label}: dropped {dropped} frame(s) that could not share the sequence's "
-                "pixel grid."
+                tr("{label}: dropped {dropped} frame(s) that could not share the sequence's pixel grid.").format(label=self.label, dropped=dropped)
             )
         self.frames = ordered
         previous_time = frame_observation_time(previous) if previous is not None else None
@@ -473,7 +475,9 @@ class GCSViewpointPanel(QWidget):
             was = self.colormap_combo.blockSignals(True)
             self.colormap_combo.setCurrentText(DEFAULT_COLORMAP)
             self.colormap_combo.blockSignals(was)
-        self.frames_label.setText(f"{len(ordered)} frame{'s' if len(ordered) != 1 else ''}" if ordered else "—")
+        self.frames_label.setText(
+            plural(len(ordered), tr("{count} frame"), tr("{count} frames")).format(count=len(ordered)) if ordered else "—"
+        )
         self._select_nearest_frame()
         self._refresh_observer()
         self.framesChanged.emit(self)
@@ -563,7 +567,7 @@ class GCSViewpointPanel(QWidget):
             except Exception as exc:
                 message = str(exc) or type(exc).__name__
                 if message != self._difference_failed:
-                    self.statusChanged.emit(f"{self.label}: differencing failed ({message}); showing raw.")
+                    self.statusChanged.emit(tr("{label}: differencing failed ({message}); showing raw.").format(label=self.label, message=message))
                 self._difference_failed = message
                 self._display_failures[key] = message
                 image = np.asarray(frame.data, dtype=np.float32)
@@ -698,6 +702,11 @@ class GCSViewpointPanel(QWidget):
     def caption_visible(self) -> bool:
         return self.title_label.isVisible()
 
+    def _show_empty(self, text: str, saved: str) -> None:
+        """Say on the image why it is empty; exports keep the English ``saved``."""
+        self.title_label.setText(f"{self.label} · {text}")
+        self._empty_caption = f"{self.label} · {saved}"
+
     # ------------------------------------------------------------ rendering
     def render(self) -> None:
         """Redraw the image for the current index, contrast and colormap."""
@@ -705,7 +714,7 @@ class GCSViewpointPanel(QWidget):
             self.canvas.clear_plot()
             self.canvas.clear_model_overlays()
             if not self.is_fetching():
-                self.title_label.setText(f"{self.label} · not loaded")
+                self._show_empty(tr("not loaded"), "not loaded")
             return
         index = max(0, min(self._index, len(self.frames) - 1))
         data = self.display_array(index)
@@ -727,6 +736,7 @@ class GCSViewpointPanel(QWidget):
         # Short enough for the smallest panel: the view mode and the full date are
         # already in the toolbar, so the caption carries only what differs per
         # panel — and says so when this panel cannot show what the toolbar asks.
+        # In English: movies, snapshots and reports are drawn with this caption.
         stamp = f"{when:%Y-%m-%d %H:%M:%S} UTC" if when else "time unknown"
         caption = f"{self.label} · {self._frame_name(frame)}\n{stamp} · {index + 1}/{len(self.frames)}"
         offset = self.time_offset_seconds()
@@ -779,7 +789,7 @@ class GCSViewpointPanel(QWidget):
         from src.backend.gcs.gcs_figures import ViewpointRender
 
         if not self.frames:
-            return ViewpointRender(label=self.label, caption=self.title_label.text() or f"{self.label} · not loaded")
+            return ViewpointRender(label=self.label, caption=self._empty_caption)
         index = max(0, min(self._index, len(self.frames) - 1))
         data = self.display_array(index)
         vmin, vmax = self._current_levels(index, data, self.difference_mode(), self.rendered_mode())
@@ -904,7 +914,7 @@ class GCSViewpointPanel(QWidget):
     def start_fetch(self) -> bool:
         """Load this channel's frames for its date range. False if not started."""
         if self._thread is not None:
-            self.statusChanged.emit(f"{self.label}: a load is already running.")
+            self.statusChanged.emit(tr("{label}: a load is already running.").format(label=self.label))
             return False
         jp2_source = self.source()
         if jp2_source is None:
@@ -912,15 +922,15 @@ class GCSViewpointPanel(QWidget):
         start, end = self.date_range()
         problem = hvjp2.validate_range(start, end)
         if problem:
-            self.statusChanged.emit(f"{self.label}: {problem}")
+            self.statusChanged.emit(f"{self.label}: {backend_text(problem)}")
             return False
         if not (jp2_source.available_on(start) or jp2_source.available_on(end)):
-            reason = f"{jp2_source.label} has no data for {start:%Y-%m-%d}"
+            reason = tr("{source} has no data for {date:%Y-%m-%d}").format(source=jp2_source.label, date=start)
             if not self.frames:
                 # Said on the image too: a default can be a spacecraft that was
                 # lost (STEREO-B), and a blank panel must not look like a failure.
-                self.title_label.setText(f"{self.label} · {reason}")
-            self.statusChanged.emit(f"{self.label}: {reason} — pick another channel.")
+                self._show_empty(reason, f"{jp2_source.label} has no data for {start:%Y-%m-%d}")
+            self.statusChanged.emit(tr("{label}: {reason} — pick another channel.").format(label=self.label, reason=reason))
             return False
         max_frames = hvjp2.DEFAULT_MAX_FRAMES
         if self.max_frames_provider is not None:
@@ -937,7 +947,7 @@ class GCSViewpointPanel(QWidget):
         worker.failed.connect(delivery.failed)
         worker.cancelled.connect(delivery.cancelled)
         self.fetch_btn.setEnabled(False)
-        self.frames_label.setText("Loading…")
+        self.frames_label.setText(tr("Loading…"))
         self._on_progress(f"Searching {jp2_source.label} {start:%m-%d %H:%M} → {end:%m-%d %H:%M}…")
         self._launch(worker)
         self.busyChanged.emit(True)
@@ -946,9 +956,10 @@ class GCSViewpointPanel(QWidget):
     def _on_progress(self, text: str) -> None:
         if not self._accept_worker_signal():
             return
+        shown = backend_text(text)
         if not self.frames:
-            self.title_label.setText(f"{self.label} · {text}")
-        self.statusChanged.emit(f"{self.label}: {text}")
+            self._show_empty(shown, text)
+        self.statusChanged.emit(f"{self.label}: {shown}")
 
     def _finish_fetch(self) -> None:
         self._teardown()
@@ -962,42 +973,42 @@ class GCSViewpointPanel(QWidget):
         frames = list(getattr(sequence, "frames", ()) or ())
         if not frames:
             self.set_frames([])
-            self.frames_label.setText("none")
-            self.statusChanged.emit(f"{self.label}: nothing could be loaded.")
+            self.frames_label.setText(tr("none"))
+            self.statusChanged.emit(tr("{label}: nothing could be loaded.").format(label=self.label))
             return
         self.picked_times = tuple(getattr(sequence, "picked_times", ()) or ())
         self.previous_listing_time = getattr(sequence, "previous_time", None)
         self.set_frames(frames, harmonised=True, previous=getattr(sequence, "previous", None))
-        notes = [f"{len(frames)} frame(s)"]
+        notes = [tr("{count} frame(s)").format(count=len(frames))]
         listed = int(getattr(sequence, "listed", 0) or 0)
         if listed > len(frames):
-            notes.append(f"thinned from {listed} in range")
+            notes.append(tr("thinned from {count} in range").format(count=listed))
         if getattr(sequence, "from_cache", 0):
-            notes.append(f"{sequence.from_cache} from cache")
+            notes.append(tr("{count} from cache").format(count=sequence.from_cache))
         if getattr(sequence, "skipped", ()):
-            notes.append(f"{len(sequence.skipped)} failed to download")
+            notes.append(tr("{count} failed to download").format(count=len(sequence.skipped)))
         if getattr(sequence, "dropped", 0):
-            notes.append(f"{sequence.dropped} dropped (incompatible size)")
+            notes.append(tr("{count} dropped (incompatible size)").format(count=sequence.dropped))
         source_label = getattr(getattr(sequence, "source", None), "label", "")
-        self.statusChanged.emit(f"{self.label}: loaded {source_label} — {', '.join(notes)}.")
+        self.statusChanged.emit(tr("{label}: loaded {source_label} — {notes}.").format(label=self.label, source_label=source_label, notes=', '.join(notes)))
 
     def _on_failed(self, message: str) -> None:
         if not self._accept_worker_signal():
             return
         self._finish_fetch()
         last = [line for line in str(message).strip().splitlines() if line.strip()]
-        text = last[-1] if last else "load failed"
-        self.frames_label.setText(f"{len(self.frames)} frames" if self.frames else "failed")
+        text = last[-1] if last else tr("load failed")
+        self.frames_label.setText(tr("{count} frames").format(count=len(self.frames)) if self.frames else tr("failed"))
         if not self.frames:
-            self.title_label.setText(f"{self.label} · {text}")
+            self._show_empty(text, last[-1] if last else "load failed")
         self.statusChanged.emit(f"{self.label}: {text}")
 
     def _on_cancelled(self) -> None:
         if not self._accept_worker_signal():
             return
         self._finish_fetch()
-        self.frames_label.setText(f"{len(self.frames)} frames" if self.frames else "—")
-        self.statusChanged.emit(f"{self.label}: load cancelled.")
+        self.frames_label.setText(tr("{count} frames").format(count=len(self.frames)) if self.frames else "—")
+        self.statusChanged.emit(tr("{label}: load cancelled.").format(label=self.label))
         self.render()
 
     def _accept_worker_signal(self) -> bool:
@@ -1020,7 +1031,7 @@ class GCSViewpointPanel(QWidget):
         was_fetching = self._thread is not None or worker is not None
         self._teardown()
         self.fetch_btn.setEnabled(True)
-        self.frames_label.setText(f"{len(self.frames)} frames" if self.frames else "—")
+        self.frames_label.setText(tr("{count} frames").format(count=len(self.frames)) if self.frames else "—")
         if was_fetching:
             self.busyChanged.emit(False)
 

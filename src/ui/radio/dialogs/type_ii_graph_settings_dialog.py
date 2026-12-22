@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 from src.ui.common.font_utils import normalize_font_family, preferred_ui_font_family
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 
 class _ColorButton(QPushButton):
@@ -38,7 +39,7 @@ class _ColorButton(QPushButton):
 
     def __init__(self, title: str, color: str, parent=None):
         super().__init__(parent)
-        self._title = str(title or "Choose Color")
+        self._title = str(title or tr("Choose Color"))
         self._color = str(color or "#ffffff")
         self.clicked.connect(self._choose_color)
         self._update_ui()
@@ -75,20 +76,20 @@ class _ColorButton(QPushButton):
 
 #: The custom-label fields, with the row each one gets in the Labels group.
 _LABEL_ROWS = (
-    ("spectrum_title", "Spectrum title"),
-    ("spectrum_x_label", "Spectrum x label"),
-    ("spectrum_y_label", "Spectrum y label"),
-    ("bvr_title", "B vs R title"),
-    ("bvr_x_label", "B vs R x label"),
-    ("bvr_y_label", "B vs R y label"),
+    ("spectrum_title", QT_TRANSLATE_NOOP("", "Spectrum title")),
+    ("spectrum_x_label", QT_TRANSLATE_NOOP("", "Spectrum x label")),
+    ("spectrum_y_label", QT_TRANSLATE_NOOP("", "Spectrum y label")),
+    ("bvr_title", QT_TRANSLATE_NOOP("", "B vs R title")),
+    ("bvr_x_label", QT_TRANSLATE_NOOP("", "B vs R x label")),
+    ("bvr_y_label", QT_TRANSLATE_NOOP("", "B vs R y label")),
 )
 
 #: The annotation switches: what the band-splitting graphs draw over the spectrum.
 _ANNOTATION_ROWS = (
-    ("annotate_names", "Event and lane names", "Name each lane by its event and band (e.g. A1-Upper Band) at its first point."),
-    ("annotate_fits", "Points and fit lines", "The picked points and the fitted power laws."),
-    ("annotate_results", "Results box", "X, M_A, V_A and B of each event in a box on the spectrum."),
-    ("annotate_intervals", "Interval markers", "Dashed lines at each event's averaging interval, with its name."),
+    ("annotate_names", QT_TRANSLATE_NOOP("", "Event and lane names"), QT_TRANSLATE_NOOP("", "Name each lane by its event and band (e.g. A1-Upper Band) at its first point.")),
+    ("annotate_fits", QT_TRANSLATE_NOOP("", "Points and fit lines"), QT_TRANSLATE_NOOP("", "The picked points and the fitted power laws.")),
+    ("annotate_results", QT_TRANSLATE_NOOP("", "Results box"), QT_TRANSLATE_NOOP("", "X, M_A, V_A and B of each event in a box on the spectrum.")),
+    ("annotate_intervals", QT_TRANSLATE_NOOP("", "Interval markers"), QT_TRANSLATE_NOOP("", "Dashed lines at each event's averaging interval, with its name.")),
 )
 
 
@@ -105,7 +106,7 @@ class TypeIIGraphSettingsDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Type II Graph Settings")
+        self.setWindowTitle(tr("Type II Graph Settings"))
         self.setModal(False)
         fit_window_to_screen(self, 480, 820)
 
@@ -136,35 +137,35 @@ class TypeIIGraphSettingsDialog(QDialog):
         groups_layout.addWidget(self._build_text_group())
         groups_layout.addWidget(
             self._build_series_group(
-                "Upper Band",
+                tr("Upper Band"),
                 prefix="upper",
-                line_label="Fit Line",
-                marker_label="Picked Points",
+                line_label=tr("Fit Line"),
+                marker_label=tr("Picked Points"),
             )
         )
         groups_layout.addWidget(
             self._build_series_group(
-                "Lower Band",
+                tr("Lower Band"),
                 prefix="lower",
-                line_label="Fit Line",
-                marker_label="Picked Points",
+                line_label=tr("Fit Line"),
+                marker_label=tr("Picked Points"),
             )
         )
         groups_layout.addWidget(
             self._build_series_group(
-                "B vs R",
+                tr("B vs R"),
                 prefix="bvr",
-                line_label="Fit Line",
-                marker_label="Markers",
+                line_label=tr("Fit Line"),
+                marker_label=tr("Markers"),
             )
         )
         groups_layout.addStretch(1)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        self.apply_button = QPushButton("Apply")
-        self.reset_button = QPushButton("Reset to Defaults")
-        self.close_button = QPushButton("Close")
+        self.apply_button = QPushButton(tr("Apply"))
+        self.reset_button = QPushButton(tr("Reset to Defaults"))
+        self.close_button = QPushButton(tr("Close"))
         buttons.addWidget(self.apply_button)
         buttons.addWidget(self.reset_button)
         buttons.addWidget(self.close_button)
@@ -179,11 +180,11 @@ class TypeIIGraphSettingsDialog(QDialog):
         self.set_label_defaults(label_defaults or {})
 
     def _build_labels_group(self) -> QGroupBox:
-        box = QGroupBox("Labels")
+        box = QGroupBox(tr("Labels"))
         layout = QFormLayout(box)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
-        hint = QLabel("Leave a field empty to keep the default shown in grey.")
+        hint = QLabel(tr("Leave a field empty to keep the default shown in grey."))
         hint.setWordWrap(True)
         layout.addRow(hint)
         self.label_edits: dict[str, QLineEdit] = {}
@@ -191,22 +192,22 @@ class TypeIIGraphSettingsDialog(QDialog):
             edit = QLineEdit()
             edit.setClearButtonEnabled(True)
             edit.setMaxLength(200)
-            layout.addRow(row_label, edit)
+            layout.addRow(tr(row_label), edit)
             self.label_edits[key] = edit
         return box
 
     def _build_annotations_group(self) -> QGroupBox:
-        box = QGroupBox("Annotations")
+        box = QGroupBox(tr("Annotations"))
         layout = QVBoxLayout(box)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(6)
-        hint = QLabel("What the graphs, saved figures and report draw over the spectrum. All off gives a clean spectrum.")
+        hint = QLabel(tr("What the graphs, saved figures and report draw over the spectrum. All off gives a clean spectrum."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.annotation_checks: dict[str, QCheckBox] = {}
         for key, label, tip in _ANNOTATION_ROWS:
-            check = QCheckBox(label)
-            check.setToolTip(tip)
+            check = QCheckBox(tr(label))
+            check.setToolTip(tr(tip))
             layout.addWidget(check)
             self.annotation_checks[key] = check
         return box
@@ -216,25 +217,25 @@ class TypeIIGraphSettingsDialog(QDialog):
         for key, edit in self.label_edits.items():
             text = str((label_defaults or {}).get(key) or "")
             edit.setPlaceholderText(text)
-            edit.setToolTip(f"Default: {text}" if text else "")
+            edit.setToolTip(tr("Default: {text}").format(text=text) if text else "")
 
     def _build_text_group(self) -> QGroupBox:
-        box = QGroupBox("Text Formatting")
+        box = QGroupBox(tr("Text Formatting"))
         layout = QFormLayout(box)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
         self.font_combo = QFontComboBox()
-        layout.addRow("Font Family", self.font_combo)
+        layout.addRow(tr("Font Family"), self.font_combo)
 
         self.title_font_spin, self.title_bold_chk, self.title_italic_chk = self._font_style_row()
-        layout.addRow("Title", self._pack_row(self.title_font_spin, self.title_bold_chk, self.title_italic_chk))
+        layout.addRow(tr("Title"), self._pack_row(self.title_font_spin, self.title_bold_chk, self.title_italic_chk))
 
         self.axis_font_spin, self.axis_bold_chk, self.axis_italic_chk = self._font_style_row()
-        layout.addRow("Axis Labels", self._pack_row(self.axis_font_spin, self.axis_bold_chk, self.axis_italic_chk))
+        layout.addRow(tr("Axis Labels"), self._pack_row(self.axis_font_spin, self.axis_bold_chk, self.axis_italic_chk))
 
         self.tick_font_spin, self.ticks_bold_chk, self.ticks_italic_chk = self._font_style_row()
-        layout.addRow("Tick Labels", self._pack_row(self.tick_font_spin, self.ticks_bold_chk, self.ticks_italic_chk))
+        layout.addRow(tr("Tick Labels"), self._pack_row(self.tick_font_spin, self.ticks_bold_chk, self.ticks_italic_chk))
         return box
 
     def _build_series_group(self, title: str, *, prefix: str, line_label: str, marker_label: str) -> QGroupBox:
@@ -243,18 +244,18 @@ class TypeIIGraphSettingsDialog(QDialog):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        line_color = _ColorButton(f"Choose {title} line color", "#ffffff")
+        line_color = _ColorButton(f"{title}: " + tr("choose line color"), "#ffffff")
         line_width = self._spin_box(1, 12)
         layout.addRow(
             line_label,
-            self._pack_row(line_color, self._value_tag("Width"), line_width),
+            self._pack_row(line_color, self._value_tag(tr("Width")), line_width),
         )
 
-        marker_color = _ColorButton(f"Choose {title} marker color", "#ffffff")
+        marker_color = _ColorButton(f"{title}: " + tr("choose marker color"), "#ffffff")
         marker_size = self._spin_box(2, 32)
         layout.addRow(
             marker_label,
-            self._pack_row(marker_color, self._value_tag("Size"), marker_size),
+            self._pack_row(marker_color, self._value_tag(tr("Size")), marker_size),
         )
 
         setattr(self, f"{prefix}_line_color_btn", line_color)
@@ -271,8 +272,8 @@ class TypeIIGraphSettingsDialog(QDialog):
 
     def _font_style_row(self) -> tuple[QSpinBox, QCheckBox, QCheckBox]:
         spin = self._spin_box(6, 48)
-        bold = QCheckBox("Bold")
-        italic = QCheckBox("Italic")
+        bold = QCheckBox(tr("Bold"))
+        italic = QCheckBox(tr("Italic"))
         return spin, bold, italic
 
     @staticmethod

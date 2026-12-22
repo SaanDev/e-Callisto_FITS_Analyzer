@@ -20,6 +20,7 @@ from src.backend.radio.callisto_archive import (
     source_label,
 )
 from src.backend.radio.callisto_naming import parse_callisto_archive_filename
+from src.ui.common.i18n import tr
 
 if TYPE_CHECKING:
     from src.backend.radio.burst_list import BurstEvent
@@ -202,7 +203,7 @@ class BurstFitsWorker(QObject):
                         return
                     self.progress.emit(
                         index, len(dates),
-                        f"Reading {source_label(self.source_id)} for {observation_date:%Y-%m-%d}...",
+                        tr("Reading {source_label} for {observation_date:%Y-%m-%d}...").format(source_label=source_label(self.source_id), observation_date=observation_date),
                     )
                     if cancelled():
                         return
@@ -222,14 +223,16 @@ class BurstFitsWorker(QObject):
                         if cancelled():
                             return
                         warnings.append(f"{observation_date:%Y-%m-%d}: {exc}")
-                    self.progress.emit(index + 1, len(dates), f"Checked {index + 1} of {len(dates)} archive days.")
+                    self.progress.emit(index + 1, len(dates), tr("Checked {index} of {count} archive days.").format(index=index + 1, count=len(dates)))
             if cancelled():
                 return
             candidates = sort_event_candidates(candidates)
             if not successful_days:
                 self.finished.emit({
                     "candidates": [], "warnings": warnings, "server_error": True,
-                    "error": f"Unable to read the {source_label(self.source_id)} FITS archive for the selected burst.",
+                    "error": tr("Unable to read the {server} FITS archive for the selected burst.").format(
+                        server=source_label(self.source_id)
+                    ),
                 })
                 return
             missing = [
@@ -237,7 +240,7 @@ class BurstFitsWorker(QObject):
                 if not any(station_matches_burst(candidate.station, station) for candidate in candidates)
             ]
             if missing:
-                warnings.append("No overlapping archive files found for: " + ", ".join(missing) + ".")
+                warnings.append(tr("No overlapping archive files found for: {stations}.").format(stations=", ".join(missing)))
             self.finished.emit({"candidates": candidates, "warnings": warnings})
         except Exception as exc:
             if cancelled():

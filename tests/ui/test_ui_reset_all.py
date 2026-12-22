@@ -199,7 +199,15 @@ def _use_the_window(window, tmp_path) -> None:
 
 def test_reset_all_returns_the_window_to_its_start_up_state(tmp_path, monkeypatch):
     _app()
-    from src.ui.app.main_window import MainWindow
+    from src.ui.app.event_context_strip import ENABLED_KEY
+    from src.ui.app.main_window import MainWindow, _make_settings
+    from src.ui.app.recent_files import add_recent_fits
+
+    # Saved preferences outlive a reset, as they outlive a restart: start with
+    # the ones that _use_the_window() leaves behind.
+    settings = _make_settings()
+    settings.setValue(ENABLED_KEY, True)
+    add_recent_fits(settings, [str(_fits(tmp_path))])
 
     monkeypatch.setattr(MainWindow, "_prompt_recovery_if_needed", lambda self: None, raising=False)
     window = MainWindow(theme=None)

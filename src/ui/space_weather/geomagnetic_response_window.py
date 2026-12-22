@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen, resolve_export_path
 from src.backend.space_weather.geomagnetic_context import context_csv_rows
 from src.backend.space_weather.geomagnetic_figures import (
@@ -61,6 +62,7 @@ from src.backend.space_weather.geomagnetic_figures import (
     tighten_layout,
     total_rows,
 )
+from src.ui.common.i18n import tr
 from src.ui.space_weather.geomagnetic_controller import GeomagneticController
 from src.version import APP_NAME, APP_ORG
 
@@ -131,7 +133,7 @@ class GeomagneticResponseWindow(QMainWindow):
 
     def __init__(self, controller: GeomagneticController, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Geomagnetic Response")
+        self.setWindowTitle(tr("Geomagnetic Response"))
         self.controller = controller
         self.panels = load_panel_choice()
         self._build_ui()
@@ -158,21 +160,21 @@ class GeomagneticResponseWindow(QMainWindow):
         self.event_label = QLabel("")
         self.event_label.setWordWrap(True)
         top.addWidget(self.event_label, 1)
-        top.addWidget(QLabel("Before"))
+        top.addWidget(QLabel(tr("Before")))
         self.before_spin = QDoubleSpinBox()
         self.before_spin.setRange(0.25, 10.0)
         self.before_spin.setSingleStep(0.25)
         self.before_spin.setDecimals(2)
         self.before_spin.setSuffix(" d")
-        self.before_spin.setToolTip("Days shown before the event start.")
+        self.before_spin.setToolTip(tr("Days shown before the event start."))
         top.addWidget(self.before_spin)
-        top.addWidget(QLabel("After"))
+        top.addWidget(QLabel(tr("After")))
         self.after_spin = QDoubleSpinBox()
         self.after_spin.setRange(0.5, 30.0)
         self.after_spin.setSingleStep(0.5)
         self.after_spin.setDecimals(1)
         self.after_spin.setSuffix(" d")
-        self.after_spin.setToolTip("Days shown after the event start.")
+        self.after_spin.setToolTip(tr("Days shown after the event start."))
         top.addWidget(self.after_spin)
         self._span_timer = QTimer(self)
         self._span_timer.setSingleShot(True)
@@ -180,13 +182,13 @@ class GeomagneticResponseWindow(QMainWindow):
         self._span_timer.timeout.connect(self._apply_span)
         self.before_spin.valueChanged.connect(lambda _v: self._span_timer.start())
         self.after_spin.valueChanged.connect(lambda _v: self._span_timer.start())
-        self.refresh_btn = QPushButton("Refresh")
+        self.refresh_btn = QPushButton(tr("Refresh"))
         self.refresh_btn.clicked.connect(self.controller.refresh)
         top.addWidget(self.refresh_btn)
         root.addLayout(top)
 
         checks = QHBoxLayout()
-        checks.addWidget(QLabel("Panels:"))
+        checks.addWidget(QLabel(tr("Panels:")))
         self.panel_checks: dict[str, QCheckBox] = {}
         for key, label in GEO_PANELS:
             check = QCheckBox(label)
@@ -195,11 +197,11 @@ class GeomagneticResponseWindow(QMainWindow):
             checks.addWidget(check)
             self.panel_checks[key] = check
         checks.addStretch(1)
-        self.export_btn = QPushButton("Export Figure…")
-        self.export_btn.setToolTip("Save the selected panels as an OriginPro-style figure (PNG, PDF, SVG, EPS, …).")
+        self.export_btn = QPushButton(tr("Export Figure…"))
+        self.export_btn.setToolTip(tr("Save the selected panels as an OriginPro-style figure (PNG, PDF, SVG, EPS, …)."))
         self.export_btn.clicked.connect(self.export_figure)
-        self.csv_btn = QPushButton("Export CSV…")
-        self.csv_btn.setToolTip("Save every series as CSV, with where each value came from.")
+        self.csv_btn = QPushButton(tr("Export CSV…"))
+        self.csv_btn.setToolTip(tr("Save every series as CSV, with where each value came from."))
         self.csv_btn.clicked.connect(self.export_csv)
         checks.addWidget(self.export_btn)
         checks.addWidget(self.csv_btn)
@@ -220,7 +222,7 @@ class GeomagneticResponseWindow(QMainWindow):
         self.setCentralWidget(central)
 
     def _sync_event(self) -> None:
-        self.event_label.setText(self.controller.event_label() or "No event selected.")
+        self.event_label.setText(self.controller.event_label() or tr("No event selected."))
         for spin, value in ((self.before_spin, self.controller.before), (self.after_spin, self.controller.after)):
             was = spin.blockSignals(True)
             spin.setValue(value.total_seconds() / 86400.0)
@@ -249,7 +251,7 @@ class GeomagneticResponseWindow(QMainWindow):
             ax.set_axis_off()
             ax.text(
                 0.5, 0.5,
-                "No geomagnetic response loaded yet." if context is None else "Choose at least one panel.",
+                tr("No geomagnetic response loaded yet.") if context is None else tr("Choose at least one panel."),
                 ha="center", va="center", transform=ax.transAxes, color=palette.foreground,
             )
             self.canvas.draw_idle()
@@ -266,8 +268,9 @@ class GeomagneticResponseWindow(QMainWindow):
         self.canvas.draw_idle()
         # A failed download can carry a whole traceback line; the full text is
         # in the tooltip, so it never takes the space of the plots.
-        self.notes_label.setText("  ·  ".join(shorten_note(note) for note in context.notes))
-        self.notes_label.setToolTip("\n\n".join(context.notes))
+        notes = [backend_text(note) for note in context.notes]
+        self.notes_label.setText("  ·  ".join(shorten_note(note) for note in notes))
+        self.notes_label.setToolTip("\n\n".join(notes))
 
     def _on_theme_changed(self, _dark: bool = False) -> None:
         self.render()
@@ -288,10 +291,10 @@ class GeomagneticResponseWindow(QMainWindow):
     def export_figure(self) -> None:
         context = self.controller.context
         if context is None:
-            QMessageBox.information(self, "Export Figure", "Load the geomagnetic response first.")
+            QMessageBox.information(self, tr("Export Figure"), tr("Load the geomagnetic response first."))
             return
         path, _filter = QFileDialog.getSaveFileName(
-            self, "Export Geomagnetic Response", f"{self._default_stem()}.png", FIGURE_EXPORT_FILTERS
+            self, tr("Export Geomagnetic Response"), f"{self._default_stem()}.png", FIGURE_EXPORT_FILTERS
         )
         if not path:
             return
@@ -304,17 +307,17 @@ class GeomagneticResponseWindow(QMainWindow):
             )
             save_figure(figure, path, tight=True)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Figure", f"Could not save the figure:\n{exc}")
+            QMessageBox.critical(self, tr("Export Figure"), tr("Could not save the figure:\n{error}").format(error=exc))
             return
-        self.statusBar().showMessage(f"Saved {path}", 5000)
+        self.statusBar().showMessage(tr("Saved {path}").format(path=path), 5000)
 
     def export_csv(self) -> None:
         context = self.controller.context
         if context is None:
-            QMessageBox.information(self, "Export CSV", "Load the geomagnetic response first.")
+            QMessageBox.information(self, tr("Export CSV"), tr("Load the geomagnetic response first."))
             return
         path, _filter = QFileDialog.getSaveFileName(
-            self, "Export Geomagnetic Response CSV", f"{self._default_stem()}.csv", "CSV (*.csv)"
+            self, tr("Export Geomagnetic Response CSV"), f"{self._default_stem()}.csv", "CSV (*.csv)"
         )
         if not path:
             return
@@ -322,6 +325,6 @@ class GeomagneticResponseWindow(QMainWindow):
             with open(path, "w", newline="", encoding="utf-8") as handle:
                 csv.writer(handle).writerows(context_csv_rows(context))
         except OSError as exc:
-            QMessageBox.critical(self, "Export CSV", f"Could not save the CSV:\n{exc}")
+            QMessageBox.critical(self, tr("Export CSV"), tr("Could not save the CSV:\n{error}").format(error=exc))
             return
-        self.statusBar().showMessage(f"Saved {path}", 5000)
+        self.statusBar().showMessage(tr("Saved {path}").format(path=path), 5000)

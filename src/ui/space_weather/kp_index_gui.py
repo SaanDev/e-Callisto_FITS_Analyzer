@@ -22,7 +22,7 @@ import matplotlib.dates as mdates
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from PySide6.QtCore import QDate, QObject, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QDate, QObject, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -52,9 +52,18 @@ from src.backend.space_weather.kp_index import (
     load_kp_range,
     overlapping_kp_interval_bounds,
 )
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import add_values, tr
 from src.ui.common.mpl_style import apply_origin_style, style_axes
 from src.ui.common.theme_manager import AppTheme
+
+TIME_PRESETS = (
+    QT_TRANSLATE_NOOP("", "Last 24 hours"),
+    QT_TRANSLATE_NOOP("", "Last 7 days"),
+    QT_TRANSLATE_NOOP("", "Current month"),
+    QT_TRANSLATE_NOOP("", "Previous month"),
+)
 
 _QUIET_COLOR = "#4C78A8"
 _STORM_COLOR = "#F2C14E"
@@ -216,7 +225,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("Kp Index")
+        self.setWindowTitle(tr("Kp Index"))
         fit_window_to_screen(self, 1220, 760)
 
         self.theme = _get_theme()
@@ -239,7 +248,7 @@ class MainWindow(QMainWindow):
 
         controls_col = QVBoxLayout()
         controls_col.setSpacing(8)
-        title_lbl = QLabel("Choose a UTC time range to fetch and plot GFZ Kp data")
+        title_lbl = QLabel(tr("Choose a UTC time range to fetch and plot GFZ Kp data"))
         title_lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
         controls_col.addWidget(title_lbl)
 
@@ -247,17 +256,17 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
         grid.addWidget(QLabel(""), 0, 0)
-        grid.addWidget(QLabel("Date"), 0, 1)
-        grid.addWidget(QLabel("3h Slot"), 0, 2)
+        grid.addWidget(QLabel(tr("Date")), 0, 1)
+        grid.addWidget(QLabel(tr("3h Slot")), 0, 2)
 
-        start_hdr = QLabel("Start:")
+        start_hdr = QLabel(tr("Start:"))
         start_hdr.setStyleSheet("font-weight: 600;")
         self.start_date = QDateEdit()
         self.start_date.setCalendarPopup(True)
         self.start_date.setDisplayFormat("yyyy-MM-dd")
         self.start_slot = _build_slot_combo()
 
-        end_hdr = QLabel("End:")
+        end_hdr = QLabel(tr("End:"))
         end_hdr.setStyleSheet("font-weight: 600;")
         self.end_date = QDateEdit()
         self.end_date.setCalendarPopup(True)
@@ -279,32 +288,25 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.end_slot, 2, 2)
 
         preset_row = QHBoxLayout()
-        preset_row.addWidget(QLabel("Preset:"))
+        preset_row.addWidget(QLabel(tr("Preset:")))
         self.preset_cb = QComboBox()
-        self.preset_cb.addItems(
-            [
-                "Last 24 hours",
-                "Last 7 days",
-                "Current month",
-                "Previous month",
-            ]
-        )
-        apply_preset_btn = QPushButton("Apply")
+        add_values(self.preset_cb, TIME_PRESETS)
+        apply_preset_btn = QPushButton(tr("Apply"))
         apply_preset_btn.clicked.connect(self.apply_preset)
         preset_row.addWidget(self.preset_cb, 1)
         preset_row.addWidget(apply_preset_btn)
 
         btn_row = QHBoxLayout()
-        self.plot_btn = QPushButton("Plot Kp Data")
+        self.plot_btn = QPushButton(tr("Plot Kp Data"))
         self.plot_btn.setFixedHeight(32)
         self.plot_btn.clicked.connect(self.on_plot_clicked)
-        self.save_plot_btn = QPushButton("Save Plot")
+        self.save_plot_btn = QPushButton(tr("Save Plot"))
         self.save_plot_btn.setFixedHeight(32)
         self.save_plot_btn.clicked.connect(self.on_save_plot)
-        self.save_data_btn = QPushButton("Save Data")
+        self.save_data_btn = QPushButton(tr("Save Data"))
         self.save_data_btn.setFixedHeight(32)
         self.save_data_btn.clicked.connect(self.on_save_data)
-        self.reset_btn = QPushButton("Reset")
+        self.reset_btn = QPushButton(tr("Reset"))
         self.reset_btn.setFixedHeight(32)
         self.reset_btn.clicked.connect(self.on_reset)
         btn_row.addWidget(self.plot_btn)
@@ -318,7 +320,7 @@ class MainWindow(QMainWindow):
         controls_col.addLayout(preset_row)
         controls_col.addLayout(btn_row)
 
-        info_group = QGroupBox("Kp Summary")
+        info_group = QGroupBox(tr("Kp Summary"))
         info_form = QFormLayout()
         info_form.setLabelAlignment(Qt.AlignLeft)
         self.info_points = QLabel("—")
@@ -326,11 +328,11 @@ class MainWindow(QMainWindow):
         self.info_min = QLabel("—")
         self.info_mean = QLabel("—")
         self.info_storms = QLabel("—")
-        info_form.addRow("Intervals:", self.info_points)
-        info_form.addRow("Maximum Kp:", self.info_max)
-        info_form.addRow("Minimum Kp:", self.info_min)
-        info_form.addRow("Mean Kp:", self.info_mean)
-        info_form.addRow("Storm intervals (>=5):", self.info_storms)
+        info_form.addRow(tr("Intervals:"), self.info_points)
+        info_form.addRow(tr("Maximum Kp:"), self.info_max)
+        info_form.addRow(tr("Minimum Kp:"), self.info_min)
+        info_form.addRow(tr("Mean Kp:"), self.info_mean)
+        info_form.addRow(tr("Storm intervals (>=5):"), self.info_storms)
         info_group.setLayout(info_form)
 
         top_layout.addLayout(controls_col, 3)
@@ -352,7 +354,7 @@ class MainWindow(QMainWindow):
         root.addWidget(bottom, 1)
 
         self.sb = self.statusBar()
-        self.sb.showMessage("Ready")
+        self.sb.showMessage(tr("Ready"))
         self.cursor_label = QLabel(self._default_cursor_text())
         self.cursor_label.setStyleSheet("padding-right: 8px;")
         self.sb.addPermanentWidget(self.cursor_label)
@@ -397,22 +399,22 @@ class MainWindow(QMainWindow):
     @Slot(object, object)
     def progress_report(self, value, text):
         if text:
-            self.sb.showMessage(text)
+            self.sb.showMessage(backend_text(text))
         if value is not None:
             if self.progress.maximum() == 0:
                 self.progress.setRange(0, 100)
             self.progress.setValue(max(0, min(100, int(value))))
 
-    def finish_progress(self, text: str = "Done."):
+    def finish_progress(self, text: str = ""):
         self.progress.setValue(100)
-        self.sb.showMessage(text)
+        self.sb.showMessage(text or tr("Done."))
         QTimer.singleShot(600, lambda: self.progress.setVisible(False))
 
     def apply_preset(self):
         now = floor_to_kp_interval_start(
             datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
         )
-        preset = self.preset_cb.currentText()
+        preset = self.preset_cb.currentData()
         if preset == "Last 24 hours":
             start_dt = now - timedelta(hours=24)
             end_dt = now
@@ -429,7 +431,7 @@ class MainWindow(QMainWindow):
 
         _set_dt(self.start_date, self.start_slot, start_dt)
         _set_dt(self.end_date, self.end_slot, end_dt)
-        self.sb.showMessage(f"Preset applied: {preset}")
+        self.sb.showMessage(tr("Preset applied: {preset}").format(preset=tr(preset)))
 
     def _set_buttons_enabled(self, enabled: bool):
         for button in (self.plot_btn, self.save_plot_btn, self.save_data_btn, self.reset_btn):
@@ -474,10 +476,8 @@ class MainWindow(QMainWindow):
         end_dt = self.canvas._ends[idx]
         kp_value = float(values[idx])
         kp_code = self.canvas._codes[idx]
-        return (
-            f"UTC = {start_dt:%Y-%m-%d %H:%M} to {end_dt:%Y-%m-%d %H:%M}   |   "
-            f"Kp = {kp_value:.2f} ({kp_code})"
-        )
+        return tr("UTC = {start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M}   |   Kp = {kp:.2f} ({code})").format(
+            start=start_dt, end=end_dt, kp=kp_value, code=kp_code)
 
     def on_plot_mouse_motion(self, event):
         inside = event.inaxes == self.canvas.ax and event.xdata is not None
@@ -495,10 +495,10 @@ class MainWindow(QMainWindow):
         storms = int(np.count_nonzero(values >= 5.0))
         self.info_points.setText(str(len(values)))
         self.info_max.setText(
-            f"{values[idx_max]:.2f} ({result.kp_code[idx_max]}) at {result.interval_starts[idx_max]:%Y-%m-%d %H:%M}"
+            tr("{values:.2f} ({kp_code}) at {interval_starts:%Y-%m-%d %H:%M}").format(values=values[idx_max], kp_code=result.kp_code[idx_max], interval_starts=result.interval_starts[idx_max])
         )
         self.info_min.setText(
-            f"{values[idx_min]:.2f} ({result.kp_code[idx_min]}) at {result.interval_starts[idx_min]:%Y-%m-%d %H:%M}"
+            tr("{values:.2f} ({kp_code}) at {interval_starts:%Y-%m-%d %H:%M}").format(values=values[idx_min], kp_code=result.kp_code[idx_min], interval_starts=result.interval_starts[idx_min])
         )
         self.info_mean.setText(f"{float(np.nanmean(values)):.2f}")
         self.info_storms.setText(str(storms))
@@ -511,13 +511,13 @@ class MainWindow(QMainWindow):
             self.current_start_dt = aligned_start
             self.current_end_dt = aligned_end
             self.sb.showMessage(
-                f"Synced time window: {aligned_start:%Y-%m-%d %H:%M} - {aligned_end:%Y-%m-%d %H:%M} UTC"
+                tr("Synced time window: {aligned_start:%Y-%m-%d %H:%M} - {aligned_end:%Y-%m-%d %H:%M} UTC").format(aligned_start=aligned_start, aligned_end=aligned_end)
             )
             if auto_plot:
                 self.on_plot_clicked()
             return True
         except Exception as exc:
-            self.sb.showMessage(f"Sync failed: {exc}")
+            self.sb.showMessage(tr("Sync failed: {error}").format(error=exc))
             return False
 
     def on_plot_clicked(self):
@@ -530,7 +530,7 @@ class MainWindow(QMainWindow):
             self.current_start_dt = start_dt
             self.current_end_dt = end_dt
             self._set_buttons_enabled(False)
-            self.start_progress("Preparing GFZ Kp request...", indeterminate=True)
+            self.start_progress(tr("Preparing GFZ Kp request..."), indeterminate=True)
 
             self.thread = QThread()
             self.worker = DataWorker(start_dt, end_dt)
@@ -547,10 +547,10 @@ class MainWindow(QMainWindow):
 
             self.thread.start()
         except Exception as exc:
-            QMessageBox.critical(self, "Error", str(exc))
+            QMessageBox.critical(self, tr("Error"), str(exc))
             self.progress.setVisible(False)
             self._set_buttons_enabled(True)
-            self.sb.showMessage("Error.")
+            self.sb.showMessage(tr("Error."))
 
     @Slot(object)
     def _on_worker_finished(self, result):
@@ -561,51 +561,51 @@ class MainWindow(QMainWindow):
             self.canvas.clear_plot()
             self._clear_info()
             self._set_cursor_default()
-            self.finish_progress("No Kp intervals in the selected range.")
-            QMessageBox.information(self, "No Data", "No Kp intervals were found in the selected UTC range.")
+            self.finish_progress(tr("No Kp intervals in the selected range."))
+            QMessageBox.information(self, tr("No Data"), tr("No Kp intervals were found in the selected UTC range."))
             return
 
-        self.progress_report(98, "Rendering Kp plot...")
+        self.progress_report(98, tr("Rendering Kp plot..."))
         self.canvas.plot_kp(result, self.current_start_dt, self.current_end_dt)
         self.update_summary(result)
         self._set_cursor_default()
-        self.finish_progress(f"Plotted {len(result.interval_starts)} Kp intervals.")
+        self.finish_progress(tr("Plotted {count} Kp intervals.").format(count=len(result.interval_starts)))
 
     @Slot(str)
     def _on_worker_failed(self, tb_str: str):
-        QMessageBox.critical(self, "Kp Download Error", tb_str)
+        QMessageBox.critical(self, tr("Kp Download Error"), tb_str)
         self.progress.setVisible(False)
-        self.sb.showMessage("Error.")
+        self.sb.showMessage(tr("Error."))
 
     def on_save_plot(self):
         if not self.current_result.interval_starts:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some Kp data first.")
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some Kp data first."))
             return
         start = self.current_start_dt or self.current_result.interval_starts[0]
         end = self.current_end_dt or self.current_result.interval_starts[-1]
         default_name = f"KP_{start:%Y%m%d_%H00}-{end:%Y%m%d_%H00}.png"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Plot as PNG", default_name, "PNG Image (*.png)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Plot as PNG"), default_name, "PNG Image (*.png)")
         if not path:
             return
         try:
             self.canvas.fig.savefig(path, dpi=150, bbox_inches="tight")
-            self.sb.showMessage(f"Plot saved: {path}")
+            self.sb.showMessage(tr("Plot saved: {path}").format(path=path))
             theme = QApplication.instance().property("theme_manager")
             if theme:
                 theme.apply_mpl(self.canvas.fig, self.canvas.ax)
         except Exception as exc:
-            QMessageBox.critical(self, "Save Error", str(exc))
+            QMessageBox.critical(self, tr("Save Error"), str(exc))
 
     def on_save_data(self):
         result = self.current_result
         if not result.interval_starts:
-            QMessageBox.information(self, "Nothing to Save", "Please plot some Kp data first.")
+            QMessageBox.information(self, tr("Nothing to Save"), tr("Please plot some Kp data first."))
             return
 
         start = self.current_start_dt or result.interval_starts[0]
         end = self.current_end_dt or result.interval_starts[-1]
         default_name = f"KP_{start:%Y%m%d_%H00}-{end:%Y%m%d_%H00}.csv"
-        path, _ = QFileDialog.getSaveFileName(self, "Save Data as CSV", default_name, "CSV File (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Data as CSV"), default_name, "CSV File (*.csv)")
         if not path:
             return
 
@@ -630,16 +630,16 @@ class MainWindow(QMainWindow):
                             status,
                         ]
                     )
-            self.sb.showMessage(f"Data saved: {path}")
+            self.sb.showMessage(tr("Data saved: {path}").format(path=path))
         except Exception as exc:
-            QMessageBox.critical(self, "Save Error", str(exc))
+            QMessageBox.critical(self, tr("Save Error"), str(exc))
 
     def on_reset(self):
         self.current_result = KpRangeData.empty()
         self.canvas.clear_plot()
         self._clear_info()
         self._set_cursor_default()
-        self.sb.showMessage("Plot cleared.")
+        self.sb.showMessage(tr("Plot cleared."))
 
 
 def main():

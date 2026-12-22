@@ -27,6 +27,7 @@ from src.backend.radio.callisto_archive import (
     fetch_day_stations,
     source_label,
 )
+from src.ui.common.i18n import plural, tr
 
 # Coalesce the dateChanged bursts of typing or stepping through a date.
 LOOKUP_DELAY_MS = 400
@@ -52,10 +53,10 @@ def merge_station_lists(station_lists) -> list[str]:
 def describe_days(days) -> str:
     days = list(days)
     if not days:
-        return "the selected dates"
+        return tr("the selected dates")
     if len(days) == 1:
         return f"{days[0]:%Y-%m-%d}"
-    return f"{days[0]:%Y-%m-%d} to {days[-1]:%Y-%m-%d}"
+    return tr("{first} to {last}").format(first=f"{days[0]:%Y-%m-%d}", last=f"{days[-1]:%Y-%m-%d}")
 
 
 def _is_recent(day) -> bool:
@@ -291,17 +292,17 @@ class StationComboBinding(QObject):
 
     @Slot()
     def _show_loading(self):
-        self._show_empty("Loading stations...")
+        self._show_empty(tr("Loading stations..."))
 
     @Slot(str)
     def _show_failed(self, _message: str):
-        self._show_empty("Stations unavailable")
+        self._show_empty(tr("Stations unavailable"))
 
     @Slot(object)
     def _fill(self, stations):
         stations = list(stations)
         if not stations:
-            self._show_empty("No stations on this date")
+            self._show_empty(tr("No stations on this date"))
             return
         self._combo.clear()
         self._combo.addItems(stations)
@@ -343,7 +344,7 @@ class StationAvailabilityLabel(QLabel):
     @Slot()
     def _show_loading(self):
         self.show_message(
-            f"{self._server()}: loading the stations with data on {describe_days(self._loader.days())} (UTC)..."
+            tr("{server}: loading the stations with data on {describe_days} (UTC)...").format(server=self._server(), describe_days=describe_days(self._loader.days()))
         )
 
     @Slot(object)
@@ -351,12 +352,16 @@ class StationAvailabilityLabel(QLabel):
         days = describe_days(self._loader.days())
         count = len(stations)
         if count:
-            noun = "station has" if count == 1 else "stations have"
-            self.show_message(f"{self._server()}: {count} {noun} data on {days} (UTC).")
+            text = plural(
+                count,
+                tr("{server}: {count} station has data on {days} (UTC)."),
+                tr("{server}: {count} stations have data on {days} (UTC)."),
+            )
+            self.show_message(text.format(server=self._server(), count=count, days=days))
         else:
-            self.show_message(f"{self._server()}: no station has published data for {days} (UTC).")
+            self.show_message(tr("{server}: no station has published data for {days} (UTC).").format(server=self._server(), days=days))
 
     @Slot(str)
     def _show_failed(self, message: str):
-        summary = f"{self._server()}: could not load the stations for {describe_days(self._loader.days())}."
-        self._set(summary, f'{escape(summary)} <a href="retry">Retry</a>', message)
+        summary = tr("{server}: could not load the stations for {describe_days}.").format(server=self._server(), describe_days=describe_days(self._loader.days()))
+        self._set(summary, f'{escape(summary)} <a href="retry">{escape(tr("Retry"))}</a>', message)

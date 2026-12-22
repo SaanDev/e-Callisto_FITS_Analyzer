@@ -134,6 +134,7 @@ cache are kept.</li>""")
 
     # 7. View, 8. Analysis, 9. Processing.
     b = drop_row(b, "<li><b>Event Context Strip</b>")
+    b = drop_row(b, "<li><b>Language</b>")  # Lite is in English only
     b = drop_row(b, "<li><b>Mode</b>")
     b = drop_row(b, "<li><b>Solar Image Analysis</b>: open the multi-mission imaging workspace")
     b = drop_row(b, "<li><b>GCS CME Fitting...</b>")

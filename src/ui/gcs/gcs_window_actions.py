@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.backend.gcs.gcs_model import GCSParameters
+from src.ui.common.i18n import tr
 from src.ui.gcs.gcs_viewpoint_panel import _qdatetime_utc
 from src.ui.common.gui_shared import fit_window_to_screen
 
@@ -56,84 +57,84 @@ class GCSWindowActions:
             self.menu_actions[key] = item
             return item
 
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.menuBar().addMenu(tr("&File"))
         # The one project, saved by the main window with every other part of it.
-        action(file_menu, "open_project", "&Open Project…", self._open_project)
-        action(file_menu, "save_project", "&Save Project", self._save_project, "Ctrl+S")
-        action(file_menu, "save_project_as", "Save Project &As…", self._save_project_as, "Ctrl+Shift+S")
+        action(file_menu, "open_project", tr("&Open Project…"), self._open_project)
+        action(file_menu, "save_project", tr("&Save Project"), self._save_project, "Ctrl+S")
+        action(file_menu, "save_project_as", tr("Save Project &As…"), self._save_project_as, "Ctrl+Shift+S")
         file_menu.addSeparator()
-        action(file_menu, "export_analysis", "Export analysis &JSON…", self._export_analysis)
-        action(file_menu, "export_csv", "Export recorded fits &CSV…", self.tracking_panel.export_csv)
-        action(file_menu, "export_graph", "Export height–time &graph…", self.tracking_panel.export_graph)
+        action(file_menu, "export_analysis", tr("Export analysis &JSON…"), self._export_analysis)
+        action(file_menu, "export_csv", tr("Export recorded fits &CSV…"), self.tracking_panel.export_csv)
+        action(file_menu, "export_graph", tr("Export height–time &graph…"), self.tracking_panel.export_graph)
         file_menu.addSeparator()
-        action(file_menu, "snapshot", "Save viewpoint &snapshot…", self._save_snapshot)
-        action(file_menu, "movie", "Export &movie (GIF/MP4)…", self._export_movie)
-        action(file_menu, "report", "Export fitting &report (PDF)…", self._export_report)
+        action(file_menu, "snapshot", tr("Save viewpoint &snapshot…"), self._save_snapshot)
+        action(file_menu, "movie", tr("Export &movie (GIF/MP4)…"), self._export_movie)
+        action(file_menu, "report", tr("Export fitting &report (PDF)…"), self._export_report)
         file_menu.addSeparator()
-        action(file_menu, "close", "&Close window", self.close, "Ctrl+W")
+        action(file_menu, "close", tr("&Close window"), self.close, "Ctrl+W")
 
-        event_menu = self.menuBar().addMenu("&Event")
-        action(event_menu, "load", "&Load all channels", self._fetch_all, "Ctrl+L")
-        action(event_menu, "cancel", "Cancel downloads", self._cancel_downloads)
-        action(event_menu, "ranges", "Apply event range to all channels", self._apply_event_range_to_channels)
-        action(event_menu, "jump", "Go to &UTC time…", self._jump_to_time, "Ctrl+G")
-        action(event_menu, "first", "First frame", self._rewind)
-        action(event_menu, "previous", "Previous frame", self.previous_frame)
-        action(event_menu, "next", "Next frame", self.next_frame)
-        action(event_menu, "last", "Last frame", lambda: self.time_slider.setValue(self.time_slider.maximum()))
+        event_menu = self.menuBar().addMenu(tr("&Event"))
+        action(event_menu, "load", tr("&Load all channels"), self._fetch_all, "Ctrl+L")
+        action(event_menu, "cancel", tr("Cancel downloads"), self._cancel_downloads)
+        action(event_menu, "ranges", tr("Apply event range to all channels"), self._apply_event_range_to_channels)
+        action(event_menu, "jump", tr("Go to &UTC time…"), self._jump_to_time, "Ctrl+G")
+        action(event_menu, "first", tr("First frame"), self._rewind)
+        action(event_menu, "previous", tr("Previous frame"), self.previous_frame)
+        action(event_menu, "next", tr("Next frame"), self.next_frame)
+        action(event_menu, "last", tr("Last frame"), lambda: self.time_slider.setValue(self.time_slider.maximum()))
         event_menu.addSeparator()
-        action(event_menu, "play", "Play / pause", self.toggle_play)
+        action(event_menu, "play", tr("Play / pause"), self.toggle_play)
 
-        view_menu = self.menuBar().addMenu("&View")
+        view_menu = self.menuBar().addMenu(tr("&View"))
         modes = QActionGroup(self)
         modes.setExclusive(True)
-        for key, title in (("raw", "Raw"), ("running", "Running difference"), ("base", "Base difference")):
+        for key, title in (("raw", tr("Raw")), ("running", tr("Running difference")), ("base", tr("Base difference"))):
             item = action(view_menu, "mode_" + key, title,
                           lambda _on, mode=key: self._on_difference_mode(mode), checkable=True)
             modes.addAction(item)
         view_menu.addSeparator()
         layouts = QActionGroup(self)
         layouts.setExclusive(True)
-        for key, title in (("equal", "Equal viewpoints"), ("focus:0", "Focus A"),
-                           ("focus:1", "Focus B"), ("focus:2", "Focus C")):
+        for key, title in (("equal", tr("Equal viewpoints")), ("focus:0", tr("Focus A")),
+                           ("focus:1", tr("Focus B")), ("focus:2", tr("Focus C"))):
             item = action(view_menu, "layout_" + key, title,
                           lambda _on, mode=key: self._on_layout_button(mode), checkable=True)
             layouts.addAction(item)
         view_menu.addSeparator()
-        for key, title, widget in (("wireframe", "GCS wireframe", self.wireframe_check),
-                                   ("shock", "Shock wireframe", self.shock_check),
-                                   ("limb", "Solar limb", self.limb_check),
-                                   ("axes", "Arcsecond axes", self.axes_check),
-                                   ("banner", "Image banners", self.banner_check)):
+        for key, title, widget in (("wireframe", tr("GCS wireframe"), self.wireframe_check),
+                                   ("shock", tr("Shock wireframe"), self.shock_check),
+                                   ("limb", tr("Solar limb"), self.limb_check),
+                                   ("axes", tr("Arcsecond axes"), self.axes_check),
+                                   ("banner", tr("Image banners"), self.banner_check)):
             # A lambda, not widget.setChecked: PySide calls a bound method of a
             # Python QCheckBox subclass without the checked argument.
             action(view_menu, key, title, lambda checked, target=widget: target.setChecked(checked), checkable=True)
-        action(view_menu, "zoom", "Reset image zoom", self._reset_image_zoom)
-        action(view_menu, "layout_reset", "Fit layout to window", lambda: self._fit_splitter(force=True))
+        action(view_menu, "zoom", tr("Reset image zoom"), self._reset_image_zoom)
+        action(view_menu, "layout_reset", tr("Fit layout to window"), lambda: self._fit_splitter(force=True))
 
-        fit_menu = self.menuBar().addMenu("&Fit")
+        fit_menu = self.menuBar().addMenu(tr("&Fit"))
         editing = QActionGroup(self)
         editing.setExclusive(True)
-        for key, title in ((_GCS, "Edit &GCS flux rope"), (_SHOCK, "Edit s&hock")):
+        for key, title in ((_GCS, tr("Edit &GCS flux rope")), (_SHOCK, tr("Edit s&hock"))):
             item = action(fit_menu, "edit_" + key, title,
                           lambda _on, model=key: self.set_editing_model(model), checkable=True)
             editing.addAction(item)
         fit_menu.addSeparator()
-        action(fit_menu, "pick", "Pick front points",
+        action(fit_menu, "pick", tr("Pick front points"),
                lambda checked: self.pick_points_check.setChecked(checked), checkable=True)
-        action(fit_menu, "undo_point", "&Undo last front point", self._undo_last_point, "Ctrl+Z")
-        action(fit_menu, "clear_points", "Clear current front points", self._clear_points)
+        action(fit_menu, "undo_point", tr("&Undo last front point"), self._undo_last_point, "Ctrl+Z")
+        action(fit_menu, "clear_points", tr("Clear current front points"), self._clear_points)
         fit_menu.addSeparator()
-        action(fit_menu, "refine", "&Refine current model", self._on_refine, "Ctrl+R")
-        action(fit_menu, "commit", "&Record fit at current time", self._on_commit, "Ctrl+Return")
-        action(fit_menu, "restore", "Restore recorded model at current time", self._restore_recorded_model)
-        action(fit_menu, "delete", "Delete recorded fit at current time", self._delete_recorded_fit)
+        action(fit_menu, "refine", tr("&Refine current model"), self._on_refine, "Ctrl+R")
+        action(fit_menu, "commit", tr("&Record fit at current time"), self._on_commit, "Ctrl+Return")
+        action(fit_menu, "restore", tr("Restore recorded model at current time"), self._restore_recorded_model)
+        action(fit_menu, "delete", tr("Delete recorded fit at current time"), self._delete_recorded_fit)
         fit_menu.addSeparator()
-        action(fit_menu, "reset_model", "Reset model parameters", self._reset_model)
-        action(fit_menu, "kinematics", "Fit recorded heights over time", self._on_fit_kinematics)
+        action(fit_menu, "reset_model", tr("Reset model parameters"), self._reset_model)
+        action(fit_menu, "kinematics", tr("Fit recorded heights over time"), self._on_fit_kinematics)
 
-        help_menu = self.menuBar().addMenu("&Help")
-        action(help_menu, "guide", "Fitting &workflow and scientific limits…", self._show_fitting_guide, "F1")
+        help_menu = self.menuBar().addMenu(tr("&Help"))
+        action(help_menu, "guide", tr("Fitting &workflow and scientific limits…"), self._show_fitting_guide, "F1")
         for menu in (file_menu, event_menu, view_menu, fit_menu, help_menu):
             menu.aboutToShow.connect(self._sync_menu_actions)
         self._sync_menu_actions()
@@ -209,7 +210,7 @@ class GCSWindowActions:
     def _cancel_downloads(self):
         for panel in self.panels:
             panel.cancel_fetch()
-        self._set_status("Download cancellation requested; waiting for current requests to finish.")
+        self._set_status(tr("Download cancellation requested; waiting for current requests to finish."))
 
     def _reset_model(self):
         """Reset the edited model; the shock starts again along the GCS direction."""
@@ -219,7 +220,7 @@ class GCSWindowActions:
         track.last_refinement = None
         self._forget_recorded_note(self._editing)
         self._sync_all()
-        self._set_status("Model reset. Recorded fits are available in the kinematics table.")
+        self._set_status(tr("Model reset. Recorded fits are available in the kinematics table."))
 
     def _recorded_parameters(self, when, model=_GCS):
         """A model's fit recorded at ``when``, as parameters its shell can be drawn from."""
@@ -242,7 +243,7 @@ class GCSWindowActions:
             self._on_parameters(params)
         else:
             self._on_shock_parameters(params)
-        self._set_status("Restored recorded model. Refine again to calculate errors for the current points.")
+        self._set_status(tr("Restored recorded model. Refine again to calculate errors for the current points."))
 
     def _restore_fit_row(self, row, _column):
         times = sorted(self._track().fits)
@@ -252,7 +253,7 @@ class GCSWindowActions:
             if self._shared_time == times[row]:
                 self._restore_recorded_model()
             else:
-                self._set_status("Reload the images for this recorded time before restoring its fit.")
+                self._set_status(tr("Reload the images for this recorded time before restoring its fit."))
 
     def _delete_recorded_fit(self):
         track = self._track()
@@ -262,16 +263,16 @@ class GCSWindowActions:
             self._forget_recorded_note(self._editing)
             self._refresh_fits()
             self._notify_project_modified()
-            self._set_status("Recorded fit at the current time deleted.")
+            self._set_status(tr("Recorded fit at the current time deleted."))
 
     def _jump_to_time(self):
         if not self._time_axis:
             return
         self.pause()
         dialog = QDialog(self)
-        dialog.setWindowTitle("Go to UTC time")
+        dialog.setWindowTitle(tr("Go to UTC time"))
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Choose a UTC time; the timeline selects its nearest available frame."))
+        layout.addWidget(QLabel(tr("Choose a UTC time; the timeline selects its nearest available frame.")))
         editor = QDateTimeEdit()
         editor.setTimeSpec(Qt.UTC)
         editor.setDateTime(_qdatetime_utc(self._shared_time or self._time_axis[0]))
@@ -378,24 +379,24 @@ class GCSWindowActions:
             raise OSError(output.errorString())
 
     def _export_analysis(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export GCS analysis", "cme_gcs_analysis.json", "JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export GCS analysis"), "cme_gcs_analysis.json", "JSON (*.json)")
         if not path:
             return
         try:
             self._write_analysis(path)
         except (OSError, ValueError, TypeError) as exc:
-            QMessageBox.warning(self, "Export failed", str(exc))
+            QMessageBox.warning(self, tr("Export failed"), str(exc))
             return
-        self._set_status("Analysis exported with model parameters, observation times and clicked points.")
+        self._set_status(tr("Analysis exported with model parameters, observation times and clicked points."))
 
     def _show_fitting_guide(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("GCS fitting workflow")
+        dialog.setWindowTitle(tr("GCS fitting workflow"))
         fit_window_to_screen(dialog, 680, 590)
         layout = QVBoxLayout(dialog)
         text = QTextBrowser()
         text.setOpenExternalLinks(True)
-        text.setHtml("""
+        text.setHtml(tr("""
             <h2>Fit the same CME feature in every view</h2>
             <ol>
             <li><b>Choose the event in UTC.</b> Load independent spacecraft views.
@@ -453,7 +454,7 @@ class GCSWindowActions:
             · <a href="https://arxiv.org/abs/2302.00531">GCS reconstruction uncertainty</a>
             · <a href="https://doi.org/10.3847/1538-4357/ab15d7">Kouloumvakos et al. (2019), spheroid shock model</a>
             · <a href="https://doi.org/10.1088/0004-637X/794/2/148">Kwon et al. (2014), ellipsoid shock model</a></p>
-        """)
+        """))
         layout.addWidget(text)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(dialog.reject)

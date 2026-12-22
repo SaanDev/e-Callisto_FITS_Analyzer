@@ -33,6 +33,8 @@ a = Analysis(
         (str(ASSETS_DIR / "icons"), "assets/icons"),
         (str(ASSETS_DIR / "icons_dark"), "assets/icons_dark"),
         (str(ASSETS_DIR / "band_splitting_icons"), "assets/band_splitting_icons"),
+        (str(ASSETS_DIR / "translations" / "app_de.qm"), "assets/translations"),
+        (str(ASSETS_DIR / "translations" / "app_es.qm"), "assets/translations"),
 
         # Matplotlib exporter backends
         (backend_pdf.__file__, "matplotlib/backends"),

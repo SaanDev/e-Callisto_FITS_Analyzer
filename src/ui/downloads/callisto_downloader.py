@@ -48,6 +48,8 @@ from src.ui.common.gui_shared import (
     pick_export_path,
     screen_for_widget,
 )
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import plural, tr
 from src.ui.downloads.archive_stations import (
     ArchiveStationLoader,
     StationAvailabilityLabel,
@@ -58,6 +60,7 @@ from src.ui.widgets.responsive import FlowLayout, flow_row, labelled
 from src.version import APP_NAME, APP_ORG
 
 from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
     Qt, QDate, QDateTime, QSettings, QThread, QUrl, Signal, QObject, QRunnable, Slot,
     QThreadPool, QMetaObject, Q_ARG
 )
@@ -391,7 +394,7 @@ class EventFetchWorker(QObject):
             ok, msg = check_archive_server(session, self.source_id)
             if not ok:
                 self.finished.emit(
-                    {"error": f"{server} FITS server is not responding: {msg}", "candidates": [], "warnings": []}
+                    {"error": tr("{server} FITS server is not responding: {error}").format(server=server, error=msg), "candidates": [], "warnings": []}
                 )
                 return
 
@@ -418,7 +421,9 @@ class EventFetchWorker(QObject):
         if not successful_days:
             self.finished.emit(
                 {
-                    "error": f"Could not read {server} for the selected window.\n\n" + "\n".join(warnings[:3]),
+                    "error": tr("Could not read {server} for the selected window.\n\n{details}").format(
+                        server=server, details="\n".join(warnings[:3])
+                    ),
                     "candidates": [],
                     "warnings": warnings,
                 }
@@ -485,7 +490,7 @@ class SpectralOverviewWorker(QObject):
         server = source_label(self.source_id)
         try:
             self._check_cancelled()
-            self.progressText.emit(f"Reading the selected day from {server}...")
+            self.progressText.emit(tr("Reading the selected day from {server}...").format(server=server))
             url_day = self._day_url()
             with build_archive_session() as session:
                 ok, message = check_archive_server(session, self.source_id)
@@ -531,7 +536,7 @@ class SpectralOverviewWorker(QObject):
                     for index, candidate in enumerate(selected, start=1):
                         self._check_cancelled()
                         self.progressText.emit(
-                            f"Downloading {candidate.filename} ({index}/{len(selected)})..."
+                            tr("Downloading {filename} ({index}/{count})...").format(filename=candidate.filename, index=index, count=len(selected))
                         )
                         out_path = os.path.join(temp_dir, candidate.filename)
                         try:
@@ -569,10 +574,10 @@ class SpectralOverviewWorker(QObject):
                         self._check_cancelled()
                         sources = sources_by_focus[focus_code]
                         if not sources:
-                            build_errors.append(f"Focus code {focus_code}: no FITS files could be downloaded.")
+                            build_errors.append(tr("Focus code {focus_code}: no FITS files could be downloaded.").format(focus_code=focus_code))
                             continue
                         self.progressText.emit(
-                            f"Building focus code {focus_code} ({focus_index}/{len(selected_codes)})..."
+                            tr("Building focus code {focus_code} ({focus_index}/{count})...").format(focus_code=focus_code, focus_index=focus_index, count=len(selected_codes))
                         )
                         try:
                             result = build_spectral_overview(
@@ -591,9 +596,9 @@ class SpectralOverviewWorker(QObject):
                         except SpectralOverviewCancelled:
                             raise
                         except Exception as exc:
-                            build_errors.append(f"Focus code {focus_code}: {exc}")
+                            build_errors.append(tr("Focus code {focus_code}: {error}").format(focus_code=focus_code, error=exc))
                     if not results:
-                        raise ValueError("\n".join(build_errors) or "No focus-code overview could be generated.")
+                        raise ValueError("\n".join(build_errors) or tr("No focus-code overview could be generated."))
                     self._check_cancelled()
                     self.finished.emit({"results": results, "errors": build_errors})
         except SpectralOverviewCancelled:
@@ -669,12 +674,12 @@ class EventDownloadTask(QObject, QRunnable):
             self.progress.emit(filename, fraction, str(message))
 
         try:
-            self.progress.emit(filename, 0.0, f"Preparing {filename}...")
+            self.progress.emit(filename, 0.0, tr("Preparing {filename}...").format(filename=filename))
             deliver_archive_file(
                 self.candidate.url, self.out_path, filename,
                 progress_cb=report_progress,
             )
-            self.progress.emit(filename, 1.0, f"Ready: {filename}")
+            self.progress.emit(filename, 1.0, tr("Ready: {filename}").format(filename=filename))
             self.done.emit(filename, self.out_path, True, "")
         except Exception as exc:
             self.done.emit(filename, self.out_path, False, str(exc))
@@ -735,9 +740,9 @@ def _build_plotutil_preview_figure(data, freqs, times):
 
 
 _COMBINE_TAB_LABELS = {
-    "time": "Combined (time)",
-    "frequency": "Combined (frequency)",
-    "time_frequency": "Combined (time + frequency)",
+    "time": QT_TRANSLATE_NOOP("", "Combined (time)"),
+    "frequency": QT_TRANSLATE_NOOP("", "Combined (frequency)"),
+    "time_frequency": QT_TRANSLATE_NOOP("", "Combined (time + frequency)"),
 }
 
 
@@ -759,7 +764,7 @@ def build_preview_panels(local_files: list[tuple[str, str]]) -> tuple[list[dict]
     try:
         groups = group_combinable_paths(paths)
     except Exception as exc:
-        errors.append(f"Could not inspect the selection for combining: {exc}")
+        errors.append(tr("Could not inspect the selection for combining: {error}").format(error=exc))
         groups = [{"paths": [path], "combine_type": None, "combined": None} for path in paths]
 
     for group in groups:
@@ -774,15 +779,15 @@ def build_preview_panels(local_files: list[tuple[str, str]]) -> tuple[list[dict]
             overlap_policy = str(combined.get("overlap_policy") or "")
             gap_mask = combined.get("gap_row_mask", None)
             if gap_fill and gap_mask is not None and bool(np.any(np.asarray(gap_mask))):
-                notes.append(f"frequency gap filled ({gap_fill})")
+                notes.append(tr("frequency gap filled ({gap_fill})").format(gap_fill=gap_fill))
             if overlap_policy and combined.get("overlap_connection_mhz", None) is not None:
-                notes.append(f"overlap resolved ({overlap_policy})")
-            subtitle = f"{len(sources)} files: " + ", ".join(sources)
+                notes.append(tr("overlap resolved ({overlap_policy})").format(overlap_policy=overlap_policy))
+            subtitle = tr("{count} files: {names}").format(count=len(sources), names=", ".join(sources))
             if notes:
-                subtitle += "  \u2014  " + "; ".join(notes) + " (use Import for full control)"
+                subtitle += "  \u2014  " + "; ".join(notes) + " " + tr("(use Import for full control)")
             panels.append(
                 {
-                    "title": _COMBINE_TAB_LABELS.get(combine_type, "Combined"),
+                    "title": tr(_COMBINE_TAB_LABELS.get(combine_type, QT_TRANSLATE_NOOP("", "Combined"))),
                     "subtitle": subtitle,
                     "data": combined.get("data"),
                     "freqs": combined.get("freqs"),
@@ -801,7 +806,7 @@ def build_preview_panels(local_files: list[tuple[str, str]]) -> tuple[list[dict]
                 continue
             try:
                 _station, observed_at, focus_code = parse_callisto_archive_filename(name)
-                title = f"Focus {focus_code} \u00b7 {observed_at.strftime('%H:%M:%S')}"
+                title = tr("Focus {focus_code}").format(focus_code=focus_code) + f" \u00b7 {observed_at:%H:%M:%S}"
             except ValueError:
                 title = name
             panels.append(
@@ -834,7 +839,7 @@ class PreviewPrepareWorker(QObject):
     @Slot()
     def run(self):
         if not self.candidates:
-            self.failed.emit("No files were selected for preview.")
+            self.failed.emit(tr("No files were selected for preview."))
             return
 
         local_files: list[tuple[str, str]] = []
@@ -846,7 +851,7 @@ class PreviewPrepareWorker(QObject):
             with build_archive_session() as session:
                 for index, candidate in enumerate(self.candidates, start=1):
                     self.progressText.emit(
-                        f"Preparing {candidate.filename} ({index}/{len(self.candidates)})..."
+                        tr("Preparing {filename} ({index}/{count})...").format(filename=candidate.filename, index=index, count=len(self.candidates))
                     )
                     try:
                         path, was_cached = callisto_cache.fetch_cached(
@@ -864,20 +869,20 @@ class PreviewPrepareWorker(QObject):
 
         if not local_files:
             self.failed.emit(
-                "None of the selected files could be prepared.\n\n" + "\n".join(errors[:8])
+                tr("None of the selected files could be prepared.\n\n") + "\n".join(errors[:8])
             )
             return
 
-        self.progressText.emit("Building preview...")
+        self.progressText.emit(tr("Building preview..."))
         try:
             panels, panel_errors = build_preview_panels(local_files)
         except Exception as exc:
-            self.failed.emit(f"Could not build the preview:\n{exc}")
+            self.failed.emit(tr("Could not build the preview:\n{error}").format(error=exc))
             return
 
         errors.extend(panel_errors)
         if not panels:
-            self.failed.emit("No preview could be produced.\n\n" + "\n".join(errors[:8]))
+            self.failed.emit(tr("No preview could be produced.\n\n") + "\n".join(errors[:8]))
             return
 
         try:
@@ -905,7 +910,7 @@ class PreviewWindow(QDialog):
 
     def __init__(self, panels: list[dict], title: str = "", parent=None, source_label: str = ""):
         super().__init__(parent)
-        window_title = f"FITS Preview: {title}" if title else "FITS Preview"
+        window_title = tr("FITS Preview: {title}").format(title=title) if title else tr("FITS Preview")
         self.setWindowTitle(f"{window_title} ({source_label})" if source_label else window_title)
         fit_window_to_screen(self, 900, 600, min_width=640, min_height=480)
 
@@ -934,7 +939,7 @@ class PreviewWindow(QDialog):
             self._figures.append(fig)
             page_layout.addWidget(FigureCanvas(fig))
 
-            self.preview_tabs.addTab(page, str(panel.get("title") or "Preview"))
+            self.preview_tabs.addTab(page, str(panel.get("title") or tr("Preview")))
 
         self.preview_tabs.tabBar().setVisible(self.preview_tabs.count() > 1)
 
@@ -1005,8 +1010,8 @@ class CallistoDownloaderApp(QDialog):
     event_time_selected = Signal(object, str, str)
 
     _OVERVIEW_READY_TEXT = (
-        "Select a station and UTC date, then generate full-day Plotutil median-dB overviews "
-        "for every available focus code."
+        QT_TRANSLATE_NOOP("", "Select a station and UTC date, then generate full-day Plotutil median-dB overviews "
+           "for every available focus code.")
     )
 
     def __init__(self, parent=None):
@@ -1057,7 +1062,7 @@ class CallistoDownloaderApp(QDialog):
         self._archive_source_id = _saved_archive_source()
         self._server_retry = None
 
-        self.setWindowTitle("e-CALLISTO FITS Downloader")
+        self.setWindowTitle(tr("e-CALLISTO FITS Downloader"))
         self.setObjectName("CallistoDownloaderDialog")
 
         self.init_ui()
@@ -1119,9 +1124,9 @@ class CallistoDownloaderApp(QDialog):
         # The server applies to every tab, so it sits beside them; its failures
         # get a line of their own, which takes no room while there is none.
         self.tabs.setCornerWidget(server_picker, Qt.TopRightCorner)
-        self.tabs.addTab(self._build_single_station_tab(), "Single Station")
-        self.tabs.addTab(self._build_event_tab(), "Multi-Station Event")
-        self.tabs.addTab(self._build_spectral_overview_tab(), "Spectral Overview")
+        self.tabs.addTab(self._build_single_station_tab(), tr("Single Station"))
+        self.tabs.addTab(self._build_event_tab(), tr("Multi-Station Event"))
+        self.tabs.addTab(self._build_spectral_overview_tab(), tr("Spectral Overview"))
         self.burst_list_tab = BurstListTab(parent=self, source_id=self._archive_source_id)
         self.burst_list_tab.import_request.connect(self.import_request.emit)
         self.burst_list_tab.server_failed.connect(self._report_server_failure)
@@ -1132,7 +1137,7 @@ class CallistoDownloaderApp(QDialog):
         self.burst_list_tab.cache_changed.connect(self._update_cache_size_label)
         self.burst_list_tab.busy_changed.connect(self._set_burst_running)
         self.burst_list_tab.idle.connect(self._burst_work_finished)
-        self.tabs.addTab(self.burst_list_tab, "Burst List")
+        self.tabs.addTab(self.burst_list_tab, tr("Burst List"))
         layout.addWidget(server_failure_row)
         layout.addWidget(self.tabs, 1)
         layout.addLayout(self._build_cache_footer())
@@ -1147,8 +1152,8 @@ class CallistoDownloaderApp(QDialog):
         self.server_combo = QComboBox(self)
         self.server_combo.setObjectName("DownloaderServerCombo")
         self.server_combo.setToolTip(
-            "The server all four tabs search and download FITS files from. "
-            "It cannot be changed while a search or download is running."
+            tr("The server all four tabs search and download FITS files from. "
+               "It cannot be changed while a search or download is running.")
         )
         for source in ARCHIVE_SOURCES:
             self.server_combo.addItem(source.label, source.id)
@@ -1160,11 +1165,11 @@ class CallistoDownloaderApp(QDialog):
         self.server_failure_label.setTextFormat(Qt.PlainText)
         self.server_failure_label.setWordWrap(True)
         self.server_failure_label.setVisible(False)
-        self.server_retry_btn = QPushButton("Retry", self)
+        self.server_retry_btn = QPushButton(tr("Retry"), self)
         self.server_retry_btn.setVisible(False)
         self.server_retry_btn.clicked.connect(self._retry_after_server_failure)
 
-        picker = labelled("Server:", self.server_combo, self)
+        picker = labelled(tr("Server:"), self.server_combo, self)
         failure_row = QWidget(self)
         row = QHBoxLayout(failure_row)
         row.setContentsMargins(0, 0, 0, 0)
@@ -1218,13 +1223,13 @@ class CallistoDownloaderApp(QDialog):
         self._event_candidates = []
         self.event_results_table.setRowCount(0)
         self._sync_event_actions()
-        self.event_status_label.setText("Select stations and a UTC event time window.")
+        self.event_status_label.setText(tr("Select stations and a UTC event time window."))
 
         self._clear_overview_previews()
         self._add_overview_placeholder()
         self._reset_overview_focus_selector()
         self.overview_export_btn.setEnabled(False)
-        self.overview_status_label.setText(self._OVERVIEW_READY_TEXT)
+        self.overview_status_label.setText(tr(self._OVERVIEW_READY_TEXT))
         self.overview_status_label.setToolTip("")
 
     def _archive_work_active(self) -> bool:
@@ -1264,7 +1269,7 @@ class CallistoDownloaderApp(QDialog):
         """Offer to repeat what failed. The server stays selected; the user may change it."""
         text = str(message or "").strip()
         self._server_retry = retry
-        self.server_failure_label.setText(text.splitlines()[0] if text else f"{self._server_label()} failed.")
+        self.server_failure_label.setText(text.splitlines()[0] if text else tr("{server_label} failed.").format(server_label=self._server_label()))
         self.server_failure_label.setToolTip(text)
         self.server_failure_label.setVisible(True)
         self.server_retry_btn.setVisible(True)
@@ -1288,16 +1293,16 @@ class CallistoDownloaderApp(QDialog):
         row = QHBoxLayout()
         row.setSpacing(8)
 
-        self.cache_size_label = QLabel("Cache: 0 B", self)
+        self.cache_size_label = QLabel(tr("Cache: 0 B"), self)
         self.cache_size_label.setObjectName("DownloaderStatusLabel")
         self.cache_size_label.setToolTip(
-            "Downloaded FITS files are kept here and reused by Preview, Import, "
-            "Compare and Download."
+            tr("Downloaded FITS files are kept here and reused by Preview, Import, "
+               "Compare and Download.")
         )
 
-        self.open_cache_btn = QPushButton("Open Cache Folder", self)
+        self.open_cache_btn = QPushButton(tr("Open Cache Folder"), self)
         self.open_cache_btn.clicked.connect(self.open_cache_folder)
-        self.clear_cache_btn = QPushButton("Clear Cache", self)
+        self.clear_cache_btn = QPushButton(tr("Clear Cache"), self)
         self.clear_cache_btn.clicked.connect(self.clear_cache)
 
         row.addWidget(self.cache_size_label)
@@ -1482,7 +1487,7 @@ class CallistoDownloaderApp(QDialog):
         layout.setSpacing(6)
 
         # ---- Parameters
-        param_group = QGroupBox("Observation Parameters")
+        param_group = QGroupBox(tr("Observation Parameters"))
         param_group.setObjectName("DownloaderSection")
 
         self.date_edit = QDateEdit(QDate.currentDate())
@@ -1500,7 +1505,7 @@ class CallistoDownloaderApp(QDialog):
         self.date_edit.dateChanged.connect(self._request_single_stations)
         self.date_edit.dateChanged.connect(self._emit_day_selected)
 
-        self.show_button = QPushButton("Show Available FITS")
+        self.show_button = QPushButton(tr("Show Available FITS"))
         self.show_button.setObjectName("PrimaryDownloaderButton")
         self.show_button.clicked.connect(self.show_available_fits)
 
@@ -1508,8 +1513,8 @@ class CallistoDownloaderApp(QDialog):
         param_column.setSpacing(4)
         param_column.addWidget(
             flow_row(
-                labelled("Date:", self.date_edit),
-                labelled("Station:", self.station_dropdown),
+                labelled(tr("Date:"), self.date_edit),
+                labelled(tr("Station:"), self.station_dropdown),
                 self.show_button,
                 spacing=12,
             )
@@ -1519,13 +1524,13 @@ class CallistoDownloaderApp(QDialog):
         self._request_single_stations()
 
         # ---- File list, grouped by focus code
-        file_group = QGroupBox("Available FITS Files (Whole Day, grouped by focus code)")
+        file_group = QGroupBox(tr("Available FITS Files (Whole Day, grouped by focus code)"))
         file_group.setObjectName("DownloaderSection")
         file_layout = QVBoxLayout()
         self.file_tree = QTreeWidget()
         self.file_tree.setObjectName("DownloaderFileTree")
         self.file_tree.setColumnCount(2)
-        self.file_tree.setHeaderLabels(["File", "UTC Time"])
+        self.file_tree.setHeaderLabels([tr("File"), tr("UTC Time")])
         self.file_tree.setRootIsDecorated(True)
         self.file_tree.setUniformRowHeights(True)
         self.file_tree.header().setStretchLastSection(False)
@@ -1539,12 +1544,12 @@ class CallistoDownloaderApp(QDialog):
 
         # ---- Actions on the files ticked above, in the same card
 
-        self.select_all_btn = QPushButton("Select All")
-        self.deselect_all_btn = QPushButton("Deselect All")
-        self.download_btn = QPushButton("Download Selected")
-        self.preview_btn = QPushButton("Preview Selected")
-        self.compare_button = QPushButton("Compare")
-        self.import_button = QPushButton("Import")
+        self.select_all_btn = QPushButton(tr("Select All"))
+        self.deselect_all_btn = QPushButton(tr("Deselect All"))
+        self.download_btn = QPushButton(tr("Download Selected"))
+        self.preview_btn = QPushButton(tr("Preview Selected"))
+        self.compare_button = QPushButton(tr("Compare"))
+        self.import_button = QPushButton(tr("Import"))
 
         self.select_all_btn.clicked.connect(self.select_all_files)
         self.deselect_all_btn.clicked.connect(self.deselect_all_files)
@@ -1582,14 +1587,14 @@ class CallistoDownloaderApp(QDialog):
         layout.setContentsMargins(0, 8, 0, 0)
         layout.setSpacing(6)
 
-        station_group = QGroupBox("Stations")
+        station_group = QGroupBox(tr("Stations"))
         station_group.setObjectName("DownloaderSection")
         station_group.setMinimumWidth(210)
         station_group.setMaximumWidth(340)
         station_layout = QVBoxLayout(station_group)
         station_layout.setSpacing(8)
         self.event_station_filter = QLineEdit(self)
-        self.event_station_filter.setPlaceholderText("Filter stations")
+        self.event_station_filter.setPlaceholderText(tr("Filter stations"))
         self.event_station_filter.textChanged.connect(self._filter_event_stations)
         self.event_station_list = QListWidget(self)
         self.event_station_list.setObjectName("EventStationList")
@@ -1602,8 +1607,8 @@ class CallistoDownloaderApp(QDialog):
         self.event_station_loader.loaded.connect(self._on_event_stations_loaded)
         station_button_row = QHBoxLayout()
         station_button_row.setSpacing(8)
-        self.event_select_all_stations_btn = QPushButton("Select All")
-        self.event_clear_stations_btn = QPushButton("Clear")
+        self.event_select_all_stations_btn = QPushButton(tr("Select All"))
+        self.event_clear_stations_btn = QPushButton(tr("Clear"))
         self.event_select_all_stations_btn.clicked.connect(self.select_all_event_stations)
         self.event_clear_stations_btn.clicked.connect(self.clear_event_stations)
         station_button_row.addWidget(self.event_select_all_stations_btn)
@@ -1613,7 +1618,7 @@ class CallistoDownloaderApp(QDialog):
         station_layout.addWidget(self.event_station_list)
         station_layout.addLayout(station_button_row)
 
-        window_group = QGroupBox("Event Window")
+        window_group = QGroupBox(tr("Event Window"))
         window_group.setObjectName("DownloaderSection")
         window_layout = FlowLayout(window_group, spacing=8)
         now = QDateTime.currentDateTimeUtc()
@@ -1624,19 +1629,19 @@ class CallistoDownloaderApp(QDialog):
             edit.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
             edit.setMinimumWidth(190)
             edit.dateTimeChanged.connect(self._request_event_stations)
-        self.event_search_btn = QPushButton("Search Matching FITS")
+        self.event_search_btn = QPushButton(tr("Search Matching FITS"))
         self.event_search_btn.setObjectName("PrimaryDownloaderButton")
         self.event_search_btn.clicked.connect(self.search_event_fits)
-        window_layout.addWidget(labelled("Start (UTC):", self.event_start_dt_edit))
-        window_layout.addWidget(labelled("Stop (UTC):", self.event_stop_dt_edit))
+        window_layout.addWidget(labelled(tr("Start (UTC):"), self.event_start_dt_edit))
+        window_layout.addWidget(labelled(tr("Stop (UTC):"), self.event_stop_dt_edit))
         window_layout.addWidget(self.event_search_btn)
 
-        results_group = QGroupBox("Matching FITS Files")
+        results_group = QGroupBox(tr("Matching FITS Files"))
         results_group.setObjectName("DownloaderSection")
         results_layout = QVBoxLayout(results_group)
         self.event_results_table = QTableWidget(0, 5, self)
         self.event_results_table.setObjectName("EventResultsTable")
-        self.event_results_table.setHorizontalHeaderLabels(["", "Station", "UTC Time", "Filename", "Receiver"])
+        self.event_results_table.setHorizontalHeaderLabels(["", tr("Station"), tr("UTC Time"), tr("Filename"), tr("Receiver")])
         self.event_results_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.event_results_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.event_results_table.setAlternatingRowColors(True)
@@ -1651,12 +1656,12 @@ class CallistoDownloaderApp(QDialog):
         self.event_results_table.setMinimumHeight(90)
         results_layout.addWidget(self.event_results_table, 1)
 
-        self.event_select_all_results_btn = QPushButton("Select All")
-        self.event_clear_results_btn = QPushButton("Clear Selection")
-        self.event_download_btn = QPushButton("Download Selected")
-        self.event_import_btn = QPushButton("Import")
+        self.event_select_all_results_btn = QPushButton(tr("Select All"))
+        self.event_clear_results_btn = QPushButton(tr("Clear Selection"))
+        self.event_download_btn = QPushButton(tr("Download Selected"))
+        self.event_import_btn = QPushButton(tr("Import"))
         self.event_import_btn.setObjectName("PrimaryDownloaderButton")
-        self.event_compare_btn = QPushButton("Compare")
+        self.event_compare_btn = QPushButton(tr("Compare"))
         self.event_select_all_results_btn.clicked.connect(self.select_all_event_results)
         self.event_clear_results_btn.clicked.connect(self.clear_event_results_selection)
         self.event_download_btn.clicked.connect(self.download_selected_event_files)
@@ -1671,7 +1676,7 @@ class CallistoDownloaderApp(QDialog):
 
         self.event_progress_bar = QProgressBar(self)
         self.event_progress_bar.setVisible(False)
-        self.event_status_label = QLabel("Select stations and a UTC event time window.", self)
+        self.event_status_label = QLabel(tr("Select stations and a UTC event time window."), self)
         self.event_status_label.setObjectName("DownloaderStatusLabel")
         self.event_status_label.setWordWrap(True)
 
@@ -1701,7 +1706,7 @@ class CallistoDownloaderApp(QDialog):
         layout.setContentsMargins(0, 8, 0, 0)
         layout.setSpacing(6)
 
-        controls_group = QGroupBox("Full-Day Spectral Overview")
+        controls_group = QGroupBox(tr("Full-Day Spectral Overview"))
         controls_group.setObjectName("DownloaderSection")
         controls_layout = QVBoxLayout(controls_group)
         controls_layout.setSpacing(6)
@@ -1722,15 +1727,15 @@ class CallistoDownloaderApp(QDialog):
         self.overview_date_edit.dateChanged.connect(self._request_overview_stations)
 
         self.overview_focus_combo = QComboBox(self)
-        self.overview_focus_combo.addItem("All available focus codes", "")
+        self.overview_focus_combo.addItem(tr("All available focus codes"), "")
         self.overview_focus_combo.setMinimumWidth(180)
         self.overview_date_edit.dateChanged.connect(self._reset_overview_focus_selector)
         self.overview_station_dropdown.currentTextChanged.connect(self._reset_overview_focus_selector)
 
-        self.overview_generate_btn = QPushButton("Generate Overview", self)
+        self.overview_generate_btn = QPushButton(tr("Generate Overview"), self)
         self.overview_generate_btn.setObjectName("PrimaryDownloaderButton")
-        self.overview_cancel_btn = QPushButton("Cancel", self)
-        self.overview_export_btn = QPushButton("Export...", self)
+        self.overview_cancel_btn = QPushButton(tr("Cancel"), self)
+        self.overview_export_btn = QPushButton(tr("Export..."), self)
         self.overview_cancel_btn.setEnabled(False)
         self.overview_export_btn.setEnabled(False)
         self.overview_generate_btn.clicked.connect(self.generate_spectral_overview)
@@ -1739,9 +1744,9 @@ class CallistoDownloaderApp(QDialog):
 
         controls_layout.addWidget(
             flow_row(
-                labelled("Date (UTC):", self.overview_date_edit),
-                labelled("Station:", self.overview_station_dropdown),
-                labelled("Focus code:", self.overview_focus_combo),
+                labelled(tr("Date (UTC):"), self.overview_date_edit),
+                labelled(tr("Station:"), self.overview_station_dropdown),
+                labelled(tr("Focus code:"), self.overview_focus_combo),
                 self.overview_generate_btn,
                 self.overview_cancel_btn,
                 self.overview_export_btn,
@@ -1752,13 +1757,13 @@ class CallistoDownloaderApp(QDialog):
 
         self.overview_progress_bar = QProgressBar(self)
         self.overview_progress_bar.setVisible(False)
-        self.overview_status_label = QLabel(self._OVERVIEW_READY_TEXT, self)
+        self.overview_status_label = QLabel(tr(self._OVERVIEW_READY_TEXT), self)
         self.overview_status_label.setObjectName("DownloaderStatusLabel")
         self.overview_status_label.setWordWrap(True)
         controls_layout.addWidget(self.overview_progress_bar)
         controls_layout.addWidget(self.overview_status_label)
 
-        plot_group = QGroupBox("Overview Preview")
+        plot_group = QGroupBox(tr("Overview Preview"))
         plot_group.setObjectName("DownloaderSection")
         plot_layout = QVBoxLayout(plot_group)
         self.overview_preview_tabs = QTabWidget(self)
@@ -1778,7 +1783,7 @@ class CallistoDownloaderApp(QDialog):
         placeholder_ax.text(
             0.5,
             0.9,
-            "Generated spectral overview will appear here.",
+            tr("Generated spectral overview will appear here."),
             ha="center",
             va="center",
             color="#737b84",
@@ -1786,7 +1791,7 @@ class CallistoDownloaderApp(QDialog):
         self.overview_canvas = FigureCanvas(placeholder)
         self.overview_plot_scroll = SpectralOverviewScrollArea(self)
         self._configure_overview_canvas(self.overview_canvas, self.overview_plot_scroll)
-        self.overview_preview_tabs.addTab(self.overview_plot_scroll, "Preview")
+        self.overview_preview_tabs.addTab(self.overview_plot_scroll, tr("Preview"))
 
     def _configure_calendar_popup(self, calendar: QCalendarWidget):
         year_edit = calendar.findChild(QSpinBox, "qt_calendar_yearedit")
@@ -1839,7 +1844,7 @@ class CallistoDownloaderApp(QDialog):
 
     def _warn_no_station(self, status: StationAvailabilityLabel) -> None:
         QMessageBox.information(
-            self, "No Station", f"No station is selected. {status.summary()}".strip()
+            self, tr("No Station"), tr("No station is selected. {summary}").format(summary=status.summary()).strip()
         )
 
     def _request_single_stations(self, *_args) -> None:
@@ -1855,12 +1860,12 @@ class CallistoDownloaderApp(QDialog):
                 self._event_datetime_from_edit(self.event_stop_dt_edit),
             )
         except ValueError:
-            self._clear_event_station_days("Stop time is before start time.")
+            self._clear_event_station_days(tr("Stop time is before start time."))
             return
         if len(days) > MAX_EVENT_STATION_DAYS:
             self._clear_event_station_days(
-                f"The window spans {len(days)} UTC days. Narrow it to "
-                f"{MAX_EVENT_STATION_DAYS} days or fewer to list its stations."
+                tr("The window spans {count} UTC days. Narrow it to {max_event_station_days} days or fewer to "
+                   "list its stations.").format(count=len(days), max_event_station_days=MAX_EVENT_STATION_DAYS)
             )
             return
         days = tuple(days)
@@ -1915,7 +1920,7 @@ class CallistoDownloaderApp(QDialog):
     # -----------------------------
     def _reset_overview_focus_selector(self, *_args) -> None:
         self.overview_focus_combo.clear()
-        self.overview_focus_combo.addItem("All available focus codes", "")
+        self.overview_focus_combo.addItem(tr("All available focus codes"), "")
 
     def _set_overview_running(self, running: bool) -> None:
         self.tabs.setTabEnabled(0, not running)
@@ -1933,7 +1938,7 @@ class CallistoDownloaderApp(QDialog):
         if self.burst_list_tab.is_busy():
             return
         if self._overview_thread is not None and self._overview_thread.isRunning():
-            QMessageBox.information(self, "Overview In Progress", "A spectral overview is already being generated.")
+            QMessageBox.information(self, tr("Overview In Progress"), tr("A spectral overview is already being generated."))
             return
 
         date_py = self.overview_date_edit.date().toPython()
@@ -1946,7 +1951,7 @@ class CallistoDownloaderApp(QDialog):
         self._set_overview_running(True)
         self.overview_progress_bar.setRange(0, 0)
         self.overview_progress_bar.setValue(0)
-        self.overview_status_label.setText(f"Preparing full-day spectral overview from {self._server_label()}...")
+        self.overview_status_label.setText(tr("Preparing full-day spectral overview from {server_label}...").format(server_label=self._server_label()))
         self.overview_status_label.setToolTip("")
 
         self._overview_thread = QThread(self)
@@ -1987,7 +1992,7 @@ class CallistoDownloaderApp(QDialog):
     def cancel_spectral_overview(self):
         if self._overview_worker is None:
             return
-        self.overview_status_label.setText("Cancelling spectral overview generation...")
+        self.overview_status_label.setText(tr("Cancelling spectral overview generation..."))
         self.overview_cancel_btn.setEnabled(False)
         self._overview_worker.request_cancel()
 
@@ -1996,7 +2001,7 @@ class CallistoDownloaderApp(QDialog):
         requested = str(self.overview_focus_combo.currentData() or "")
         codes = [str(code) for code in list(focus_codes or [])]
         self.overview_focus_combo.clear()
-        self.overview_focus_combo.addItem(f"All available focus codes ({len(codes)})", "")
+        self.overview_focus_combo.addItem(tr("All available focus codes ({count})").format(count=len(codes)), "")
         for code in codes:
             self.overview_focus_combo.addItem(code, code)
         if requested and requested in codes:
@@ -2030,7 +2035,8 @@ class CallistoDownloaderApp(QDialog):
             canvas = FigureCanvas(figure)
             scroll = SpectralOverviewScrollArea(self)
             self._configure_overview_canvas(canvas, scroll)
-            self.overview_preview_tabs.addTab(scroll, f"Focus {focus_code}")
+            index = self.overview_preview_tabs.addTab(scroll, tr("Focus {code}").format(code=focus_code))
+            self.overview_preview_tabs.tabBar().setTabData(index, focus_code)
             self._overview_results[focus_code] = result
             self._overview_figures[focus_code] = figure
             self._overview_canvases[focus_code] = canvas
@@ -2047,7 +2053,7 @@ class CallistoDownloaderApp(QDialog):
             if export_button is not None:
                 export_button.setEnabled(False)
             return
-        focus_code = self.overview_preview_tabs.tabText(index).removeprefix("Focus ").strip()
+        focus_code = str(self.overview_preview_tabs.tabBar().tabData(index) or "")
         self._overview_result = self._overview_results.get(focus_code)
         self._overview_figure = self._overview_figures.get(focus_code)
         if export_button is not None:
@@ -2065,15 +2071,15 @@ class CallistoDownloaderApp(QDialog):
             results = list(payload.get("results") or [])
             errors = list(payload.get("errors") or [])
         else:
-            self._on_spectral_overview_failed("Unexpected spectral overview result.")
+            self._on_spectral_overview_failed(tr("Unexpected spectral overview result."))
             return
         if not results or not all(isinstance(result, SpectralOverviewResult) for result in results):
-            self._on_spectral_overview_failed("No valid focus-code spectral overview was returned.")
+            self._on_spectral_overview_failed(tr("No valid focus-code spectral overview was returned."))
             return
         try:
             self._set_overview_results(results)
         except Exception as exc:
-            self._on_spectral_overview_failed(f"Could not render spectral overview:\n{exc}")
+            self._on_spectral_overview_failed(tr("Could not render spectral overview:\n{error}").format(error=exc))
             return
 
         total_files = sum(result.total_sources for result in results)
@@ -2081,16 +2087,22 @@ class CallistoDownloaderApp(QDialog):
         total_warnings = sum(len(result.warnings) for result in results) + len(errors)
         focus_codes = ", ".join(result.focus_code for result in results)
         status = (
-            f"Generated {len(results)} focus-code overview(s): {focus_codes}. "
-            f"Loaded {loaded_files}/{total_files} FITS file(s) from {self._server_label()}."
+            tr("Generated {count} focus-code overview(s): {focus_codes}. "
+               "Loaded {loaded}/{total} FITS file(s) from {server}.").format(
+                count=len(results),
+                focus_codes=focus_codes,
+                loaded=loaded_files,
+                total=total_files,
+                server=self._server_label(),
+            )
         )
         warning_details = errors + [
-            f"Focus {result.focus_code}: {warning}"
+            tr("Focus {focus_code}: {warning}").format(focus_code=result.focus_code, warning=warning)
             for result in results
             for warning in result.warnings
         ]
         if total_warnings:
-            status += f" {total_warnings} warning(s); hover for details."
+            status += " " + tr("{count} warning(s); hover for details.").format(count=total_warnings)
             self.overview_status_label.setToolTip("\n".join(warning_details))
         else:
             self.overview_status_label.setToolTip("")
@@ -2099,20 +2111,20 @@ class CallistoDownloaderApp(QDialog):
 
     @Slot(str)
     def _on_spectral_overview_failed(self, message: str):
-        self.overview_status_label.setText("Spectral overview generation failed.")
+        self.overview_status_label.setText(tr("Spectral overview generation failed."))
         QMessageBox.critical(
             self,
-            "Spectral Overview Failed",
-            str(message or "Could not generate the spectral overview."),
+            tr("Spectral Overview Failed"),
+            str(message or tr("Could not generate the spectral overview.")),
         )
 
     @Slot()
     def _on_spectral_overview_cancelled(self):
-        self.overview_status_label.setText("Spectral overview generation cancelled.")
+        self.overview_status_label.setText(tr("Spectral overview generation cancelled."))
 
     def export_spectral_overview(self):
         if self._overview_figure is None or self._overview_result is None:
-            QMessageBox.information(self, "Export Spectral Overview", "Generate a spectral overview before exporting.")
+            QMessageBox.information(self, tr("Export Spectral Overview"), tr("Generate a spectral overview before exporting."))
             return
         result = self._overview_result
         default_name = (
@@ -2120,7 +2132,7 @@ class CallistoDownloaderApp(QDialog):
         )
         path, ext = pick_export_path(
             self,
-            "Export Spectral Overview",
+            tr("Export Spectral Overview"),
             default_name,
             _OVERVIEW_EXPORT_FILTERS,
             default_filter="PNG (*.png)",
@@ -2141,11 +2153,11 @@ class CallistoDownloaderApp(QDialog):
         except Exception as exc:
             QMessageBox.critical(
                 self,
-                "Export Spectral Overview Failed",
-                f"Could not export spectral overview:\n{exc}",
+                tr("Export Spectral Overview Failed"),
+                tr("Could not export spectral overview:\n{error}").format(error=exc),
             )
             return
-        QMessageBox.information(self, "Export Spectral Overview", f"Spectral overview saved:\n{path}")
+        QMessageBox.information(self, tr("Export Spectral Overview"), tr("Spectral overview saved:\n{path}").format(path=path))
 
     # -----------------------------
     # Multi-station event workflow
@@ -2188,24 +2200,24 @@ class CallistoDownloaderApp(QDialog):
     def search_event_fits(self):
         stations = self._checked_event_stations()
         if not stations:
-            QMessageBox.warning(self, "No Stations", "Please select at least one station.")
+            QMessageBox.warning(self, tr("No Stations"), tr("Please select at least one station."))
             return
 
         start_dt = self._event_datetime_from_edit(self.event_start_dt_edit)
         stop_dt = self._event_datetime_from_edit(self.event_stop_dt_edit)
         if stop_dt < start_dt:
-            QMessageBox.warning(self, "Invalid Time Window", "Stop time must be after start time.")
+            QMessageBox.warning(self, tr("Invalid Time Window"), tr("Stop time must be after start time."))
             return
 
         if self._event_fetch_thread is not None and self._event_fetch_thread.isRunning():
-            QMessageBox.information(self, "Search In Progress", "An event search is already running.")
+            QMessageBox.information(self, tr("Search In Progress"), tr("An event search is already running."))
             return
 
         self._clear_server_failure()
         self._event_candidates = []
         self.event_results_table.setRowCount(0)
         self._sync_event_actions()
-        self.event_status_label.setText(f"Searching {self._server_label()} listings...")
+        self.event_status_label.setText(tr("Searching {server_label} listings...").format(server_label=self._server_label()))
         self.event_progress_bar.setVisible(True)
         self.event_progress_bar.setValue(0)
         self.event_progress_bar.setMaximum(0)
@@ -2248,13 +2260,13 @@ class CallistoDownloaderApp(QDialog):
         self.event_search_btn.setEnabled(True)
 
         if not isinstance(payload, dict):
-            QMessageBox.critical(self, "Search Error", "Unexpected event search result.")
+            QMessageBox.critical(self, tr("Search Error"), tr("Unexpected event search result."))
             return
         if payload.get("error"):
             error = str(payload.get("error"))
             self.event_status_label.setText(error.splitlines()[0])
             self._report_server_failure(error, self.search_event_fits)
-            QMessageBox.critical(self, "Search Error", error)
+            QMessageBox.critical(self, tr("Search Error"), error)
             return
 
         candidates = list(payload.get("candidates") or [])
@@ -2268,18 +2280,19 @@ class CallistoDownloaderApp(QDialog):
         warnings = list(payload.get("warnings") or [])
         missing = list(payload.get("missing_stations") or [])
         if candidates:
-            status = f"Found {len(candidates)} matching FITS file(s) on {self._server_label()}."
+            status = tr("Found {count} matching FITS file(s) on {server}.").format(
+                count=len(candidates), server=self._server_label()
+            )
         else:
             status = (
-                f"No matching FITS files were found on {self._server_label()} "
-                "for the selected stations and time window."
+                tr("No matching FITS files were found on {server_label} for the selected stations and time window.").format(server_label=self._server_label())
             )
         if missing:
             shown = ", ".join(missing[:8])
             suffix = "..." if len(missing) > 8 else ""
-            status += f" No matches for: {shown}{suffix}."
+            status += " " + tr("No matches for: {stations}.").format(stations=f"{shown}{suffix}")
         if warnings:
-            status += " Warnings: " + "; ".join(str(item) for item in warnings[:3])
+            status += " " + tr("Warnings: {warnings}").format(warnings="; ".join(str(item) for item in warnings[:3]))
         self.event_status_label.setText(status)
 
     def _append_event_candidate_row(self, candidate: CallistoEventCandidate) -> None:
@@ -2328,7 +2341,7 @@ class CallistoDownloaderApp(QDialog):
     def compare_selected_event_files(self):
         selected = self._checked_event_candidates()
         if not selected:
-            QMessageBox.warning(self, "No Selection", "Please select files to compare.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select files to compare."))
             return
 
         self.comparison_request.emit([candidate.url for candidate in selected])
@@ -2337,7 +2350,7 @@ class CallistoDownloaderApp(QDialog):
     def import_selected_event_files(self):
         selected = self._checked_event_candidates()
         if not selected:
-            QMessageBox.warning(self, "No Selection", "Please select files to import.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select files to import."))
             return
 
         # The main-window import worker inspects the complete selection and
@@ -2347,10 +2360,10 @@ class CallistoDownloaderApp(QDialog):
     def download_selected_event_files(self):
         selected = self._checked_event_candidates()
         if not selected:
-            QMessageBox.warning(self, "No Selection", "Please select files to download.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select files to download."))
             return
 
-        output_dir = QFileDialog.getExistingDirectory(self, "Select Download Folder")
+        output_dir = QFileDialog.getExistingDirectory(self, tr("Select Download Folder"))
         if not output_dir:
             return
 
@@ -2364,7 +2377,7 @@ class CallistoDownloaderApp(QDialog):
         self.event_progress_bar.setVisible(True)
         self.event_progress_bar.setMaximum(len(selected))
         self.event_progress_bar.setValue(0)
-        self.event_status_label.setText(f"Downloading selected event FITS files from {self._server_label()}...")
+        self.event_status_label.setText(tr("Downloading selected event FITS files from {server_label}...").format(server_label=self._server_label()))
         self._sync_server_selector()
 
         for candidate in selected:
@@ -2379,7 +2392,8 @@ class CallistoDownloaderApp(QDialog):
         if success:
             self._event_download_success_paths.append(out_path)
         else:
-            self._event_download_failures.append(f"{filename}: {error or 'download failed'}")
+            reason = error or tr("download failed")
+            self._event_download_failures.append(f"{filename}: {reason}")
 
         QMetaObject.invokeMethod(
             self.event_progress_bar,
@@ -2406,22 +2420,23 @@ class CallistoDownloaderApp(QDialog):
         success_count = len(self._event_download_success_paths)
         failed_count = len(self._event_download_failures)
         status = (
-            f"Downloaded {success_count} of {self._event_download_total} selected FITS file(s) "
-            f"from {self._server_label()}."
+            tr("Downloaded {count} of {total} selected FITS file(s) from {server}.").format(
+                count=success_count, total=self._event_download_total, server=self._server_label()
+            )
         )
         if failed_count:
-            status += f" {failed_count} failed."
+            status += " " + tr("{count} failed.").format(count=failed_count)
             self._report_server_failure(status, self.download_selected_event_files)
         self.event_status_label.setText(status)
 
         details = [status]
         if self._event_download_failures:
             details.append("")
-            details.append("Failures:")
+            details.append(tr("Failures:"))
             details.extend(self._event_download_failures[:8])
             if len(self._event_download_failures) > 8:
                 details.append("...")
-        QMessageBox.information(self, "Download Complete", "\n".join(details))
+        QMessageBox.information(self, tr("Download Complete"), "\n".join(details))
 
     # -----------------------------
     # Fetch list
@@ -2447,7 +2462,7 @@ class CallistoDownloaderApp(QDialog):
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
         self.progress_bar.setMaximum(0)
-        self.status_label.setText(f"Searching {self._server_label()}...")
+        self.status_label.setText(tr("Searching {server_label}...").format(server_label=self._server_label()))
 
         # Always create a new thread
         self._fetch_thread = QThread(self)
@@ -2482,11 +2497,14 @@ class CallistoDownloaderApp(QDialog):
     @staticmethod
     def _focus_group_label(focus_code: str, candidates: list[CallistoEventCandidate]) -> str:
         count = len(candidates)
-        suffix = "file" if count == 1 else "files"
         first = candidates[0].observed_at_utc.strftime("%H:%M")
         last = candidates[-1].observed_at_utc.strftime("%H:%M")
         span = first if first == last else f"{first}\u2013{last}"
-        return f"Focus {focus_code} \u2014 {count} {suffix} ({span})"
+        return plural(
+            count,
+            tr("Focus {focus_code} — {count} file ({span})"),
+            tr("Focus {focus_code} — {count} files ({span})"),
+        ).format(focus_code=focus_code, count=count, span=span)
 
     def _add_file_group(self, label: str, entries: list[CallistoEventCandidate]) -> None:
         group = QTreeWidgetItem(self.file_tree, [label, ""])
@@ -2514,27 +2532,27 @@ class CallistoDownloaderApp(QDialog):
 
         if files and files[0][0] == "__SERVER_UNREACHABLE__":
             self._report_server_failure(
-                f"{server} FITS server is not responding.\n{files[0][1]}", self.show_available_fits
+                tr("{server} FITS server is not responding.\n{files}").format(server=server, files=files[0][1]), self.show_available_fits
             )
-            QMessageBox.critical(self, "Server Error",
-                                 f"{server} FITS server is not responding.\n\nDetails:\n{files[0][1]}")
+            QMessageBox.critical(self, tr("Server Error"),
+                                 tr("{server} FITS server is not responding.\n\nDetails:\n{files}").format(server=server, files=files[0][1]))
             return
 
         if files and files[0][0] == "__FETCH_ERROR__":
             self._report_server_failure(
-                f"Could not load the {server} listing for the selected date.\n{files[0][1]}", self.show_available_fits
+                tr("Could not load the {server} listing for the selected date.\n{files}").format(server=server, files=files[0][1]), self.show_available_fits
             )
-            QMessageBox.critical(self, "Fetch Error",
-                                 f"Could not load the {server} listing for the selected date.\n\nDetails:\n{files[0][1]}")
+            QMessageBox.critical(self, tr("Fetch Error"),
+                                 tr("Could not load the {server} listing for the selected date.\n\nDetails:\n{files}").format(server=server, files=files[0][1]))
             return
 
         valid_files = [(name, url) for (name, url) in files if name and url]
         if not valid_files:
-            QMessageBox.information(self, "No Data Found",
-                                    f"No FITS files were found on {server} for the selected station on that date.")
+            QMessageBox.information(self, tr("No Data Found"),
+                                    tr("No FITS files were found on {server} for the selected station on that date.").format(server=server))
             return
 
-        self.status_label.setText(f"Found {len(valid_files)} FITS file(s) on {server}.")
+        self.status_label.setText(tr("Found {count} FITS file(s) on {server}.").format(count=len(valid_files), server=server))
 
         parsed: list[CallistoEventCandidate] = []
         unparsed: list[CallistoEventCandidate] = []
@@ -2567,8 +2585,8 @@ class CallistoDownloaderApp(QDialog):
             if unparsed:
                 unparsed.sort(key=lambda candidate: candidate.filename.lower())
                 count = len(unparsed)
-                suffix = "file" if count == 1 else "files"
-                self._add_file_group(f"Unparsed ({count} {suffix})", unparsed)
+                label = plural(count, tr("Unparsed ({count} file)"), tr("Unparsed ({count} files)"))
+                self._add_file_group(label.format(count=count), unparsed)
         finally:
             self._file_tree_updating = False
 
@@ -2581,7 +2599,7 @@ class CallistoDownloaderApp(QDialog):
             day = datetime(qdate.year(), qdate.month(), qdate.day())
         except (ValueError, AttributeError):
             return
-        self.event_time_selected.emit(day, f"Downloader: {day:%Y-%m-%d}", "downloader")
+        self.event_time_selected.emit(day, tr("Downloader: {name}").format(name=f"{day:%Y-%m-%d}"), "downloader")
 
     def _emit_file_selected(self, item, _previous=None) -> None:
         """A FITS file picked in the list: its start time, from the file name."""
@@ -2595,7 +2613,7 @@ class CallistoDownloaderApp(QDialog):
             when = datetime.strptime(match.group(1) + match.group(2), "%Y%m%d%H%M%S")
         except ValueError:
             return
-        self.event_time_selected.emit(when, f"Downloader: {name}", "downloader")
+        self.event_time_selected.emit(when, tr("Downloader: {name}").format(name=name), "downloader")
 
     def _on_file_tree_item_changed(self, item: QTreeWidgetItem, column: int):
         if column != 0 or self._file_tree_updating:
@@ -2657,10 +2675,10 @@ class CallistoDownloaderApp(QDialog):
     def download_selected_files(self):
         selected = self._checked_candidates()
         if not selected:
-            QMessageBox.warning(self, "No Selection", "Please select files to download.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select files to download."))
             return
 
-        output_dir = QFileDialog.getExistingDirectory(self, "Select Download Folder")
+        output_dir = QFileDialog.getExistingDirectory(self, tr("Select Download Folder"))
         if not output_dir:
             return
 
@@ -2668,7 +2686,7 @@ class CallistoDownloaderApp(QDialog):
         self.progress_bar.setVisible(True)
         self.progress_bar.setMaximum(len(selected))
         self.progress_bar.setValue(0)
-        self.status_label.setText(f"Downloading {len(selected)} FITS file(s) from {self._server_label()}...")
+        self.status_label.setText(tr("Downloading {count} FITS file(s) from {server_label}...").format(count=len(selected), server_label=self._server_label()))
         self._download_total = len(selected)
         self._download_done = 0
         self._download_cached = 0
@@ -2687,7 +2705,7 @@ class CallistoDownloaderApp(QDialog):
         if success:
             self._download_cached += int(bool(was_cached))
         else:
-            self._download_failures.append(str(error or "Unknown error"))
+            self._download_failures.append(str(error or tr("Unknown error")))
 
         QMetaObject.invokeMethod(
             self.progress_bar, "setValue",
@@ -2717,25 +2735,29 @@ class CallistoDownloaderApp(QDialog):
         failed = len(self._download_failures)
         succeeded = max(0, self._download_total - failed)
         details = [
-            f"Server: {self._server_label()}",
-            f"Files requested: {self._download_total}",
-            f"Saved: {succeeded} ({self._download_cached} reused from cache)",
-            f"Failed: {failed}",
+            tr("Server: {server_label}").format(server_label=self._server_label()),
+            tr("Files requested: {download_total}").format(download_total=self._download_total),
+            tr("Saved: {succeeded} ({download_cached} reused from cache)").format(succeeded=succeeded, download_cached=self._download_cached),
+            tr("Failed: {failed}").format(failed=failed),
         ]
         if self._download_failures:
             details.append("")
-            details.append("Failures:")
+            details.append(tr("Failures:"))
             details.extend(self._download_failures[:8])
             if failed > 8:
                 details.append("...")
             self._report_server_failure(
-                f"{failed} of {self._download_total} downloads from {self._server_label()} failed.\n"
-                + "\n".join(self._download_failures[:8]),
+                tr("{failed} of {total} downloads from {server} failed.\n{details}").format(
+                    failed=failed,
+                    total=self._download_total,
+                    server=self._server_label(),
+                    details="\n".join(self._download_failures[:8]),
+                ),
                 self.download_selected_files,
             )
-            QMessageBox.warning(self, "Download Finished", "\n".join(details))
+            QMessageBox.warning(self, tr("Download Finished"), "\n".join(details))
             return
-        QMessageBox.information(self, "Download Complete", "\n".join(details))
+        QMessageBox.information(self, tr("Download Complete"), "\n".join(details))
 
     # -----------------------------
     # Import
@@ -2744,7 +2766,7 @@ class CallistoDownloaderApp(QDialog):
         urls = [candidate.url for candidate in self._checked_candidates() if candidate.url]
 
         if not urls:
-            QMessageBox.warning(self, "No Selection", "Please select at least one FITS file.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select at least one FITS file."))
             return
 
         self.import_request.emit(urls)
@@ -2753,7 +2775,7 @@ class CallistoDownloaderApp(QDialog):
         urls = [candidate.url for candidate in self._checked_candidates() if candidate.url]
 
         if not urls:
-            QMessageBox.warning(self, "No Selection", "Please select at least one FITS file.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select at least one FITS file."))
             return
 
         self.comparison_request.emit(urls)
@@ -2767,12 +2789,12 @@ class CallistoDownloaderApp(QDialog):
             candidate for candidate in self._checked_candidates() if candidate.url
         ]
         if not selected:
-            QMessageBox.warning(self, "No Selection", "Please select files to preview.")
+            QMessageBox.warning(self, tr("No Selection"), tr("Please select files to preview."))
             return
 
         if self._preview_thread is not None and self._preview_thread.isRunning():
             QMessageBox.information(
-                self, "Preview In Progress", "Another preview is already being prepared."
+                self, tr("Preview In Progress"), tr("Another preview is already being prepared.")
             )
             return
 
@@ -2809,7 +2831,7 @@ class CallistoDownloaderApp(QDialog):
 
     @Slot(str)
     def _on_preview_progress_text(self, text: str):
-        self.status_label.setText(str(text or ""))
+        self.status_label.setText(backend_text(text))
 
     def _finish_preview_run(self):
         self.progress_bar.setVisible(False)
@@ -2824,10 +2846,10 @@ class CallistoDownloaderApp(QDialog):
         panels = list((payload or {}).get("panels", []))
         errors = list((payload or {}).get("errors", []))
         if not panels:
-            QMessageBox.critical(self, "Preview Error", "\n".join(errors[:8]) or "No preview available.")
+            QMessageBox.critical(self, tr("Preview Error"), "\n".join(errors[:8]) or tr("No preview available."))
             return
 
-        title = panels[0].get("title", "") if len(panels) == 1 else f"{len(panels)} panels"
+        title = panels[0].get("title", "") if len(panels) == 1 else tr("{count} panels").format(count=len(panels))
         window = PreviewWindow(panels, title, parent=self, source_label=str((payload or {}).get("source_label") or ""))
         window.show()
         self._preview_windows.append(window)
@@ -2836,8 +2858,8 @@ class CallistoDownloaderApp(QDialog):
         if errors:
             QMessageBox.warning(
                 self,
-                "Preview Warnings",
-                "Some files could not be previewed:\n\n" + "\n".join(errors[:8]),
+                tr("Preview Warnings"),
+                tr("Some files could not be previewed:\n\n{files}").format(files="\n".join(errors[:8])),
             )
 
     def _forget_preview_window(self, window) -> None:
@@ -2850,7 +2872,7 @@ class CallistoDownloaderApp(QDialog):
         self._report_server_failure(
             f"{self._server_label()}: {str(message).strip()}", self.preview_selected_files
         )
-        QMessageBox.critical(self, "Preview Error", str(message))
+        QMessageBox.critical(self, tr("Preview Error"), str(message))
 
     # -----------------------------
     # Cache
@@ -2862,7 +2884,7 @@ class CallistoDownloaderApp(QDialog):
             size_text = callisto_cache.format_size(callisto_cache.cache_size_bytes())
         except Exception:
             size_text = "unavailable"
-        self.cache_size_label.setText(f"Cache: {size_text}")
+        self.cache_size_label.setText(tr("Cache: {size_text}").format(size_text=size_text))
 
     def _cache_is_busy(self) -> bool:
         if self.burst_list_tab.is_busy():
@@ -2880,7 +2902,7 @@ class CallistoDownloaderApp(QDialog):
     def clear_cache(self):
         if self._cache_is_busy():
             QMessageBox.information(
-                self, "Cache Busy", "Cannot clear the cache while a download or preview is running."
+                self, tr("Cache Busy"), tr("Cannot clear the cache while a download or preview is running.")
             )
             return
 
@@ -2888,8 +2910,8 @@ class CallistoDownloaderApp(QDialog):
         size_text = callisto_cache.format_size(callisto_cache.cache_size_bytes())
         reply = QMessageBox.question(
             self,
-            "Clear Cache",
-            f"Delete all cached e-CALLISTO FITS files?\n\n{cache_dir}\n({size_text})",
+            tr("Clear Cache"),
+            tr("Delete all cached e-CALLISTO FITS files?\n\n{cache_dir}\n({size_text})").format(cache_dir=cache_dir, size_text=size_text),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -2900,7 +2922,7 @@ class CallistoDownloaderApp(QDialog):
         self._update_cache_size_label()
         if skipped:
             QMessageBox.warning(
-                self, "Cache Cleared", f"Cache cleared with {skipped} item(s) skipped (in use)."
+                self, tr("Cache Cleared"), tr("Cache cleared with {skipped} item(s) skipped (in use).").format(skipped=skipped)
             )
 
     def _set_burst_running(self, running: bool):

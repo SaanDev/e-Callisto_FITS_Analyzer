@@ -41,6 +41,7 @@ from src.backend.space_weather.goes_overlay import goes_overlay_payload_from_dic
 from src.backend.session.project_report import ReportGenerationCancelled, generate_project_report_pdf
 from src.backend.services.update_checker import check_for_updates
 from src.backend.session.view_config import normalize_view_config
+from src.ui.common.i18n import tr
 
 
 def _default_sunpy_cache_dir() -> Path:
@@ -66,17 +67,17 @@ class DownloaderImportWorker(QObject):
     @Slot()
     def run(self):
         if not self.urls:
-            self.failed.emit("No files were received from the downloader.")
+            self.failed.emit(tr("No files were received from the downloader."))
             return
 
         local_files = []
         remote_count = sum(1 for source in self.urls if _is_remote_source(source))
         if remote_count == len(self.urls):
-            self.progress_text.emit("Downloading selected FITS files...")
+            self.progress_text.emit(tr("Downloading selected FITS files..."))
         elif remote_count == 0:
-            self.progress_text.emit("Preparing selected FITS files...")
+            self.progress_text.emit(tr("Preparing selected FITS files..."))
         else:
-            self.progress_text.emit("Downloading and preparing selected FITS files...")
+            self.progress_text.emit(tr("Downloading and preparing selected FITS files..."))
         self.progress_range.emit(0, len(self.urls))
         self.progress_value.emit(0)
 
@@ -88,7 +89,7 @@ class DownloaderImportWorker(QObject):
                     local_path = str(cached_path)
                     if was_cached:
                         cached_count += 1
-                        self.progress_text.emit(f"Using cached {os.path.basename(local_path)}...")
+                        self.progress_text.emit(tr("Using cached {file_name}...").format(file_name=os.path.basename(local_path)))
                 else:
                     local_path = os.path.abspath(os.fspath(source))
                     if not os.path.isfile(local_path):
@@ -97,11 +98,11 @@ class DownloaderImportWorker(QObject):
                 local_files.append(local_path)
                 self.progress_value.emit(i)
         except Exception as e:
-            self.failed.emit(f"Failed to prepare one or more FITS files:\n{e}")
+            self.failed.emit(tr("Failed to prepare one or more FITS files:\n{error}").format(error=e))
             return
 
         if cached_count:
-            self.progress_text.emit(f"Prepared {len(local_files)} file(s), {cached_count} from cache.")
+            self.progress_text.emit(tr("Prepared {count} file(s), {cached_count} from cache.").format(count=len(local_files), cached_count=cached_count))
         try:
             callisto_cache.enforce_cache_limit()
         except Exception:
@@ -122,13 +123,13 @@ class DownloaderImportWorker(QObject):
                 }
                 self.finished.emit(payload)
             except Exception as e:
-                self.failed.emit(f"Could not load FITS file:\n{e}")
+                self.failed.emit(tr("Could not load FITS file:\n{error}").format(error=e))
             return
 
         from src.backend.radio.burst_processor import combine_compatible, inspect_combination
 
         try:
-            self.progress_text.emit("Checking file compatibility...")
+            self.progress_text.emit(tr("Checking file compatibility..."))
             inspection = inspect_combination(local_files)
             if not inspection.get("valid", False):
                 self.finished.emit({"kind": "invalid", "error": inspection.get("error", "")})
@@ -148,12 +149,17 @@ class DownloaderImportWorker(QObject):
                     )
                     return
 
-            mode_label = "time + frequency" if combine_type == "time_frequency" else combine_type
-            self.progress_text.emit(f"Combining files ({mode_label} mode)...")
+            self.progress_text.emit(
+                {
+                    "time": tr("Combining files (time mode)..."),
+                    "frequency": tr("Combining files (frequency mode)..."),
+                    "time_frequency": tr("Combining files (time + frequency mode)..."),
+                }.get(combine_type, tr("Combining files..."))
+            )
             combined = combine_compatible(local_files)
             self.finished.emit({"kind": "combined", "combined": combined})
         except Exception as e:
-            self.failed.emit(f"An error occurred while combining files:\n{e}")
+            self.failed.emit(tr("An error occurred while combining files:\n{error}").format(error=e))
 
 
 class DownloaderComparisonWorker(QObject):
@@ -170,14 +176,14 @@ class DownloaderComparisonWorker(QObject):
     @Slot()
     def run(self):
         if not self.sources:
-            self.failed.emit("No files were received for comparison.")
+            self.failed.emit(tr("No files were received for comparison."))
             return
 
         remote_count = sum(1 for source in self.sources if _is_remote_source(source))
         if remote_count == 0:
-            self.progress_text.emit("Opening selected FITS files for comparison...")
+            self.progress_text.emit(tr("Opening selected FITS files for comparison..."))
         else:
-            self.progress_text.emit("Preparing selected FITS files for comparison...")
+            self.progress_text.emit(tr("Preparing selected FITS files for comparison..."))
         self.progress_range.emit(0, len(self.sources))
         self.progress_value.emit(0)
 
@@ -190,7 +196,7 @@ class DownloaderComparisonWorker(QObject):
                     local_path = str(cached_path)
                     if was_cached:
                         cached_count += 1
-                        self.progress_text.emit(f"Using cached {os.path.basename(local_path)}...")
+                        self.progress_text.emit(tr("Using cached {file_name}...").format(file_name=os.path.basename(local_path)))
                 else:
                     local_path = os.path.abspath(os.fspath(source))
                     if not os.path.isfile(local_path):
@@ -199,11 +205,11 @@ class DownloaderComparisonWorker(QObject):
                 local_files.append(local_path)
                 self.progress_value.emit(i)
         except Exception as e:
-            self.failed.emit(f"Failed to prepare selected FITS files for comparison:\n{e}")
+            self.failed.emit(tr("Failed to prepare selected FITS files for comparison:\n{error}").format(error=e))
             return
 
         if cached_count:
-            self.progress_text.emit(f"Prepared {len(local_files)} file(s), {cached_count} from cache.")
+            self.progress_text.emit(tr("Prepared {count} file(s), {cached_count} from cache.").format(count=len(local_files), cached_count=cached_count))
         try:
             callisto_cache.enforce_cache_limit()
         except Exception:
@@ -252,10 +258,10 @@ class UpdateDownloadWorker(QObject):
     @Slot()
     def run(self):
         if not self.url:
-            self.failed.emit("Missing update download URL.")
+            self.failed.emit(tr("Missing update download URL."))
             return
         if not self.destination_path:
-            self.failed.emit("Missing destination path for update download.")
+            self.failed.emit(tr("Missing destination path for update download."))
             return
 
         temp_path = f"{self.destination_path}.part"
@@ -429,20 +435,20 @@ class GoesOverlayLoadWorker(QObject):
         code = int(returncode) if returncode is not None else -1
         if code in {-11, 139}:
             return (
-                "GOES overlay helper crashed while loading SunPy archive data. "
-                "The request was aborted to keep the main application running."
+                tr("GOES overlay helper crashed while loading SunPy archive data. "
+                   "The request was aborted to keep the main application running.")
             )
         detail = (stderr_text or "").strip().splitlines()
         if detail:
             return detail[-1].strip()
-        return f"GOES overlay helper exited with code {code}."
+        return tr("GOES overlay helper exited with code {code}.").format(code=code)
 
     @Slot()
     def run(self):
         if self._cancel_requested:
             self.cancelled.emit(self.request_key)
             return
-        self._emit_progress(5, "Loading GOES overlay...")
+        self._emit_progress(5, tr("Loading GOES overlay..."))
 
         temp_dir = Path(tempfile.mkdtemp(prefix="callisto_goes_overlay_"))
         request_path = temp_dir / "request.json"
@@ -499,11 +505,11 @@ class GoesOverlayLoadWorker(QObject):
                 return
 
             if not response_path.exists():
-                self.failed.emit(self.request_key, "GOES overlay helper exited without producing a response.")
+                self.failed.emit(self.request_key, tr("GOES overlay helper exited without producing a response."))
                 return
 
             if not bool(raw_response.get("ok")):
-                self.failed.emit(self.request_key, str(raw_response.get("error") or "Could not load GOES XRS data."))
+                self.failed.emit(self.request_key, str(raw_response.get("error") or tr("Could not load GOES XRS data.")))
                 return
 
             payload = goes_overlay_payload_from_dict(dict(raw_response.get("payload") or {}))
@@ -582,25 +588,25 @@ class BatchProcessWorker(QObject):
     @Slot()
     def run(self):
         if not self.input_dir:
-            self.failed.emit("Input folder is required.")
+            self.failed.emit(tr("Input folder is required."))
             return
         if not self.output_dir:
-            self.failed.emit("Output folder is required.")
+            self.failed.emit(tr("Output folder is required."))
             return
         if not os.path.isdir(self.input_dir):
-            self.failed.emit("Input folder does not exist.")
+            self.failed.emit(tr("Input folder does not exist."))
             return
 
         try:
             os.makedirs(self.output_dir, exist_ok=True)
         except Exception as e:
-            self.failed.emit(f"Could not create output folder:\n{e}")
+            self.failed.emit(tr("Could not create output folder:\n{error}").format(error=e))
             return
 
         try:
             files = list_fit_files(self.input_dir, recursive=False)
         except Exception as e:
-            self.failed.emit(f"Could not list FIT files:\n{e}")
+            self.failed.emit(tr("Could not list FIT files:\n{error}").format(error=e))
             return
 
         total = len(files)
@@ -608,7 +614,7 @@ class BatchProcessWorker(QObject):
         self.progress_value.emit(0)
 
         if total == 0:
-            self.progress_text.emit("No FIT files found in selected input folder.")
+            self.progress_text.emit(tr("No FIT files found in selected input folder."))
             self.finished.emit(
                 {
                     "kind": "batch",
@@ -643,7 +649,7 @@ class BatchProcessWorker(QObject):
 
             processed = idx
             base = os.path.basename(file_path)
-            self.progress_text.emit(f"Processing {base} ({idx}/{total})...")
+            self.progress_text.emit(tr("Processing {base} ({idx}/{total})...").format(base=base, idx=idx, total=total))
 
             try:
                 res = load_callisto_fits(file_path, memmap=False)
@@ -699,7 +705,7 @@ class BatchProcessWorker(QObject):
                     warnings.append(
                         {
                             "input_path": file_path,
-                            "warning": "Locked display range does not overlap this file's time/frequency extent.",
+                            "warning": tr("Locked display range does not overlap this file's time/frequency extent."),
                         }
                     )
 
@@ -726,9 +732,9 @@ class BatchProcessWorker(QObject):
 
         cancelled = self._cancel_requested and processed < total
         if cancelled:
-            self.progress_text.emit("Batch processing cancelled.")
+            self.progress_text.emit(tr("Batch processing cancelled."))
         else:
-            self.progress_text.emit("Batch processing complete.")
+            self.progress_text.emit(tr("Batch processing complete."))
 
         self.finished.emit(
             {
@@ -838,7 +844,7 @@ class TimelineExtendWorker(QObject):
             session = build_archive_session()
             for step in range(self.steps):
                 self.progress_text.emit(
-                    f"Fetching observation {step + 1} of {self.steps}..."
+                    tr("Fetching observation {step} of {steps}...").format(step=step + 1, steps=self.steps)
                 )
                 try:
                     paths = callisto_timeline.resolve_segment(
@@ -849,14 +855,14 @@ class TimelineExtendWorker(QObject):
                         self.failed.emit(str(exc))
                         return
                     # Partial success: keep what we already have.
-                    self.progress_text.emit(f"Stopped after {added}: {exc}")
+                    self.progress_text.emit(tr("Stopped after {added}: {error}").format(added=added, error=exc))
                     break
 
                 merged = callisto_timeline.extended_paths(state, paths, self.direction)
                 state = callisto_timeline.describe_timeline(merged)
                 added += 1
         except Exception as exc:
-            self.failed.emit(f"Could not extend the timeline:\n{exc}")
+            self.failed.emit(tr("Could not extend the timeline:\n{error}").format(error=exc))
             return
         finally:
             if session is not None:
@@ -866,14 +872,14 @@ class TimelineExtendWorker(QObject):
                     pass
 
         if added == 0:
-            self.failed.emit("No further observations are available.")
+            self.failed.emit(tr("No further observations are available."))
             return
 
-        self.progress_text.emit("Combining...")
+        self.progress_text.emit(tr("Combining..."))
         try:
             combined = combine_compatible(state.paths, **self.combine_options)
         except Exception as exc:
-            self.failed.emit(f"The extended selection could not be combined:\n{exc}")
+            self.failed.emit(tr("The extended selection could not be combined:\n{error}").format(error=exc))
             return
 
         try:

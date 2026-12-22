@@ -35,7 +35,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 from src.ui.widgets.responsive import flow_row, labelled
 from src.ui.cme.cme_launcher import LaunchResult, launch_cme_helper
 from src.ui.cme.cme_helper_client import CMEHelperClient, HelperOpenResult
@@ -153,7 +155,7 @@ def launch_movie_with_fallback(
         return MovieLaunchOutcome(
             opened=False,
             method="failed",
-            message="Could not open CME movie because interactive URL is empty.",
+            message=tr("Could not open CME movie because interactive URL is empty."),
         )
 
     helper_result: object | None = None
@@ -175,9 +177,9 @@ def launch_movie_with_fallback(
                 helper_client.ipc_name,
                 ipc_result.restart_attempted,
             )
-            message = "Opened in persistent isolated viewer."
+            message = tr("Opened in persistent isolated viewer.")
             if ipc_result.restart_attempted:
-                message = "Opened in persistent isolated viewer after helper restart."
+                message = tr("Opened in persistent isolated viewer after helper restart.")
             return MovieLaunchOutcome(
                 opened=True,
                 method=method,
@@ -208,7 +210,7 @@ def launch_movie_with_fallback(
             return MovieLaunchOutcome(
                 opened=True,
                 method="legacy_helper",
-                message=f"Opened in isolated viewer (PID {helper_result.pid}).",
+                message=tr("Opened in isolated viewer (PID {pid}).").format(pid=helper_result.pid),
                 helper_result=helper_result,
             )
 
@@ -230,10 +232,8 @@ def launch_movie_with_fallback(
         return MovieLaunchOutcome(
             opened=True,
             method=f"browser:{fallback_result.method}",
-            message=(
-                "Helper could not open the movie. "
-                f"Opened in browser using '{fallback_result.method}'."
-            ),
+            message=tr("Helper could not open the movie. Opened in browser using '{method}'.").format(
+                method=fallback_result.method),
             helper_result=helper_result,
             fallback_result=fallback_result,
         )
@@ -246,10 +246,9 @@ def launch_movie_with_fallback(
     return MovieLaunchOutcome(
         opened=False,
         method="failed",
-        message=(
-            "Could not open CME movie. "
-            f"Helper error: {_describe_helper_error(helper_result)}. "
-            f"Fallback error: {fallback_result.error or 'unknown'}."
+        message=tr("Could not open CME movie. Helper error: {helper_error}. Fallback error: {fallback_error}.").format(
+            helper_error=_describe_helper_error(helper_result),
+            fallback_error=fallback_result.error or "unknown",
         ),
         helper_result=helper_result,
         fallback_result=fallback_result,
@@ -277,7 +276,7 @@ class FetchThread(QThread):
                 FetchOutcome(
                     status=STATUS_FETCH_ERROR,
                     rows=[],
-                    message=f"Unexpected error while loading CME data: {exc}",
+                    message=tr("Unexpected error while loading CME data: {error}").format(error=exc),
                     month_url=build_month_catalog_url(self.year, self.month),
                 )
             )
@@ -287,7 +286,7 @@ class CMEViewer(QMainWindow):
     def __init__(self, parent=None, helper_client: CMEHelperClient | None = None):
         super().__init__(parent)
 
-        self.setWindowTitle("SOHO/LASCO CME Catalog Tool")
+        self.setWindowTitle(tr("SOHO/LASCO CME Catalog Tool"))
         fit_window_to_screen(self, 1400, 900)
 
         self._logger = _cme_logger()
@@ -317,13 +316,13 @@ class CMEViewer(QMainWindow):
             self.day_combo.addItem(f"{d:02d}")
         self.day_combo.setCurrentText(f"{datetime.now().day:02d}")
 
-        self.search_btn = QPushButton("Search")
+        self.search_btn = QPushButton(tr("Search"))
         self.search_btn.setProperty("primary", True)
         layout.addWidget(
             flow_row(
-                labelled("Year:", self.year_combo),
-                labelled("Month:", self.month_combo),
-                labelled("Day:", self.day_combo),
+                labelled(tr("Year:"), self.year_combo),
+                labelled(tr("Month:"), self.month_combo),
+                labelled(tr("Day:"), self.day_combo),
                 self.search_btn,
                 spacing=10,
             )
@@ -342,15 +341,15 @@ class CMEViewer(QMainWindow):
         self.table.setColumnCount(9)
         self.table.setHorizontalHeaderLabels(
             [
-                "Date and Time",
-                "Central PA",
-                "Angular Width",
-                "Linear Speed",
-                "Accel",
-                "Mass",
-                "Kinetic Energy",
-                "MPA",
-                "Remarks",
+                tr("Date and Time"),
+                tr("Central PA"),
+                tr("Angular Width"),
+                tr("Linear Speed"),
+                tr("Accel"),
+                tr("Mass"),
+                tr("Kinetic Energy"),
+                tr("MPA"),
+                tr("Remarks"),
             ]
         )
         top_splitter.addWidget(self.table)
@@ -368,9 +367,9 @@ class CMEViewer(QMainWindow):
         action_layout.addWidget(self.movie_status)
 
         action_buttons = QHBoxLayout()
-        self.play_btn = QPushButton("Play Movie")
-        self.open_browser_btn = QPushButton("Open in Browser")
-        self.copy_url_btn = QPushButton("Copy URL")
+        self.play_btn = QPushButton(tr("Play Movie"))
+        self.open_browser_btn = QPushButton(tr("Open in Browser"))
+        self.copy_url_btn = QPushButton(tr("Copy URL"))
         action_buttons.addWidget(self.play_btn)
         action_buttons.addWidget(self.open_browser_btn)
         action_buttons.addWidget(self.copy_url_btn)
@@ -388,7 +387,7 @@ class CMEViewer(QMainWindow):
         self.copy_url_btn.clicked.connect(self.copy_current_url)
 
         self._set_action_buttons_enabled(False)
-        self._set_movie_status("Select a CME entry and click Play Movie.")
+        self._set_movie_status(tr("Select a CME entry and click Play Movie."))
 
     def set_target_datetime(
         self,
@@ -407,12 +406,12 @@ class CMEViewer(QMainWindow):
             self.day_combo.setCurrentText(day)
             self._pending_target_dt = target_dt if auto_select_nearest else None
             self._set_movie_status(
-                f"Synced target CME time: {target_dt:%Y-%m-%d %H:%M:%S} UTC"
+                tr("Synced target CME time: {target_dt:%Y-%m-%d %H:%M:%S} UTC").format(target_dt=target_dt)
             )
             if auto_search:
                 self.search_cmes()
         except Exception as e:
-            self._set_movie_status(f"Failed to sync CME target time: {e}")
+            self._set_movie_status(tr("Failed to sync CME target time: {error}").format(error=e))
 
     def _set_action_buttons_enabled(self, enabled: bool) -> None:
         state = bool(enabled)
@@ -446,7 +445,7 @@ class CMEViewer(QMainWindow):
         self._rows = []
         self._selected_row = None
         self._set_action_buttons_enabled(False)
-        self._set_movie_status("Loading CME catalog...")
+        self._set_movie_status(tr("Loading CME catalog..."))
 
         self.fetch_thread = FetchThread(year, month, day)
         self.fetch_thread.progress.connect(self.progress.setValue)
@@ -460,8 +459,8 @@ class CMEViewer(QMainWindow):
         self._set_action_buttons_enabled(False)
 
         if not isinstance(outcome_obj, FetchOutcome):
-            self.details_text.setText("Unexpected CME fetch result.")
-            self._set_movie_status("Unexpected CME fetch result.")
+            self.details_text.setText(tr("Unexpected CME fetch result."))
+            self._set_movie_status(tr("Unexpected CME fetch result."))
             self._pending_target_dt = None
             return
 
@@ -474,21 +473,21 @@ class CMEViewer(QMainWindow):
         )
 
         if outcome.status == STATUS_MONTH_UNPUBLISHED:
-            message = outcome.message or "Catalog for selected month is not published yet."
+            message = backend_text(outcome.message) or tr("Catalog for selected month is not published yet.")
             self.details_text.setText(message)
             self._set_movie_status(message)
             self._pending_target_dt = None
             return
 
         if outcome.status == STATUS_FETCH_ERROR:
-            message = outcome.message or "Failed to load CME catalog."
+            message = backend_text(outcome.message) or tr("Failed to load CME catalog.")
             self.details_text.setText(message)
             self._set_movie_status(message)
             self._pending_target_dt = None
             return
 
         if outcome.status == STATUS_NO_DATA or not outcome.rows:
-            message = outcome.message or "No CME data available for selected date."
+            message = backend_text(outcome.message) or tr("No CME data available for selected date.")
             self.details_text.setText(message)
             self._set_movie_status(message)
             self._pending_target_dt = None
@@ -502,7 +501,7 @@ class CMEViewer(QMainWindow):
                 self.table.setItem(row, index, QTableWidgetItem(value))
 
         self._set_movie_status(
-            "CME data loaded. Select a row and click Play Movie to open isolated playback."
+            tr("CME data loaded. Select a row and click Play Movie to open isolated playback.")
         )
 
         if self._pending_target_dt and self._rows:
@@ -516,7 +515,7 @@ class CMEViewer(QMainWindow):
                 self.table.selectRow(nearest_idx)
                 self.show_cme_details(nearest_idx, 0)
                 self._set_movie_status(
-                    f"Synced CME selection to nearest event at {self._rows[nearest_idx].timestamp:%H:%M:%S} UTC."
+                    tr("Synced CME selection to nearest event at {timestamp:%H:%M:%S} UTC.").format(timestamp=self._rows[nearest_idx].timestamp)
                 )
             except Exception:
                 pass
@@ -539,14 +538,14 @@ class CMEViewer(QMainWindow):
             for index in range(self.table.columnCount())
         ]
         details.append("")
-        details.append(f"Interactive Movie URL: {row_obj.interactive_movie_url}")
-        details.append(f"Catalog Raw Movie URL: {row_obj.catalog_movie_url or 'N/A'}")
-        details.append(f"Generated Interactive URL: {row_obj.fallback_movie_url}")
+        details.append(tr("Interactive Movie URL: {url}").format(url=row_obj.interactive_movie_url))
+        details.append(tr("Catalog Raw Movie URL: {url}").format(url=row_obj.catalog_movie_url or tr("N/A")))
+        details.append(tr("Generated Interactive URL: {url}").format(url=row_obj.fallback_movie_url))
         self.details_text.setText("\n".join(details))
 
         self._set_action_buttons_enabled(bool(row_obj.interactive_movie_url))
         self._set_movie_status(
-            "Ready to launch movie. Double-click row or use Play Movie."
+            tr("Ready to launch movie. Double-click row or use Play Movie.")
         )
 
     def play_cme_movie(self, item=None) -> None:
@@ -559,11 +558,11 @@ class CMEViewer(QMainWindow):
         row_obj = self._current_row_obj()
         movie_url = self._movie_url_for_row(row_obj)
         if not movie_url:
-            self._set_movie_status("No movie URL is available for the selected CME row.")
+            self._set_movie_status(tr("No movie URL is available for the selected CME row."))
             self._set_action_buttons_enabled(False)
             return
 
-        title = f"CME Viewer - {row_obj.values[0] if row_obj else ''}".strip()
+        title = tr("CME Viewer - {name}").format(name=row_obj.values[0] if row_obj else "").strip()
         self._logger.info(
             "event=play_requested url=%s selected_row=%s",
             movie_url,
@@ -582,28 +581,28 @@ class CMEViewer(QMainWindow):
         row_obj = self._current_row_obj()
         movie_url = self._movie_url_for_row(row_obj)
         if not movie_url:
-            self._set_movie_status("No movie URL is available for the selected CME row.")
+            self._set_movie_status(tr("No movie URL is available for the selected CME row."))
             return
 
         result = open_url_robust(movie_url)
         if result.opened:
             self._logger.info("event=open_in_browser_success method=%s url=%s", result.method, movie_url)
-            self._set_movie_status(f"Opened movie using method '{result.method}'.")
+            self._set_movie_status(tr("Opened movie using method '{method}'.").format(method=result.method))
             return
 
         self._logger.error("event=open_in_browser_failed error=%s url=%s", result.error, movie_url)
-        self._set_movie_status(f"Could not open movie URL: {result.error}")
+        self._set_movie_status(tr("Could not open movie URL: {error}").format(error=result.error))
 
     def copy_current_url(self) -> None:
         row_obj = self._current_row_obj()
         movie_url = self._movie_url_for_row(row_obj)
         if not movie_url:
-            self._set_movie_status("No movie URL is available for the selected CME row.")
+            self._set_movie_status(tr("No movie URL is available for the selected CME row."))
             return
 
         QApplication.clipboard().setText(movie_url)
         self._logger.info("event=copy_url url=%s", movie_url)
-        self._set_movie_status("Movie URL copied to clipboard.")
+        self._set_movie_status(tr("Movie URL copied to clipboard."))
 
 
 if __name__ == "__main__":

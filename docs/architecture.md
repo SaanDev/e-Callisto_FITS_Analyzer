@@ -36,13 +36,14 @@ assets/
   icons_dark/              # Dark UI icons
   band_splitting_icons/    # Feature-specific light/dark icons
   screenshots/             # Documentation screenshots
+  translations/            # Spanish and German window text (.ts to edit, .qm for the app)
 packaging/
   pyinstaller/             # Freezer specs, hooks and runtime hooks
   windows/                 # Windows build, repair and Inno Setup scripts
   macos/                   # py2app, signing, repair and DMG scripts
   linux/                   # Debian build, desktop integration and launcher
 requirements/              # Runtime, build and development dependencies
-scripts/                   # Dependency installation and packaged-app smoke test
+scripts/                   # Dependency installation, translations and packaged-app smoke test
 tests/
   backend/                 # Scientific processing and services
   ui/                      # Qt presentation and integration
@@ -73,6 +74,12 @@ python -m pytest tests/packaging
 # Every window test file in a process of its own, several at a time.
 python tests/run_ui_tests.py
 ```
+
+## Window text and translations
+
+Window text goes through `tr("...")` from `src/ui/common/i18n.py`, with values filled in afterwards: `tr("Saved {path}").format(path=path)`. An f-string inside `tr()` is never translated. Text from `src/backend` stays in English there and is translated where a window shows it, with `src/ui/common/backend_texts.py`. Saved files, exports and plots stay in English.
+
+After changing text, run `python scripts/update_translations.py --missing`, translate the listed text in `assets/translations/app_<language>.ts`, and run the script again. The terms to use are in the [glossary](translation_glossary.md).
 
 `.github/workflows/tests.yml` runs the same tests on Windows, macOS and Linux for
 every push and pull request that changes `src/`, `tests/` or `requirements/`.

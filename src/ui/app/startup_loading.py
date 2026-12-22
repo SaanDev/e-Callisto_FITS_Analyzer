@@ -13,6 +13,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontMetrics, QPixmap
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
+from src.ui.common.i18n import tr
+
 
 class StartupLoadingScreen(QWidget):
     def __init__(
@@ -33,7 +35,7 @@ class StartupLoadingScreen(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFixedSize(540, 300)
 
-        self._status_text = "Starting application..."
+        self._status_text = tr("Starting application...")
         self._dismissed = False
         self._build_ui(app_name=app_name, version=version, logo_path=logo_path or "")
 
@@ -110,7 +112,7 @@ class StartupLoadingScreen(QWidget):
         text_col = QVBoxLayout()
         text_col.setSpacing(6)
 
-        eyebrow = QLabel("Solar Radio Burst Toolkit")
+        eyebrow = QLabel(tr("Solar Radio Burst Toolkit"))
         eyebrow.setObjectName("StartupEyebrow")
 
         title = QLabel(app_name)
@@ -121,11 +123,11 @@ class StartupLoadingScreen(QWidget):
         title_metrics = QFontMetrics(self._title_font())
         title.setMinimumHeight(title_metrics.lineSpacing() * 2 + 4)
 
-        version_label = QLabel(f"Version {version}")
+        version_label = QLabel(tr("Version {version}").format(version=version))
         version_label.setObjectName("StartupVersion")
 
         summary = QLabel(
-            "Preparing plotting tools, project recovery, and analysis controls for the main workspace."
+            tr("Preparing plotting tools, project recovery, and analysis controls for the main workspace.")
         )
         summary.setObjectName("StartupSummary")
         summary.setWordWrap(True)

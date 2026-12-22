@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.common.i18n import tr
 
 
 RECOMMENDED_CITATION_TEXT = (
@@ -50,7 +51,7 @@ CITATION_BIBTEX = """@article{liyanage2026ecallistofitsanalyzersoftware,
 class CitationDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Cite this Software")
+        self.setWindowTitle(tr("Cite this Software"))
         fit_window_to_screen(self, 760, 560)
         self._build_ui()
 
@@ -60,14 +61,14 @@ class CitationDialog(QDialog):
         root.setSpacing(10)
 
         intro = QLabel(
-            "If you use this software for research, please cite the paper below. "
-            "You can copy either the formatted citation or the BibTeX entry."
+            tr("If you use this software for research, please cite the paper below. "
+               "You can copy either the formatted citation or the BibTeX entry.")
         )
         intro.setWordWrap(True)
         intro.setTextInteractionFlags(Qt.TextSelectableByMouse)
         root.addWidget(intro)
 
-        citation_label = QLabel("Citation")
+        citation_label = QLabel(tr("Citation"))
         citation_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         root.addWidget(citation_label)
 
@@ -76,7 +77,7 @@ class CitationDialog(QDialog):
         self.citation_text_edit.setPlainText(RECOMMENDED_CITATION_TEXT)
         root.addWidget(self.citation_text_edit)
 
-        bibtex_label = QLabel("BibTeX")
+        bibtex_label = QLabel(tr("BibTeX"))
         bibtex_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         root.addWidget(bibtex_label)
 
@@ -86,9 +87,9 @@ class CitationDialog(QDialog):
         root.addWidget(self.bibtex_text_edit, 1)
 
         buttons = QHBoxLayout()
-        self.copy_citation_btn = QPushButton("Copy Citation")
-        self.copy_bibtex_btn = QPushButton("Copy BibTeX")
-        self.close_btn = QPushButton("Close")
+        self.copy_citation_btn = QPushButton(tr("Copy Citation"))
+        self.copy_bibtex_btn = QPushButton(tr("Copy BibTeX"))
+        self.close_btn = QPushButton(tr("Close"))
 
         self.copy_citation_btn.clicked.connect(self.copy_citation_text)
         self.copy_bibtex_btn.clicked.connect(self.copy_bibtex_text)
@@ -103,13 +104,13 @@ class CitationDialog(QDialog):
     def _copy_to_clipboard(self, text: str, label: str):
         cb = QGuiApplication.clipboard()
         if cb is None:
-            QMessageBox.warning(self, "Clipboard", "Clipboard is not available on this system.")
+            QMessageBox.warning(self, tr("Clipboard"), tr("Clipboard is not available on this system."))
             return
         cb.setText(text)
-        QMessageBox.information(self, "Copied", f"{label} copied to clipboard.")
+        QMessageBox.information(self, tr("Copied"), tr("{label} copied to clipboard.").format(label=label))
 
     def copy_citation_text(self):
-        self._copy_to_clipboard(self.citation_text_edit.toPlainText(), "Citation text")
+        self._copy_to_clipboard(self.citation_text_edit.toPlainText(), tr("Citation text"))
 
     def copy_bibtex_text(self):
-        self._copy_to_clipboard(self.bibtex_text_edit.toPlainText(), "BibTeX entry")
+        self._copy_to_clipboard(self.bibtex_text_edit.toPlainText(), tr("BibTeX entry"))

@@ -33,6 +33,7 @@ from src.backend.session.project_report import ProjectReportFigure
 from src.backend.space_weather.event_catalogs import SOURCES, CatalogCancelled, EventContextResult, load_event_context
 from src.backend.session.type_ii_events import OUTDATED, results_state
 from src.backend.space_weather.geomagnetic_context import GeomagneticCancelled, load_geomagnetic_context
+from src.ui.common.i18n import tr
 
 #: A geomagnetic response loaded for an event this far from the radio start is another event's.
 SAME_EVENT = timedelta(hours=6)
@@ -260,7 +261,7 @@ class EventStoryFetchWorker(QObject):
         out = StoryFetchResult()
         try:
             if request.missing_sources and request.catalog_interval is not None:
-                self.progress.emit(2, "Fetching event catalogs (flares, CMEs, DONKI, radio bursts)...")
+                self.progress.emit(2, tr("Fetching event catalogs (flares, CMEs, DONKI, radio bursts)..."))
                 try:
                     fetched = load_event_context(
                         *request.catalog_interval, sources=request.missing_sources,
@@ -274,7 +275,7 @@ class EventStoryFetchWorker(QObject):
                 except Exception as exc:
                     out.notes.append(f"Event catalogs could not be fetched: {str(exc).splitlines()[0] if str(exc) else exc}")
             if request.fetch_geomagnetic and request.anchor is not None:
-                self.progress.emit(4, "Loading the geomagnetic response (Dst, Kp, solar wind)...")
+                self.progress.emit(4, tr("Loading the geomagnetic response (Dst, Kp, solar wind)..."))
                 try:
                     out.geomagnetic = load_geomagnetic_context(
                         request.anchor, cache_dir=request.cache_dir, cancel_cb=self._cancel.is_set,

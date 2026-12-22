@@ -29,6 +29,7 @@ from src.backend.services.bug_report import (
     default_bug_report_filename,
     write_bug_report_bundle,
 )
+from src.ui.common.i18n import tr
 from src.ui.common.url_opener import open_url_robust
 from src.ui.common.gui_shared import fit_window_to_screen
 
@@ -44,7 +45,7 @@ class BugReportDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Report a Bug")
+        self.setWindowTitle(tr("Report a Bug"))
         fit_window_to_screen(self, 760, 460)
 
         self._repo = str(repo or "").strip()
@@ -61,28 +62,28 @@ class BugReportDialog(QDialog):
         root.setSpacing(10)
 
         title_row = QHBoxLayout()
-        title_row.addWidget(QLabel("Bug Title"))
+        title_row.addWidget(QLabel(tr("Bug Title")))
         self.title_edit = QLineEdit()
-        self.title_edit.setPlaceholderText("Short summary (e.g., Crash when exporting PNG)")
+        self.title_edit.setPlaceholderText(tr("Short summary (e.g., Crash when exporting PNG)"))
         title_row.addWidget(self.title_edit, 1)
         root.addLayout(title_row)
 
-        root.addWidget(QLabel("What happened / Steps to reproduce / Expected behavior"))
+        root.addWidget(QLabel(tr("What happened / Steps to reproduce / Expected behavior")))
         self.details_edit = QPlainTextEdit()
         self.details_edit.setPlaceholderText(
-            "1. What you did\n2. What happened\n3. What you expected\n4. Any extra notes"
+            tr("1. What you did\n2. What happened\n3. What you expected\n4. Any extra notes")
         )
         root.addWidget(self.details_edit, 1)
 
-        self.diag_label = QLabel("Diagnostics bundle: not generated yet.")
+        self.diag_label = QLabel(tr("Diagnostics bundle: not generated yet."))
         self.diag_label.setWordWrap(True)
         root.addWidget(self.diag_label)
 
         buttons = QHBoxLayout()
-        self.generate_btn = QPushButton("Generate Diagnostics...")
-        self.copy_btn = QPushButton("Copy Issue Text")
-        self.open_btn = QPushButton("Open GitHub Issue")
-        self.close_btn = QPushButton("Close")
+        self.generate_btn = QPushButton(tr("Generate Diagnostics..."))
+        self.copy_btn = QPushButton(tr("Copy Issue Text"))
+        self.open_btn = QPushButton(tr("Open GitHub Issue"))
+        self.close_btn = QPushButton(tr("Close"))
 
         self.generate_btn.clicked.connect(self.generate_diagnostics_bundle)
         self.copy_btn.clicked.connect(self.copy_issue_text)
@@ -95,6 +96,13 @@ class BugReportDialog(QDialog):
         buttons.addStretch(1)
         buttons.addWidget(self.close_btn)
         root.addLayout(buttons)
+
+    def suggest_text(self, title: str, details: str) -> None:
+        """Start the report with these texts, unless the user has already written something."""
+        if self.title_edit.text().strip() or self.details_edit.toPlainText().strip():
+            return
+        self.title_edit.setText(title)
+        self.details_edit.setPlainText(details)
 
     def _default_output_dir(self) -> str:
         provider = self._default_dir_provider
@@ -179,16 +187,16 @@ class BugReportDialog(QDialog):
 
     def _update_diag_label(self):
         if self._bundle_path:
-            self.diag_label.setText(f"Diagnostics bundle: {self._bundle_path}")
+            self.diag_label.setText(tr("Diagnostics bundle: {bundle_path}").format(bundle_path=self._bundle_path))
         else:
-            self.diag_label.setText("Diagnostics bundle: not generated yet.")
+            self.diag_label.setText(tr("Diagnostics bundle: not generated yet."))
 
     def generate_diagnostics_bundle(self):
         default_name = default_bug_report_filename()
         start = os.path.join(self._default_output_dir(), default_name)
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Diagnostics Bundle",
+            tr("Save Diagnostics Bundle"),
             start,
             "Zip Archive (*.zip)",
         )
@@ -203,21 +211,21 @@ class BugReportDialog(QDialog):
         try:
             out = write_bug_report_bundle(path, payload, provenance_payload=provenance_payload, notes_md=notes)
         except Exception as e:
-            QMessageBox.critical(self, "Diagnostics Failed", f"Could not generate diagnostics bundle:\n{e}")
+            QMessageBox.critical(self, tr("Diagnostics Failed"), tr("Could not generate diagnostics bundle:\n{error}").format(error=e))
             return
 
         self._bundle_path = out
         self._update_diag_label()
-        QMessageBox.information(self, "Diagnostics Ready", f"Diagnostics bundle created:\n{out}")
+        QMessageBox.information(self, tr("Diagnostics Ready"), tr("Diagnostics bundle created:\n{out}").format(out=out))
 
     def copy_issue_text(self):
         text = self._issue_body()
         cb = QGuiApplication.clipboard()
         if cb is None:
-            QMessageBox.warning(self, "Clipboard", "Clipboard is not available on this system.")
+            QMessageBox.warning(self, tr("Clipboard"), tr("Clipboard is not available on this system."))
             return
         cb.setText(text)
-        QMessageBox.information(self, "Copied", "Issue text copied to clipboard.")
+        QMessageBox.information(self, tr("Copied"), tr("Issue text copied to clipboard."))
 
     def open_github_issue(self):
         title = self._issue_title()
@@ -225,7 +233,7 @@ class BugReportDialog(QDialog):
         try:
             url = build_github_issue_url(self._repo, title, body)
         except Exception as e:
-            QMessageBox.critical(self, "Report a Bug", f"Could not build issue URL:\n{e}")
+            QMessageBox.critical(self, tr("Report a Bug"), tr("Could not build issue URL:\n{error}").format(error=e))
             return
 
         result = open_url_robust(url)
@@ -234,6 +242,6 @@ class BugReportDialog(QDialog):
 
         QMessageBox.warning(
             self,
-            "Open URL Failed",
-            f"Could not open GitHub issue page automatically.\n\nURL:\n{url}\n\n{result.error}",
+            tr("Open URL Failed"),
+            tr("Could not open GitHub issue page automatically.\n\nURL:\n{url}\n\n{error}").format(url=url, error=result.error),
         )

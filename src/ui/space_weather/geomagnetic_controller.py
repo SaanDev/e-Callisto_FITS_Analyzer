@@ -44,6 +44,8 @@ from src.backend.space_weather.geomagnetic_context import (
     context_to_project,
     load_geomagnetic_context,
 )
+from src.ui.common.backend_texts import backend_text
+from src.ui.common.i18n import tr
 
 DEBOUNCE_MS = 600
 
@@ -308,7 +310,7 @@ class GeomagneticController(QObject):
     def _schedule(self, *, force: bool = False) -> None:
         if not (force or self.autofetch_enabled()):
             if self.current_choice() is not None and self.request_key() != self._context_key:
-                self.statusChanged.emit("Press Refresh to load the geomagnetic response.")
+                self.statusChanged.emit(tr("Press Refresh to load the geomagnetic response."))
             return
         self._debounce.start()
 
@@ -322,7 +324,7 @@ class GeomagneticController(QObject):
     def _fire(self, force: bool = False) -> None:
         choice = self.current_choice()
         if choice is None:
-            self.statusChanged.emit("Load data or select an event to see the geomagnetic response.")
+            self.statusChanged.emit(tr("Load data or select an event to see the geomagnetic response."))
             return
         key = self.request_key(choice)
         if not force and key == self._context_key:
@@ -359,13 +361,13 @@ class GeomagneticController(QObject):
         self._thread = thread
         self._worker = worker
         self.busyChanged.emit(True)
-        self.statusChanged.emit(f"Loading the geomagnetic response for {choice.when:%Y-%m-%d %H:%M} UTC…")
+        self.statusChanged.emit(tr("Loading the geomagnetic response for {when:%Y-%m-%d %H:%M} UTC…").format(when=choice.when))
         thread.start()
 
     @Slot(str, object, object)
     def _on_progress(self, key: str, _value: object, text: object) -> None:
         if key == self._requested_key and text:
-            self.statusChanged.emit(str(text))
+            self.statusChanged.emit(backend_text(text))
 
     @Slot(str, object)
     def _on_finished(self, key: str, context: object) -> None:
@@ -377,19 +379,20 @@ class GeomagneticController(QObject):
         self.modified.emit()
         problems = len(getattr(context, "errors", {}) or {})
         self.statusChanged.emit(
-            "Geomagnetic response loaded." if not problems else f"Loaded with {problems} source(s) unavailable."
+            tr("Geomagnetic response loaded.") if not problems else tr("Loaded with {problems} source(s) unavailable.").format(problems=problems)
         )
 
     @Slot(str, str)
     def _on_failed(self, key: str, message: str) -> None:
         if key != self._requested_key:
             return
-        self.statusChanged.emit(f"Geomagnetic response failed: {message.splitlines()[0] if message else 'error'}")
+        self.statusChanged.emit(tr("Geomagnetic response failed: {error}").format(
+            error=message.splitlines()[0] if message else "error"))
 
     @Slot(str)
     def _on_cancelled(self, key: str) -> None:
         if key == self._requested_key and self._queued is None:
-            self.statusChanged.emit("Geomagnetic response cancelled.")
+            self.statusChanged.emit(tr("Geomagnetic response cancelled."))
 
     @Slot()
     def _on_thread_finished(self) -> None:
@@ -430,7 +433,7 @@ class GeomagneticController(QObject):
         self._requested_key = key
         self.contextChanged.emit(context)
         self.modified.emit()
-        self.statusChanged.emit("Geomagnetic response loaded with the project report.")
+        self.statusChanged.emit(tr("Geomagnetic response loaded with the project report."))
         return True
 
     def shutdown(self, wait_ms: int = 3000) -> None:
@@ -495,7 +498,7 @@ class GeomagneticController(QObject):
         self._requested_key = self._context_key
         self.eventChanged.emit()
         self.contextChanged.emit(self.context)
-        self.statusChanged.emit("Geomagnetic response restored from the project.")
+        self.statusChanged.emit(tr("Geomagnetic response restored from the project."))
 
     def project_clear(self) -> None:
         self._debounce.stop()

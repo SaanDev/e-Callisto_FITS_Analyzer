@@ -71,6 +71,7 @@ from src.backend.common.event_figure import (
 )
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
 from src.ui.common.gui_shared import resolve_export_path
+from src.ui.common.i18n import add_values, select_value, tr
 from src.ui.widgets.responsive import FlowLayout
 from src.backend.solar.helioviewer import THUMBNAIL_SOURCES, thumbnail_source
 from src.backend.space_weather.geomagnetic_figures import GEO_PANELS
@@ -302,7 +303,7 @@ class ComposerFetchWorker(QObject):
         out: dict[str, Any] = {"thumbs": {}, "errors": [], "for": (self.base_utc, self.start, self.end)}
         try:
             if self.need_sep and self.start and self.end:
-                self.progress.emit("Fetching GOES proton flux…")
+                self.progress.emit(tr("Fetching GOES proton flux…"))
                 try:
                     from src.backend.space_weather.sep_proton import load_sep_proton_range
 
@@ -312,9 +313,9 @@ class ComposerFetchWorker(QObject):
                         sep.low_channel_label, sep.high_channel_label, sep.units or "pfu", sep.spacecraft,
                     )
                 except Exception as exc:
-                    out["errors"].append(f"GOES protons: {exc}".splitlines()[0])
+                    out["errors"].append(tr("GOES protons: {error}").format(error=exc).splitlines()[0])
             if self.need_goes and self.start and self.end and self.base_utc is not None and not self._cancel.is_set():
-                self.progress.emit("Fetching GOES X-ray flux…")
+                self.progress.emit(tr("Fetching GOES X-ray flux…"))
                 try:
                     from src.backend.space_weather.goes_overlay import fetch_goes_overlay
 
@@ -326,14 +327,14 @@ class ComposerFetchWorker(QObject):
                     )
                     out["goes"] = [(s.display_label, s.x_seconds, s.flux_wm2) for s in payload.series.values()]
                 except Exception as exc:
-                    out["errors"].append(f"GOES X-rays: {exc}".splitlines()[0])
+                    out["errors"].append(tr("GOES X-rays: {error}").format(error=exc).splitlines()[0])
             for request in self.thumbnails:
                 if self._cancel.is_set():
                     break
                 pair = thumbnail_source(request.source)
                 if pair is None:
                     continue
-                self.progress.emit(f"Fetching {request.source} near {request.time:%H:%M}…")
+                self.progress.emit(tr("Fetching {source} near {time:%H:%M}…").format(source=request.source, time=request.time))
                 try:
                     from matplotlib import image as mpimg
 
@@ -361,7 +362,7 @@ class EventFigureComposer(QMainWindow):
 
     def __init__(self, main: Any, state: ComposerState, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Event Figure Composer")
+        self.setWindowTitle(tr("Event Figure Composer"))
         # Weak: the main window keeps this window and its state; a strong
         # reference back would leave a cycle for the garbage collector.
         self._main_ref = weakref.ref(main)
@@ -393,10 +394,10 @@ class EventFigureComposer(QMainWindow):
         form = QVBoxLayout(controls)
         form.setContentsMargins(6, 6, 6, 6)
 
-        panels_box = QGroupBox("Event panels (top to bottom)")
+        panels_box = QGroupBox(tr("Event panels (top to bottom)"))
         panels_layout = QVBoxLayout(panels_box)
         self.panel_table = QTableWidget(0, 2)
-        self.panel_table.setHorizontalHeaderLabels(["Panel", "Height"])
+        self.panel_table.setHorizontalHeaderLabels([tr("Panel"), tr("Height")])
         self.panel_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.panel_table.verticalHeader().setVisible(False)
         self.panel_table.setColumnWidth(1, 112)
@@ -404,8 +405,8 @@ class EventFigureComposer(QMainWindow):
         self.panel_table.itemChanged.connect(lambda _item: self._changed())
         panels_layout.addWidget(self.panel_table)
         move_row = QHBoxLayout()
-        self.up_btn = QPushButton("Move up")
-        self.down_btn = QPushButton("Move down")
+        self.up_btn = QPushButton(tr("Move up"))
+        self.down_btn = QPushButton(tr("Move down"))
         self.up_btn.clicked.connect(lambda: self._move_panel(-1))
         self.down_btn.clicked.connect(lambda: self._move_panel(1))
         move_row.addWidget(self.up_btn)
@@ -413,9 +414,9 @@ class EventFigureComposer(QMainWindow):
         panels_layout.addLayout(move_row)
         form.addWidget(panels_box)
 
-        range_box = QGroupBox("Time range (UT)")
+        range_box = QGroupBox(tr("Time range (UT)"))
         range_layout = QFormLayout(range_box)
-        self.data_range_check = QCheckBox("Use the radio data's range")
+        self.data_range_check = QCheckBox(tr("Use the radio data's range"))
         self.data_range_check.toggled.connect(self._on_range_mode)
         self.start_edit = QDateTimeEdit()
         self.end_edit = QDateTimeEdit()
@@ -425,23 +426,23 @@ class EventFigureComposer(QMainWindow):
             edit.setCalendarPopup(True)
             edit.dateTimeChanged.connect(lambda _v: self._changed())
         range_layout.addRow(self.data_range_check)
-        range_layout.addRow("Start", self.start_edit)
-        range_layout.addRow("End", self.end_edit)
+        range_layout.addRow(tr("Start", "of a range"), self.start_edit)
+        range_layout.addRow(tr("End"), self.end_edit)
         form.addWidget(range_box)
 
-        thumbs_box = QGroupBox("Thumbnails")
+        thumbs_box = QGroupBox(tr("Thumbnails"))
         thumbs_layout = QVBoxLayout(thumbs_box)
         self.thumb_table = QTableWidget(0, 3)
-        self.thumb_table.setHorizontalHeaderLabels(["Time (UT)", "Source", "Image"])
+        self.thumb_table.setHorizontalHeaderLabels([tr("Time (UT)"), tr("Source"), tr("Image")])
         self.thumb_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.thumb_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.thumb_table.verticalHeader().setVisible(False)
         self.thumb_table.setMinimumHeight(3 * 32 + 48)
         thumbs_layout.addWidget(self.thumb_table)
         thumb_buttons = QHBoxLayout()
-        self.add_thumb_btn = QPushButton("Add")
-        self.remove_thumb_btn = QPushButton("Remove")
-        self.auto_thumb_btn = QPushButton("Three across the range")
+        self.add_thumb_btn = QPushButton(tr("Add"))
+        self.remove_thumb_btn = QPushButton(tr("Remove"))
+        self.auto_thumb_btn = QPushButton(tr("Three across the range"))
         self.add_thumb_btn.clicked.connect(self._add_thumbnail)
         self.remove_thumb_btn.clicked.connect(self._remove_thumbnail)
         self.auto_thumb_btn.clicked.connect(self._auto_thumbnails)
@@ -450,9 +451,9 @@ class EventFigureComposer(QMainWindow):
         thumbs_layout.addLayout(thumb_buttons)
         form.addWidget(thumbs_box)
 
-        geo_box = QGroupBox("Geomagnetic block (its own time axis)")
+        geo_box = QGroupBox(tr("Geomagnetic block (its own time axis)"))
         geo_layout = QVBoxLayout(geo_box)
-        self.geo_check = QCheckBox("Show the geomagnetic response")
+        self.geo_check = QCheckBox(tr("Show the geomagnetic response"))
         self.geo_check.toggled.connect(lambda _on: self._changed())
         geo_layout.addWidget(self.geo_check)
         geo_row = FlowLayout(spacing=8)
@@ -466,10 +467,11 @@ class EventFigureComposer(QMainWindow):
         geo_layout.addLayout(geo_row)
         form.addWidget(geo_box)
 
-        page_box = QGroupBox("Page")
+        page_box = QGroupBox(tr("Page"))
         page_layout = QFormLayout(page_box)
         self.size_combo = QComboBox()
-        self.size_combo.addItems(list(SIZE_PRESETS) + [CUSTOM_SIZE])
+        add_values(self.size_combo, SIZE_PRESETS)
+        self.size_combo.addItem(tr("Custom", "page width"), CUSTOM_SIZE)
         self.size_combo.currentTextChanged.connect(lambda _t: self._changed())
         self.width_spin = QDoubleSpinBox()
         self.width_spin.setRange(4.0, 40.0)
@@ -478,7 +480,7 @@ class EventFigureComposer(QMainWindow):
         self.height_spin = QDoubleSpinBox()
         self.height_spin.setRange(0.0, 60.0)
         self.height_spin.setSuffix(" cm")
-        self.height_spin.setSpecialValueText("automatic")
+        self.height_spin.setSpecialValueText(tr("automatic"))
         self.height_spin.valueChanged.connect(lambda _v: self._changed())
         self.font_spin = QDoubleSpinBox()
         self.font_spin.setRange(0.5, 2.0)
@@ -486,18 +488,18 @@ class EventFigureComposer(QMainWindow):
         self.font_spin.valueChanged.connect(lambda _v: self._changed())
         self.title_edit = QLineEdit()
         self.title_edit.textChanged.connect(lambda _t: self._changed())
-        page_layout.addRow("Width", self.size_combo)
-        page_layout.addRow("Custom width", self.width_spin)
-        page_layout.addRow("Height", self.height_spin)
-        page_layout.addRow("Font scale", self.font_spin)
-        page_layout.addRow("Title", self.title_edit)
+        page_layout.addRow(tr("Width", "page width"), self.size_combo)
+        page_layout.addRow(tr("Custom width"), self.width_spin)
+        page_layout.addRow(tr("Height"), self.height_spin)
+        page_layout.addRow(tr("Font scale"), self.font_spin)
+        page_layout.addRow(tr("Title"), self.title_edit)
         form.addWidget(page_box)
 
         actions = QHBoxLayout()
-        self.fetch_btn = QPushButton("Fetch missing data")
-        self.fetch_btn.setToolTip("Download what the chosen panels and thumbnails need and is not loaded yet.")
+        self.fetch_btn = QPushButton(tr("Fetch missing data"))
+        self.fetch_btn.setToolTip(tr("Download what the chosen panels and thumbnails need and is not loaded yet."))
         self.fetch_btn.clicked.connect(self.fetch_missing)
-        self.export_btn = QPushButton("Export…")
+        self.export_btn = QPushButton(tr("Export…"))
         self.export_btn.clicked.connect(self.export_figure)
         actions.addWidget(self.fetch_btn)
         actions.addWidget(self.export_btn)
@@ -571,7 +573,7 @@ class EventFigureComposer(QMainWindow):
             self.geo_check.setChecked(spec.geomagnetic.enabled)
             for key, check in self.geo_panel_checks.items():
                 check.setChecked(key in spec.geomagnetic.panels)
-            self.size_combo.setCurrentText(spec.size_preset if spec.size_preset in SIZE_PRESETS else CUSTOM_SIZE)
+            select_value(self.size_combo, spec.size_preset if spec.size_preset in SIZE_PRESETS else CUSTOM_SIZE)
             self.width_spin.setValue(spec.custom_width_cm)
             self.height_spin.setValue(spec.custom_height_cm or 0.0)
             self.font_spin.setValue(spec.font_scale)
@@ -583,7 +585,7 @@ class EventFigureComposer(QMainWindow):
     def _append_panel_row(self, panel: PanelSpec) -> None:
         row = self.panel_table.rowCount()
         self.panel_table.insertRow(row)
-        item = QTableWidgetItem(PANEL_LABELS.get(panel.key, panel.key))
+        item = QTableWidgetItem(tr(PANEL_LABELS.get(panel.key, panel.key)))
         item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
         item.setCheckState(Qt.Checked if panel.enabled else Qt.Unchecked)
         item.setData(Qt.UserRole, panel.key)
@@ -623,7 +625,7 @@ class EventFigureComposer(QMainWindow):
             combo = self.thumb_table.cellWidget(row, 1)
             thumbs.append(ThumbnailSpec(_py(edit.dateTime()), combo.currentText()))
         use_data = self.data_range_check.isChecked()
-        preset = self.size_combo.currentText()
+        preset = str(self.size_combo.currentData())
         return EventFigureSpec(
             panels=panels,
             start=None if use_data else _py(self.start_edit.dateTime()),
@@ -644,7 +646,7 @@ class EventFigureComposer(QMainWindow):
         if self._syncing:
             return
         self.state.set_spec(self.current_spec())
-        self.width_spin.setEnabled(self.size_combo.currentText() == CUSTOM_SIZE)
+        self.width_spin.setEnabled(self.size_combo.currentData() == CUSTOM_SIZE)
         self._refresh_thumb_status()
         self._preview_timer.start()
 
@@ -697,11 +699,11 @@ class EventFigureComposer(QMainWindow):
             when = _py(edit.dateTime())
             loaded = loaded_thumbnail(self.main, when)
             if loaded is not None:
-                text = f"loaded: {loaded.label}"
+                text = tr("loaded: {name}").format(name=loaded.label)
             elif thumb_key(combo.currentText(), when) in self.state.thumbs:
-                text = "Helioviewer (cached)"
+                text = tr("Helioviewer (cached)")
             else:
-                text = "missing — Fetch"
+                text = tr("missing — Fetch")
             item = self.thumb_table.item(row, 2)
             if item is not None:
                 item.setText(text)
@@ -716,7 +718,7 @@ class EventFigureComposer(QMainWindow):
         try:
             self.figure = self.build_figure()
         except Exception as exc:
-            self.status_label.setText(f"Preview failed: {exc}")
+            self.status_label.setText(tr("Preview failed: {error}").format(error=exc))
             return
         canvas = FigureCanvas(self.figure)
         width, height = self.figure.get_size_inches()
@@ -744,7 +746,7 @@ class EventFigureComposer(QMainWindow):
         need_goes = "goes" in enabled and not data.goes
         thumbs = missing_thumbnails(self.main, spec, self.state)
         if not (need_sep or need_goes or thumbs):
-            self.status_label.setText("Nothing is missing.")
+            self.status_label.setText(tr("Nothing is missing."))
             return
         from src.ui.space_weather.geomagnetic_controller import space_weather_cache_dir
 
@@ -767,7 +769,7 @@ class EventFigureComposer(QMainWindow):
         _LIVE.add((thread, worker))
         self._thread, self._worker = thread, worker
         self.fetch_btn.setEnabled(False)
-        self.fetch_btn.setText("Fetching…")
+        self.fetch_btn.setText(tr("Fetching…"))
         thread.start()
 
     @Slot(object)
@@ -782,13 +784,13 @@ class EventFigureComposer(QMainWindow):
             self.state.goes_for = (base_utc, start, end)
         self.state.thumbs.update(result.get("thumbs") or {})
         errors = result.get("errors") or []
-        self.status_label.setText("Fetched." if not errors else "Fetched, with problems: " + "; ".join(errors))
+        self.status_label.setText(tr("Fetched.") if not errors else tr("Fetched, with problems: {errors}").format(errors="; ".join(errors)))
         self._refresh_thumb_status()
         self.render_preview()
 
     @Slot(str)
     def _on_fetch_failed(self, message: str) -> None:
-        self.status_label.setText(f"Fetch failed: {message}")
+        self.status_label.setText(tr("Fetch failed: {message}").format(message=message))
 
     @Slot()
     def _on_thread_finished(self) -> None:
@@ -801,21 +803,21 @@ class EventFigureComposer(QMainWindow):
         if thread is not None:
             thread.deleteLater()
         self.fetch_btn.setEnabled(True)
-        self.fetch_btn.setText("Fetch missing data")
+        self.fetch_btn.setText(tr("Fetch missing data"))
 
     # --------------------------------------------------------------- export
     def export_figure(self) -> None:
         default = "event_figure.pdf"
-        path, _filter = QFileDialog.getSaveFileName(self, "Export Event Figure", default, FIGURE_EXPORT_FILTERS)
+        path, _filter = QFileDialog.getSaveFileName(self, tr("Export Event Figure"), default, FIGURE_EXPORT_FILTERS)
         if not path:
             return
         path, _ext = resolve_export_path(path, _filter, FIGURE_EXPORT_FILTERS)
         try:
             save_figure(self.build_figure(), path, tight=True)
         except Exception as exc:
-            QMessageBox.critical(self, "Export Event Figure", f"Could not save the figure:\n{exc}")
+            QMessageBox.critical(self, tr("Export Event Figure"), tr("Could not save the figure:\n{error}").format(error=exc))
             return
-        self.status_label.setText(f"Saved {path}")
+        self.status_label.setText(tr("Saved {path}").format(path=path))
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
         self._preview_timer.stop()
