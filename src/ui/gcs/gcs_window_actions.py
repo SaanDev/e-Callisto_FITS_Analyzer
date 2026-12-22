@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from src.backend.gcs.gcs_model import GCSParameters
 from src.ui.gcs.gcs_viewpoint_panel import _qdatetime_utc
+from src.ui.common.gui_shared import fit_window_to_screen
 
 #: Model keys, as in ``src.ui.gcs.gcs_fitting_window`` (not imported: it imports this module).
 _GCS = "gcs"
@@ -390,7 +391,7 @@ class GCSWindowActions:
     def _show_fitting_guide(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("GCS fitting workflow")
-        dialog.resize(680, 590)
+        fit_window_to_screen(dialog, 680, 590)
         layout = QVBoxLayout(dialog)
         text = QTextBrowser()
         text.setOpenExternalLinks(True)

@@ -42,7 +42,6 @@ class SessionHeader(QWidget):
         self.combo.setToolTip("The named analysis session (lane) shown in this window. Manage sessions in the main window.")
         layout.addWidget(self.label)
         layout.addWidget(self.combo)
-        layout.addStretch(1)
         self._syncing = False
         self.combo.currentIndexChanged.connect(self._on_changed)
         self.setVisible(False)

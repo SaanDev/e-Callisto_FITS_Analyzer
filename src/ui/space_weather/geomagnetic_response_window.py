@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
-from src.ui.common.gui_shared import resolve_export_path
+from src.ui.common.gui_shared import fit_window_to_screen, resolve_export_path
 from src.backend.space_weather.geomagnetic_context import context_csv_rows
 from src.backend.space_weather.geomagnetic_figures import (
     DEFAULT_GEO_PANELS,
@@ -118,6 +118,14 @@ def save_panel_choice(panels: list[str]) -> None:
         pass
 
 
+def shorten_note(note: str, limit: int = 110) -> str:
+    """One line of a source note, cut at a word when it is longer than *limit*."""
+    text = " ".join(str(note).split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:(") + "…"
+
+
 class GeomagneticResponseWindow(QMainWindow):
     """Every panel of the response, bound to the main window's controller."""
 
@@ -137,12 +145,7 @@ class GeomagneticResponseWindow(QMainWindow):
             theme.themeChanged.connect(self._on_theme_changed)
         self._sync_event()
         self.render()
-        try:
-            from src.ui.common.gui_shared import fit_window_to_screen
-
-            fit_window_to_screen(self, 1100, 900)
-        except Exception:
-            self.resize(1100, 900)
+        fit_window_to_screen(self, 1100, 900)
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self) -> None:
@@ -251,6 +254,7 @@ class GeomagneticResponseWindow(QMainWindow):
             )
             self.canvas.draw_idle()
             self.notes_label.setText("")
+            self.notes_label.setToolTip("")
             return
         axes = self.figure.subplots(rows, 1, sharex=True, squeeze=False)[:, 0]
         draw_geomagnetic_panels(
@@ -260,7 +264,10 @@ class GeomagneticResponseWindow(QMainWindow):
             palette=palette,
         )
         self.canvas.draw_idle()
-        self.notes_label.setText("  ·  ".join(context.notes))
+        # A failed download can carry a whole traceback line; the full text is
+        # in the tooltip, so it never takes the space of the plots.
+        self.notes_label.setText("  ·  ".join(shorten_note(note) for note in context.notes))
+        self.notes_label.setToolTip("\n\n".join(context.notes))
 
     def _on_theme_changed(self, _dark: bool = False) -> None:
         self.render()

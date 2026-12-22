@@ -236,6 +236,7 @@ from src.backend.session.view_config import (
     parse_view_config_json,
     upsert_display_range_preset,
 )
+from src.ui.widgets.responsive import ToolbarFitter
 from src.ui.widgets.accelerated_plot_widget import (
     AcceleratedPlotWidget,
 )
@@ -2973,6 +2974,8 @@ class MainWindow(QMainWindow):
         self.cite_software_button.setToolTip("Open the citation window for this software")
         self.cite_software_button.clicked.connect(self.open_citation_dialog)
         tb.addWidget(self.cite_software_button)
+        # Smaller icons on narrow windows, so no button hides behind the overflow arrow.
+        tb.installEventFilter(ToolbarFitter(tb, sizes=(36, 32, 28, 24)))
 
         # Initial enable/disable states
         self._sync_toolbar_enabled_states()

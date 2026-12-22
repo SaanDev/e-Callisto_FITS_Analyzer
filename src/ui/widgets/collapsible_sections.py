@@ -172,6 +172,30 @@ def _repolish(widget: QWidget) -> None:
     widget.update()
 
 
+def card_panel_qss(dark: bool, panel: str, content: str) -> str:
+    """Style of a scrolling side panel of section cards.
+
+    ``panel`` and ``content`` are the object names of the ``QScrollArea`` and of
+    the widget in it. The tool windows' side panels share it, so they read as one
+    family in both themes and in the classic view.
+    """
+    if dark:
+        back, card, line, hover, text = "#111821", "#18202b", "#2a3646", "#26313f", "#e6ecf5"
+    else:
+        back, card, line, hover, text = "#f1f5fa", "#ffffff", "#e3e9f1", "#f2f5f9", "#1b2532"
+    return f"""
+        QScrollArea#{panel}, QWidget#{content} {{ background: {back}; border: none; }}
+        QWidget#CollapsibleSection {{ background: {card}; border: 1px solid {line}; border-radius: 10px; }}
+        QWidget#SectionBody {{ background: transparent; }}
+        QToolButton#SectionHeader {{
+            background: transparent; border: none; border-radius: 10px; padding: 8px 12px;
+            text-align: left; font-size: 14px; font-weight: 600; color: {text};
+        }}
+        QToolButton#SectionHeader:hover {{ background: {hover}; }}
+        QGroupBox[sectionBody="true"] {{ background: transparent; border: none; margin: 0px; padding: 0px; }}
+    """
+
+
 # -----------------------------
 # Working with wrapped group boxes
 # -----------------------------

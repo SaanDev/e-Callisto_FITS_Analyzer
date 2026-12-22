@@ -37,6 +37,7 @@ from src.backend.radio.batch_processing import (
 )
 from src.backend.session.view_config import parse_view_config_json
 from src.ui.app.gui_workers import BatchProcessWorker
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 class BatchProcessingDialog(QDialog):
@@ -64,7 +65,7 @@ class BatchProcessingDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Batch FIT Processing")
-        self.resize(760, 360)
+        fit_window_to_screen(self, 760, 360)
 
         self._cmap_name_provider = cmap_name_provider
         self._cold_digits_provider = cold_digits_provider

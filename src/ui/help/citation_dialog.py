@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 RECOMMENDED_CITATION_TEXT = (
@@ -50,7 +51,7 @@ class CitationDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Cite this Software")
-        self.resize(760, 560)
+        fit_window_to_screen(self, 760, 560)
         self._build_ui()
 
     def _build_ui(self):

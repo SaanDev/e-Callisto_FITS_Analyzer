@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.widgets.responsive import flow_row, labelled
 from src.ui.cme.cme_launcher import LaunchResult, launch_cme_helper
 from src.ui.cme.cme_helper_client import CMEHelperClient, HelperOpenResult
 from src.ui.common.url_opener import OpenResult, open_url_robust
@@ -300,7 +301,6 @@ class CMEViewer(QMainWindow):
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
-        date_layout = QHBoxLayout()
         self.year_combo = QComboBox()
         self.month_combo = QComboBox()
         self.day_combo = QComboBox()
@@ -317,16 +317,17 @@ class CMEViewer(QMainWindow):
             self.day_combo.addItem(f"{d:02d}")
         self.day_combo.setCurrentText(f"{datetime.now().day:02d}")
 
-        date_layout.addWidget(QLabel("Year:"))
-        date_layout.addWidget(self.year_combo)
-        date_layout.addWidget(QLabel("Month:"))
-        date_layout.addWidget(self.month_combo)
-        date_layout.addWidget(QLabel("Day:"))
-        date_layout.addWidget(self.day_combo)
-
         self.search_btn = QPushButton("Search")
-        date_layout.addWidget(self.search_btn)
-        layout.addLayout(date_layout)
+        self.search_btn.setProperty("primary", True)
+        layout.addWidget(
+            flow_row(
+                labelled("Year:", self.year_combo),
+                labelled("Month:", self.month_combo),
+                labelled("Day:", self.day_combo),
+                self.search_btn,
+                spacing=10,
+            )
+        )
 
         self.progress = QProgressBar()
         layout.addWidget(self.progress)

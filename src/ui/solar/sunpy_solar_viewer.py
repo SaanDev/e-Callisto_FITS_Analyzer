@@ -70,6 +70,7 @@ from src.backend.solar.sunpy_archive import (
 )
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
 from src.ui.solar.sunpy_plot_window import SunPyPlotWindow
+from src.ui.widgets.responsive import flow_row
 from src.version import APP_NAME, APP_ORG
 
 
@@ -457,21 +458,25 @@ class SunPySolarViewer(QMainWindow):
 
         row += 1
         qlayout.addWidget(QLabel("Start (UTC)"), row, 0)
-        qlayout.addWidget(self.start_dt_edit, row, 1, 1, 2)
-        qlayout.addWidget(QLabel("End (UTC)"), row, 3)
-        qlayout.addWidget(self.end_dt_edit, row, 4, 1, 2)
+        qlayout.addWidget(self.start_dt_edit, row, 1)
+        qlayout.addWidget(QLabel("End (UTC)"), row, 2)
+        qlayout.addWidget(self.end_dt_edit, row, 3)
+        qlayout.addWidget(QLabel("Max Records"), row, 4)
+        qlayout.addWidget(self.max_records_spin, row, 5)
+        for column in (1, 3, 5):
+            qlayout.setColumnStretch(column, 1)
 
         row += 1
-        qlayout.addWidget(QLabel("Max Records"), row, 0)
-        qlayout.addWidget(self.max_records_spin, row, 1)
-        qlayout.addWidget(self.search_btn, row, 2)
-        qlayout.addWidget(self.retry_btn, row, 3)
-        qlayout.addWidget(self.open_cache_btn, row, 4, 1, 2)
-
-        row += 1
-        qlayout.addWidget(self.cache_size_label, row, 0, 1, 2)
-        qlayout.addWidget(self.use_analyzer_btn, row, 2, 1, 2)
-        qlayout.addWidget(self.clear_cache_btn, row, 4, 1, 2)
+        self.search_btn.setProperty("primary", True)
+        actions_row = flow_row(
+            self.search_btn,
+            self.retry_btn,
+            self.use_analyzer_btn,
+            self.open_cache_btn,
+            self.clear_cache_btn,
+            self.cache_size_label,
+        )
+        qlayout.addWidget(actions_row, row, 0, 1, 8)
 
         self.progress = QProgressBar()
         self.progress.setVisible(False)

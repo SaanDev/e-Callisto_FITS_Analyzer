@@ -54,6 +54,7 @@ from src.ui.downloads.archive_stations import (
     StationComboBinding,
 )
 from src.ui.radio.burst_list_tab import BurstListTab
+from src.ui.widgets.responsive import FlowLayout, flow_row, labelled
 from src.version import APP_NAME, APP_ORG
 
 from PySide6.QtCore import (
@@ -1108,13 +1109,16 @@ class CallistoDownloaderApp(QDialog):
 
     def init_ui(self):
         layout = QVBoxLayout()
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(8)
-        layout.addLayout(self._build_server_row())
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(6)
+        server_picker, server_failure_row = self._build_server_row()
 
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("DownloaderTabs")
         self.tabs.setDocumentMode(True)
+        # The server applies to every tab, so it sits beside them; its failures
+        # get a line of their own, which takes no room while there is none.
+        self.tabs.setCornerWidget(server_picker, Qt.TopRightCorner)
         self.tabs.addTab(self._build_single_station_tab(), "Single Station")
         self.tabs.addTab(self._build_event_tab(), "Multi-Station Event")
         self.tabs.addTab(self._build_spectral_overview_tab(), "Spectral Overview")
@@ -1129,7 +1133,8 @@ class CallistoDownloaderApp(QDialog):
         self.burst_list_tab.busy_changed.connect(self._set_burst_running)
         self.burst_list_tab.idle.connect(self._burst_work_finished)
         self.tabs.addTab(self.burst_list_tab, "Burst List")
-        layout.addWidget(self.tabs)
+        layout.addWidget(server_failure_row)
+        layout.addWidget(self.tabs, 1)
         layout.addLayout(self._build_cache_footer())
         self.setLayout(layout)
         self._apply_downloader_style()
@@ -1137,10 +1142,8 @@ class CallistoDownloaderApp(QDialog):
     # -----------------------------
     # FITS server selection
     # -----------------------------
-    def _build_server_row(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(8)
-
+    def _build_server_row(self) -> tuple[QWidget, QWidget]:
+        """The server picker, and the line that reports a server's failure."""
         self.server_combo = QComboBox(self)
         self.server_combo.setObjectName("DownloaderServerCombo")
         self.server_combo.setToolTip(
@@ -1161,12 +1164,14 @@ class CallistoDownloaderApp(QDialog):
         self.server_retry_btn.setVisible(False)
         self.server_retry_btn.clicked.connect(self._retry_after_server_failure)
 
-        row.addWidget(QLabel("Server:", self))
-        row.addWidget(self.server_combo)
+        picker = labelled("Server:", self.server_combo, self)
+        failure_row = QWidget(self)
+        row = QHBoxLayout(failure_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
         row.addWidget(self.server_failure_label, 1)
         row.addWidget(self.server_retry_btn)
-        row.addStretch(0)
-        return row
+        return picker, failure_row
 
     def archive_source_id(self) -> str:
         return self._archive_source_id
@@ -1311,8 +1316,8 @@ class CallistoDownloaderApp(QDialog):
             return
 
         available = screen.availableGeometry()
-        width = min(1540, max(760, int(available.width() * 0.94)), available.width())
-        height = min(980, max(560, int(available.height() * 0.90)), available.height())
+        width = min(1540, int(available.width() * 0.94))
+        height = min(980, int(available.height() * 0.90))
         self.setMinimumSize(min(640, width), min(480, height))
         self.resize(width, height)
         self.move(
@@ -1366,7 +1371,8 @@ class CallistoDownloaderApp(QDialog):
             muted = "#9db0c9"
             hover = "#29364a"
             accent = "#4ea3ff"
-            accent_pressed = "#2f83d8"
+            accent_pressed = "#7dbbff"
+            on_accent = "#0b1622"
             accent_soft = "#1f3650"
         else:
             page_bg = "#f4f7fc"
@@ -1379,6 +1385,7 @@ class CallistoDownloaderApp(QDialog):
             hover = "#ecf3ff"
             accent = "#146fda"
             accent_pressed = "#0f5fba"
+            on_accent = "#ffffff"
             accent_soft = "#e8f2ff"
 
         self.setStyleSheet(
@@ -1395,10 +1402,10 @@ class CallistoDownloaderApp(QDialog):
                 qproperty-drawBase: 0;
             }}
             QTabWidget#DownloaderTabs QTabBar::tab {{
-                min-height: 30px;
-                min-width: 150px;
-                padding: 6px 18px;
-                margin-right: 6px;
+                min-height: 22px;
+                min-width: 96px;
+                padding: 4px 14px;
+                margin-right: 5px;
                 border: 1px solid {border};
                 border-radius: 8px;
                 background: {surface_bg};
@@ -1421,8 +1428,8 @@ class CallistoDownloaderApp(QDialog):
                 background: {surface_bg};
                 border: 1px solid {border};
                 border-radius: 8px;
-                margin-top: 12px;
-                padding: 10px;
+                margin-top: 11px;
+                padding: 6px;
                 font-weight: 600;
             }}
             QGroupBox#DownloaderSection::title {{
@@ -1445,7 +1452,7 @@ class CallistoDownloaderApp(QDialog):
             QPushButton#PrimaryDownloaderButton {{
                 background: {accent};
                 border-color: {accent};
-                color: #ffffff;
+                color: {on_accent};
                 font-weight: 600;
             }}
             QPushButton#PrimaryDownloaderButton:hover {{
@@ -1471,14 +1478,12 @@ class CallistoDownloaderApp(QDialog):
         page = QWidget(self)
         page.setObjectName("DownloaderTabPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(2, 10, 2, 2)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setSpacing(6)
 
         # ---- Parameters
         param_group = QGroupBox("Observation Parameters")
         param_group.setObjectName("DownloaderSection")
-        param_layout = QHBoxLayout()
-        param_layout.setSpacing(8)
 
         self.date_edit = QDateEdit(QDate.currentDate())
         self.date_edit.setCalendarPopup(True)
@@ -1499,14 +1504,16 @@ class CallistoDownloaderApp(QDialog):
         self.show_button.setObjectName("PrimaryDownloaderButton")
         self.show_button.clicked.connect(self.show_available_fits)
 
-        param_layout.addWidget(QLabel("Date:"))
-        param_layout.addWidget(self.date_edit)
-        param_layout.addWidget(QLabel("Station:"))
-        param_layout.addWidget(self.station_dropdown)
-        param_layout.addWidget(self.show_button)
         param_column = QVBoxLayout()
         param_column.setSpacing(4)
-        param_column.addLayout(param_layout)
+        param_column.addWidget(
+            flow_row(
+                labelled("Date:", self.date_edit),
+                labelled("Station:", self.station_dropdown),
+                self.show_button,
+                spacing=12,
+            )
+        )
         param_column.addWidget(self.single_station_status)
         param_group.setLayout(param_column)
         self._request_single_stations()
@@ -1521,18 +1528,16 @@ class CallistoDownloaderApp(QDialog):
         self.file_tree.setHeaderLabels(["File", "UTC Time"])
         self.file_tree.setRootIsDecorated(True)
         self.file_tree.setUniformRowHeights(True)
+        self.file_tree.header().setStretchLastSection(False)
         self.file_tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.file_tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.file_tree.itemChanged.connect(self._on_file_tree_item_changed)
         self.file_tree.currentItemChanged.connect(self._emit_file_selected)
-        file_layout.addWidget(self.file_tree)
+        self.file_tree.setMinimumHeight(90)
+        file_layout.addWidget(self.file_tree, 1)
         file_group.setLayout(file_layout)
 
-        # ---- Actions
-        action_group = QGroupBox("Actions")
-        action_group.setObjectName("DownloaderSection")
-        action_layout = QHBoxLayout()
-        action_layout.setSpacing(8)
+        # ---- Actions on the files ticked above, in the same card
 
         self.select_all_btn = QPushButton("Select All")
         self.deselect_all_btn = QPushButton("Deselect All")
@@ -1548,9 +1553,13 @@ class CallistoDownloaderApp(QDialog):
         self.compare_button.clicked.connect(self.handle_compare)
         self.import_button.clicked.connect(self.handle_import)
 
-        for b in [self.select_all_btn, self.deselect_all_btn, self.download_btn, self.preview_btn, self.compare_button, self.import_button]:
-            action_layout.addWidget(b)
-        action_group.setLayout(action_layout)
+        self.import_button.setObjectName("PrimaryDownloaderButton")
+        file_layout.addWidget(
+            flow_row(
+                self.select_all_btn, self.deselect_all_btn, self.preview_btn,
+                self.download_btn, self.compare_button, self.import_button,
+            )
+        )
 
         # ---- Progress bar
         self.progress_bar = QProgressBar()
@@ -1561,8 +1570,7 @@ class CallistoDownloaderApp(QDialog):
         self.status_label.setWordWrap(True)
 
         layout.addWidget(param_group)
-        layout.addWidget(file_group)
-        layout.addWidget(action_group)
+        layout.addWidget(file_group, 1)
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.status_label)
         return page
@@ -1571,13 +1579,13 @@ class CallistoDownloaderApp(QDialog):
         page = QWidget(self)
         page.setObjectName("DownloaderTabPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(2, 10, 2, 2)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setSpacing(6)
 
         station_group = QGroupBox("Stations")
         station_group.setObjectName("DownloaderSection")
-        station_group.setMinimumWidth(280)
-        station_group.setMaximumWidth(360)
+        station_group.setMinimumWidth(210)
+        station_group.setMaximumWidth(340)
         station_layout = QVBoxLayout(station_group)
         station_layout.setSpacing(8)
         self.event_station_filter = QLineEdit(self)
@@ -1585,7 +1593,7 @@ class CallistoDownloaderApp(QDialog):
         self.event_station_filter.textChanged.connect(self._filter_event_stations)
         self.event_station_list = QListWidget(self)
         self.event_station_list.setObjectName("EventStationList")
-        self.event_station_list.setMinimumHeight(260)
+        self.event_station_list.setMinimumHeight(110)
         self.event_station_list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.event_station_list.itemChanged.connect(self._on_event_station_item_changed)
         self.event_station_loader = ArchiveStationLoader(self, source_id=self._archive_source_id)
@@ -1607,9 +1615,7 @@ class CallistoDownloaderApp(QDialog):
 
         window_group = QGroupBox("Event Window")
         window_group.setObjectName("DownloaderSection")
-        window_layout = QGridLayout(window_group)
-        window_layout.setHorizontalSpacing(8)
-        window_layout.setVerticalSpacing(8)
+        window_layout = FlowLayout(window_group, spacing=8)
         now = QDateTime.currentDateTimeUtc()
         self.event_start_dt_edit = QDateTimeEdit(now.addSecs(-3600), self)
         self.event_stop_dt_edit = QDateTimeEdit(now, self)
@@ -1621,17 +1627,13 @@ class CallistoDownloaderApp(QDialog):
         self.event_search_btn = QPushButton("Search Matching FITS")
         self.event_search_btn.setObjectName("PrimaryDownloaderButton")
         self.event_search_btn.clicked.connect(self.search_event_fits)
-        window_layout.addWidget(QLabel("Start (UTC):"), 0, 0)
-        window_layout.addWidget(self.event_start_dt_edit, 0, 1)
-        window_layout.addWidget(QLabel("Stop (UTC):"), 1, 0)
-        window_layout.addWidget(self.event_stop_dt_edit, 1, 1)
-        window_layout.addWidget(self.event_search_btn, 0, 2, 2, 1)
-        window_layout.setColumnStretch(1, 1)
+        window_layout.addWidget(labelled("Start (UTC):", self.event_start_dt_edit))
+        window_layout.addWidget(labelled("Stop (UTC):", self.event_stop_dt_edit))
+        window_layout.addWidget(self.event_search_btn)
 
         results_group = QGroupBox("Matching FITS Files")
         results_group.setObjectName("DownloaderSection")
         results_layout = QVBoxLayout(results_group)
-        results_layout.setContentsMargins(10, 12, 10, 10)
         self.event_results_table = QTableWidget(0, 5, self)
         self.event_results_table.setObjectName("EventResultsTable")
         self.event_results_table.setHorizontalHeaderLabels(["", "Station", "UTC Time", "Filename", "Receiver"])
@@ -1646,29 +1648,26 @@ class CallistoDownloaderApp(QDialog):
         self.event_results_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.event_results_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
         self.event_results_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        results_layout.addWidget(self.event_results_table)
+        self.event_results_table.setMinimumHeight(90)
+        results_layout.addWidget(self.event_results_table, 1)
 
-        action_group = QGroupBox("Actions")
-        action_group.setObjectName("DownloaderSection")
-        action_layout = QHBoxLayout(action_group)
-        action_layout.setSpacing(8)
         self.event_select_all_results_btn = QPushButton("Select All")
         self.event_clear_results_btn = QPushButton("Clear Selection")
         self.event_download_btn = QPushButton("Download Selected")
-        self.event_download_btn.setObjectName("PrimaryDownloaderButton")
         self.event_import_btn = QPushButton("Import")
+        self.event_import_btn.setObjectName("PrimaryDownloaderButton")
         self.event_compare_btn = QPushButton("Compare")
         self.event_select_all_results_btn.clicked.connect(self.select_all_event_results)
         self.event_clear_results_btn.clicked.connect(self.clear_event_results_selection)
         self.event_download_btn.clicked.connect(self.download_selected_event_files)
         self.event_import_btn.clicked.connect(self.import_selected_event_files)
         self.event_compare_btn.clicked.connect(self.compare_selected_event_files)
-        action_layout.addWidget(self.event_select_all_results_btn)
-        action_layout.addWidget(self.event_clear_results_btn)
-        action_layout.addWidget(self.event_download_btn)
-        action_layout.addWidget(self.event_import_btn)
-        action_layout.addWidget(self.event_compare_btn)
-        action_layout.addStretch(1)
+        results_layout.addWidget(
+            flow_row(
+                self.event_select_all_results_btn, self.event_clear_results_btn, self.event_download_btn,
+                self.event_compare_btn, self.event_import_btn,
+            )
+        )
 
         self.event_progress_bar = QProgressBar(self)
         self.event_progress_bar.setVisible(False)
@@ -1683,7 +1682,6 @@ class CallistoDownloaderApp(QDialog):
         right_layout.setSpacing(8)
         right_layout.addWidget(window_group, 0)
         right_layout.addWidget(results_group, 1)
-        right_layout.addWidget(action_group, 0)
         right_layout.addWidget(self.event_progress_bar, 0)
         right_layout.addWidget(self.event_status_label, 0)
 
@@ -1700,14 +1698,13 @@ class CallistoDownloaderApp(QDialog):
         page = QWidget(self)
         page.setObjectName("DownloaderTabPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(2, 10, 2, 2)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setSpacing(6)
 
         controls_group = QGroupBox("Full-Day Spectral Overview")
         controls_group.setObjectName("DownloaderSection")
-        controls_layout = QGridLayout(controls_group)
-        controls_layout.setHorizontalSpacing(8)
-        controls_layout.setVerticalSpacing(8)
+        controls_layout = QVBoxLayout(controls_group)
+        controls_layout.setSpacing(6)
 
         self.overview_date_edit = QDateEdit(QDate.currentDate(), self)
         self.overview_date_edit.setCalendarPopup(True)
@@ -1740,25 +1737,26 @@ class CallistoDownloaderApp(QDialog):
         self.overview_cancel_btn.clicked.connect(self.cancel_spectral_overview)
         self.overview_export_btn.clicked.connect(self.export_spectral_overview)
 
-        controls_layout.addWidget(QLabel("Date (UTC):", self), 0, 0)
-        controls_layout.addWidget(self.overview_date_edit, 0, 1)
-        controls_layout.addWidget(QLabel("Station:", self), 0, 2)
-        controls_layout.addWidget(self.overview_station_dropdown, 0, 3, 1, 3)
-        controls_layout.addWidget(self.overview_station_status, 1, 0, 1, 6)
-        controls_layout.addWidget(QLabel("Focus code:", self), 2, 0)
-        controls_layout.addWidget(self.overview_focus_combo, 2, 1)
-        controls_layout.addWidget(self.overview_generate_btn, 2, 2, 1, 2)
-        controls_layout.addWidget(self.overview_cancel_btn, 2, 4)
-        controls_layout.addWidget(self.overview_export_btn, 2, 5)
-        controls_layout.setColumnStretch(3, 1)
+        controls_layout.addWidget(
+            flow_row(
+                labelled("Date (UTC):", self.overview_date_edit),
+                labelled("Station:", self.overview_station_dropdown),
+                labelled("Focus code:", self.overview_focus_combo),
+                self.overview_generate_btn,
+                self.overview_cancel_btn,
+                self.overview_export_btn,
+                spacing=8,
+            )
+        )
+        controls_layout.addWidget(self.overview_station_status)
 
         self.overview_progress_bar = QProgressBar(self)
         self.overview_progress_bar.setVisible(False)
         self.overview_status_label = QLabel(self._OVERVIEW_READY_TEXT, self)
         self.overview_status_label.setObjectName("DownloaderStatusLabel")
         self.overview_status_label.setWordWrap(True)
-        controls_layout.addWidget(self.overview_progress_bar, 3, 0, 1, 6)
-        controls_layout.addWidget(self.overview_status_label, 4, 0, 1, 6)
+        controls_layout.addWidget(self.overview_progress_bar)
+        controls_layout.addWidget(self.overview_status_label)
 
         plot_group = QGroupBox("Overview Preview")
         plot_group.setObjectName("DownloaderSection")
@@ -1779,7 +1777,7 @@ class CallistoDownloaderApp(QDialog):
         placeholder_ax.axis("off")
         placeholder_ax.text(
             0.5,
-            0.5,
+            0.9,
             "Generated spectral overview will appear here.",
             ha="center",
             va="center",

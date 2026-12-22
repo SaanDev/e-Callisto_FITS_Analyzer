@@ -41,6 +41,7 @@ from src.ui.radio.dialogs.analyze_dialog import AnalyzeDialog
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.radio.dialogs.session_header import SessionHeader
 from src.ui.common.mpl_style import style_axes
+from src.ui.widgets.responsive import flow_row
 from src.version import APP_NAME, APP_VERSION
 
 class MaxIntensityPlotDialog(QDialog):
@@ -62,7 +63,7 @@ class MaxIntensityPlotDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle(self._WINDOW_TITLE)
-        fit_window_to_screen(self, 1000, 700)
+        fit_window_to_screen(self, 1000, 700, grow_fraction=0.6)
         self.filename = filename
         self._session_name = ""
         self.session_header = SessionHeader(self)
@@ -109,9 +110,8 @@ class MaxIntensityPlotDialog(QDialog):
         self.analyze_button = QPushButton("Analyze Burst")
         self.select_button.setToolTip("Use Lasso tool to select points to remove")
         self.remove_button.setToolTip("Remove previously selected outliers")
-        self.select_button.setMinimumWidth(150)
-        self.remove_button.setMinimumWidth(150)
-        self.analyze_button.setMinimumWidth(150)
+        self.analyze_button.setToolTip("Fit the points and estimate the shock parameters in the Analyzer")
+        self.analyze_button.setProperty("primary", True)
         self.select_button.clicked.connect(self.activate_lasso)
         self.remove_button.clicked.connect(self.remove_selected_outliers)
         self.fundamental_radio.toggled.connect(self._on_mode_toggled)
@@ -130,15 +130,19 @@ class MaxIntensityPlotDialog(QDialog):
         self.ridge_start_button.toggled.connect(self._on_ridge_start_toggled)
 
         # Layouts
-        button_layout = QHBoxLayout()
-        button_layout.addWidget(self.select_button)
-        button_layout.addWidget(self.remove_button)
-        button_layout.addWidget(self.track_ridge_button)
-        button_layout.addWidget(self.ridge_start_button)
-        button_layout.addWidget(self.fundamental_radio)
-        button_layout.addWidget(self.harmonic_radio)
-        button_layout.addWidget(self.analyze_button)
-        button_layout.addStretch()
+        # One wrapping row, in the order of the work: session, clean up, track, lane
+        # type, analyse. Nothing is squeezed on a narrow screen.
+        self.control_row = flow_row(
+            self.session_header,
+            self.select_button,
+            self.remove_button,
+            self.track_ridge_button,
+            self.ridge_start_button,
+            self.fundamental_radio,
+            self.harmonic_radio,
+            self.analyze_button,
+            spacing=8,
+        )
 
         # Status bar
         self.status = QStatusBar()
@@ -181,9 +185,8 @@ class MaxIntensityPlotDialog(QDialog):
         # Main Layout
         layout = QVBoxLayout()
         layout.setMenuBar(menubar)
-        layout.addWidget(self.session_header)
-        layout.addLayout(button_layout)
-        layout.addWidget(self.canvas)
+        layout.addWidget(self.control_row)
+        layout.addWidget(self.canvas, 1)
         layout.addWidget(self.status)
         self.setLayout(layout)
 

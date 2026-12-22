@@ -71,6 +71,7 @@ from src.backend.common.event_figure import (
 )
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
 from src.ui.common.gui_shared import resolve_export_path
+from src.ui.widgets.responsive import FlowLayout
 from src.backend.solar.helioviewer import THUMBNAIL_SOURCES, thumbnail_source
 from src.backend.space_weather.geomagnetic_figures import GEO_PANELS
 
@@ -398,7 +399,8 @@ class EventFigureComposer(QMainWindow):
         self.panel_table.setHorizontalHeaderLabels(["Panel", "Height"])
         self.panel_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.panel_table.verticalHeader().setVisible(False)
-        self.panel_table.setMinimumHeight(len(PANEL_LABELS) * 32 + 30)
+        self.panel_table.setColumnWidth(1, 112)
+        self.panel_table.setMinimumHeight(len(PANEL_LABELS) * 32 + 48)
         self.panel_table.itemChanged.connect(lambda _item: self._changed())
         panels_layout.addWidget(self.panel_table)
         move_row = QHBoxLayout()
@@ -434,6 +436,7 @@ class EventFigureComposer(QMainWindow):
         self.thumb_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.thumb_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.thumb_table.verticalHeader().setVisible(False)
+        self.thumb_table.setMinimumHeight(3 * 32 + 48)
         thumbs_layout.addWidget(self.thumb_table)
         thumb_buttons = QHBoxLayout()
         self.add_thumb_btn = QPushButton("Add")
@@ -452,7 +455,7 @@ class EventFigureComposer(QMainWindow):
         self.geo_check = QCheckBox("Show the geomagnetic response")
         self.geo_check.toggled.connect(lambda _on: self._changed())
         geo_layout.addWidget(self.geo_check)
-        geo_row = QHBoxLayout()
+        geo_row = FlowLayout(spacing=8)
         self.geo_panel_checks: dict[str, QCheckBox] = {}
         for key, label in GEO_PANELS:
             check = QCheckBox(GEO_SHORT_LABELS.get(key, label))
@@ -507,7 +510,7 @@ class EventFigureComposer(QMainWindow):
         controls_scroll = QScrollArea()
         controls_scroll.setWidgetResizable(True)
         controls_scroll.setWidget(controls)
-        controls_scroll.setMinimumWidth(380)
+        controls_scroll.setMinimumWidth(410)
 
         self.preview_scroll = QScrollArea()
         self.preview_scroll.setWidgetResizable(False)

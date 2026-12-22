@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 class TextAnnotationDialog(QDialog):
@@ -40,7 +41,7 @@ class TextAnnotationDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
-        self.resize(420, 260)
+        fit_window_to_screen(self, 420, 260)
 
         style = dict(initial_style or {})
         self._require_text = bool(require_text)

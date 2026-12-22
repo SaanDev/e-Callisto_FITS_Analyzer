@@ -189,13 +189,14 @@ class MultiStationComparisonDialog(QDialog):
         file_buttons = QHBoxLayout()
         file_buttons.setSpacing(6)
         for button in (self.add_btn, self.remove_btn, self.clear_btn):
-            button.setMinimumHeight(34)
             file_buttons.addWidget(button)
 
         file_panel = QGroupBox("Stations / Files", self)
         file_layout = QVBoxLayout(file_panel)
         file_layout.setSpacing(8)
-        self.file_list.setMinimumHeight(96)
+        self.file_list.setTextElideMode(Qt.ElideMiddle)
+        self.file_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.file_list.setMinimumHeight(72)
         self.file_list.setMaximumHeight(150)
         self.file_list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         file_layout.addWidget(self.file_list)
@@ -320,9 +321,9 @@ class MultiStationComparisonDialog(QDialog):
         manual_row = QHBoxLayout()
         manual_row.setSpacing(6)
         manual_row.addWidget(QLabel("Low", self))
-        manual_row.addWidget(self.manual_low_spin)
+        manual_row.addWidget(self.manual_low_spin, 1)
         manual_row.addWidget(QLabel("High", self))
-        manual_row.addWidget(self.manual_high_spin)
+        manual_row.addWidget(self.manual_high_spin, 1)
         appearance_layout.addLayout(manual_row)
 
         noise_group = QGroupBox("Noise Reduction", self)
@@ -377,6 +378,7 @@ class MultiStationComparisonDialog(QDialog):
         left_panel = QWidget(self)
         left_panel.setMinimumWidth(360)
         left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(10)
         left_layout.addWidget(file_panel)
         left_layout.addWidget(controls_scroll, 1)
@@ -429,6 +431,8 @@ class MultiStationComparisonDialog(QDialog):
         spin.setRange(-1_000_000_000.0, 1_000_000_000.0)
         spin.setSingleStep(1.0)
         spin.setValue(float(value))
+        # The range allows billions; the box need not be wide enough for them.
+        spin.setMinimumWidth(84)
         return spin
 
     def _apply_initial_view_config(self) -> None:
@@ -512,8 +516,7 @@ class MultiStationComparisonDialog(QDialog):
         for dataset in self._datasets:
             item = QListWidgetItem(f"{dataset.label}  -  {os.path.basename(dataset.path)}")
             item.setData(Qt.UserRole, dataset.path)
-            if dataset.warnings:
-                item.setToolTip("\n".join(dataset.warnings))
+            item.setToolTip("\n".join([item.text(), *dataset.warnings]))
             self.file_list.addItem(item)
 
     def _refresh_display_datasets(self) -> None:

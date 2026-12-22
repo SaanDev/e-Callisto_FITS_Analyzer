@@ -141,7 +141,9 @@ class AppTheme(QObject):
         dark = self._effective_dark()
         signature = (dark, self._view_mode)
 
-        if dark:
+        if self._view_mode == "modern":
+            self._app.setPalette(self._modern_palette(dark))
+        elif dark:
             self._app.setPalette(self._dark_palette())
         else:
             self._app.setPalette(self._app.style().standardPalette())
@@ -212,6 +214,35 @@ class AppTheme(QObject):
 
         return pal
 
+    def _modern_palette(self, dark: bool) -> QPalette:
+        """The palette behind the modern stylesheet, in the same colours.
+
+        Whatever the stylesheet does not reach (scroll-area contents, plot
+        margins, splitters) is painted from the palette; with the stock one
+        those areas came out as grey patches on the page.
+        """
+        c = self._modern_colors(dark)
+        pal = self._dark_palette() if dark else self._app.style().standardPalette()
+        for role, name in (
+            (QPalette.Window, "page_bg"),
+            (QPalette.WindowText, "text"),
+            (QPalette.Base, "input_bg"),
+            (QPalette.AlternateBase, "surface_alt"),
+            (QPalette.Text, "text"),
+            (QPalette.Button, "surface_bg"),
+            (QPalette.ButtonText, "text"),
+            (QPalette.ToolTipBase, "surface_bg"),
+            (QPalette.ToolTipText, "text"),
+            (QPalette.Highlight, "accent"),
+            (QPalette.Link, "accent"),
+            (QPalette.PlaceholderText, "muted"),
+        ):
+            pal.setColor(role, QColor(c[name]))
+        pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+        for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+            pal.setColor(QPalette.Disabled, role, QColor(c["disabled"]))
+        return pal
+
     def _dark_qss(self) -> str:
         # Classic dark mode: small set of readability tweaks.
         return """
@@ -233,48 +264,83 @@ class AppTheme(QObject):
             return self._modern_qss(dark)
         return self._dark_qss() if dark else ""
 
-    def _modern_qss(self, dark: bool) -> str:
+    @staticmethod
+    def _modern_colors(dark: bool) -> dict[str, str]:
         if dark:
-            page_bg = "#0f151e"
-            surface_bg = "#171f2b"
-            surface_alt = "#202b3b"
-            input_bg = "#121a25"
-            border = "#314055"
-            text = "#e8eef8"
-            muted = "#9db0c9"
-            hover = "#29364a"
-            pressed = "#334760"
-            accent = "#4ea3ff"
-            accent_soft = "#1f3650"
-            disabled = "#6f8098"
-            donate_bg = "#33202b"
-            donate_border = "#7a3552"
-            donate_text = "#ffb3cc"
-            donate_hover = "#45283a"
-            donate_pressed = "#563047"
-        else:
-            page_bg = "#f4f7fc"
-            surface_bg = "#ffffff"
-            surface_alt = "#f5f9ff"
-            input_bg = "#ffffff"
-            border = "#d3dcea"
-            text = "#202a36"
-            muted = "#61758f"
-            hover = "#ecf3ff"
-            pressed = "#dfeaff"
-            accent = "#146fda"
-            accent_soft = "#e8f2ff"
-            disabled = "#98a9bf"
-            donate_bg = "#fff2f6"
-            donate_border = "#f2b8cb"
-            donate_text = "#b4234f"
-            donate_hover = "#ffe4ee"
-            donate_pressed = "#ffd3e2"
+            return {
+                "page_bg": "#0f151e",
+                "surface_bg": "#171f2b",
+                "surface_alt": "#202b3b",
+                "input_bg": "#121a25",
+                "border": "#314055",
+                "text": "#e8eef8",
+                "muted": "#9db0c9",
+                "hover": "#29364a",
+                "pressed": "#334760",
+                "accent": "#4ea3ff",
+                "accent_soft": "#1f3650",
+                "disabled": "#6f8098",
+                "donate_bg": "#33202b",
+                "donate_border": "#7a3552",
+                "donate_text": "#ffb3cc",
+                "donate_hover": "#45283a",
+                "donate_pressed": "#563047",
+                "on_accent": "#0b1622",
+                "accent_pressed": "#7dbbff",
+                "control_line": "#64799a",
+            }
+        return {
+            "page_bg": "#f4f7fc",
+            "surface_bg": "#ffffff",
+            "surface_alt": "#f5f9ff",
+            "input_bg": "#ffffff",
+            "border": "#d3dcea",
+            "text": "#202a36",
+            "muted": "#61758f",
+            "hover": "#ecf3ff",
+            "pressed": "#dfeaff",
+            "accent": "#146fda",
+            "accent_soft": "#e8f2ff",
+            "disabled": "#98a9bf",
+            "donate_bg": "#fff2f6",
+            "donate_border": "#f2b8cb",
+            "donate_text": "#b4234f",
+            "donate_hover": "#ffe4ee",
+            "donate_pressed": "#ffd3e2",
+            "on_accent": "#ffffff",
+            "accent_pressed": "#0f5fba",
+            "control_line": "#8296ae",
+        }
+
+    def _modern_qss(self, dark: bool) -> str:
+        c = self._modern_colors(dark)
+        page_bg = c["page_bg"]
+        surface_bg = c["surface_bg"]
+        surface_alt = c["surface_alt"]
+        input_bg = c["input_bg"]
+        border = c["border"]
+        text = c["text"]
+        muted = c["muted"]
+        hover = c["hover"]
+        pressed = c["pressed"]
+        accent = c["accent"]
+        accent_soft = c["accent_soft"]
+        disabled = c["disabled"]
+        donate_bg = c["donate_bg"]
+        donate_border = c["donate_border"]
+        donate_text = c["donate_text"]
+        donate_hover = c["donate_hover"]
+        donate_pressed = c["donate_pressed"]
+        on_accent = c["on_accent"]
+        accent_pressed = c["accent_pressed"]
+        control_line = c["control_line"]
 
         down_icon = self._icon_qss_url("chevron_down_small.svg", dark)
         up_icon = self._icon_qss_url("chevron_up_small.svg", dark)
         down_rule = f'image: url("{down_icon}");' if down_icon else "image: none;"
         up_rule = f'image: url("{up_icon}");' if up_icon else "image: none;"
+        check_icon = self._icon_qss_url("check_small.svg", dark)
+        check_rule = f'image: url("{check_icon}");' if check_icon else ""
 
         return f"""
         QWidget {{
@@ -296,9 +362,9 @@ class AppTheme(QObject):
         QGroupBox {{
             background: {surface_bg};
             border: 1px solid {border};
-            border-radius: 12px;
-            margin-top: 14px;
-            padding: 12px;
+            border-radius: 10px;
+            margin-top: 12px;
+            padding: 8px;
             font-weight: 600;
         }}
         QGroupBox::title {{
@@ -325,18 +391,18 @@ class AppTheme(QObject):
         QLineEdit, QTextEdit, QPlainTextEdit, QListWidget, QTableWidget, QTreeWidget,
         QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{
             border: 1px solid {border};
-            border-radius: 10px;
+            border-radius: 8px;
             background: {input_bg};
             color: {text};
             selection-background-color: {accent};
             selection-color: #ffffff;
         }}
         QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{
-            min-height: 32px;
-            padding: 4px 10px;
+            min-height: 24px;
+            padding: 2px 8px;
         }}
+        /* No min-height here: it would undo setMinimumHeight() on every table. */
         QTextEdit, QPlainTextEdit, QListWidget, QTableWidget, QTreeWidget {{
-            min-height: 0px;
             padding: 6px 8px;
         }}
         QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QListWidget:focus,
@@ -345,20 +411,25 @@ class AppTheme(QObject):
             border: 1px solid {accent};
             background: {input_bg};
         }}
+        QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled,
+        QDateEdit:disabled, QDateTimeEdit:disabled, QTimeEdit:disabled {{
+            color: {disabled};
+            background: {surface_alt};
+        }}
         QComboBox, QDateEdit, QDateTimeEdit, QTimeEdit {{
-            padding-right: 32px;
+            padding-right: 24px;
         }}
         QComboBox::drop-down,
         QDateEdit::drop-down,
         QDateTimeEdit::drop-down,
         QTimeEdit::drop-down {{
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 26px;
-            border-left: 1px solid {border};
-            border-top-right-radius: 10px;
-            border-bottom-right-radius: 10px;
-            background: {surface_alt};
+            subcontrol-origin: padding;
+            subcontrol-position: center right;
+            width: 22px;
+            border: none;
+            border-top-right-radius: 7px;
+            border-bottom-right-radius: 7px;
+            background: transparent;
         }}
         QComboBox::drop-down:hover,
         QDateEdit::drop-down:hover,
@@ -385,24 +456,23 @@ class AppTheme(QObject):
             padding: 4px;
         }}
         QSpinBox, QDoubleSpinBox {{
-            padding-right: 32px;
+            padding-right: 24px;
         }}
         QSpinBox::up-button, QDoubleSpinBox::up-button {{
-            subcontrol-origin: border;
+            subcontrol-origin: padding;
             subcontrol-position: top right;
-            width: 26px;
-            border-left: 1px solid {border};
-            border-bottom: 1px solid {border};
-            border-top-right-radius: 10px;
-            background: {surface_alt};
+            width: 22px;
+            border: none;
+            border-top-right-radius: 7px;
+            background: transparent;
         }}
         QSpinBox::down-button, QDoubleSpinBox::down-button {{
-            subcontrol-origin: border;
+            subcontrol-origin: padding;
             subcontrol-position: bottom right;
-            width: 26px;
-            border-left: 1px solid {border};
-            border-bottom-right-radius: 10px;
-            background: {surface_alt};
+            width: 22px;
+            border: none;
+            border-bottom-right-radius: 7px;
+            background: transparent;
         }}
         QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
         QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
@@ -420,9 +490,9 @@ class AppTheme(QObject):
         }}
         QDateEdit::up-button, QDateTimeEdit::up-button, QTimeEdit::up-button,
         QDateEdit::down-button, QDateTimeEdit::down-button, QTimeEdit::down-button {{
-            background: {surface_alt};
-            border-left: 1px solid {border};
-            width: 26px;
+            background: transparent;
+            border: none;
+            width: 22px;
         }}
         QDateEdit::up-arrow, QDateTimeEdit::up-arrow, QTimeEdit::up-arrow {{
             width: 12px;
@@ -435,10 +505,10 @@ class AppTheme(QObject):
             {down_rule}
         }}
         QPushButton {{
-            min-height: 32px;
+            min-height: 22px;
             border: 1px solid {border};
-            border-radius: 10px;
-            padding: 6px 13px;
+            border-radius: 8px;
+            padding: 3px 12px;
             background: {surface_bg};
             color: {text};
         }}
@@ -448,7 +518,20 @@ class AppTheme(QObject):
         QPushButton:pressed {{
             background: {pressed};
         }}
-        QPushButton:disabled {{
+        QPushButton:focus {{
+            border-color: {accent};
+        }}
+        QPushButton[primary="true"] {{
+            background: {accent};
+            border-color: {accent};
+            color: {on_accent};
+            font-weight: 600;
+        }}
+        QPushButton[primary="true"]:hover, QPushButton[primary="true"]:pressed {{
+            background: {accent_pressed};
+            border-color: {accent_pressed};
+        }}
+        QPushButton:disabled, QPushButton[primary="true"]:disabled {{
             color: {disabled};
             border-color: {border};
             background: {surface_alt};
@@ -461,23 +544,47 @@ class AppTheme(QObject):
             spacing: 7px;
             color: {text};
         }}
-        QCheckBox::indicator, QRadioButton::indicator {{
-            width: 15px;
-            height: 15px;
+        QCheckBox:disabled, QRadioButton:disabled {{
+            color: {disabled};
         }}
-        QCheckBox::indicator {{
-            border: 1px solid {border};
+        QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {{
+            width: 14px;
+            height: 14px;
+        }}
+        QCheckBox::indicator, QAbstractItemView::indicator {{
+            border: 1px solid {control_line};
             border-radius: 4px;
             background: {input_bg};
         }}
         QRadioButton::indicator {{
-            border: 1px solid {border};
-            border-radius: 7px;
+            border: 1px solid {control_line};
+            border-radius: 8px;
             background: {input_bg};
         }}
-        QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
+        QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
+            border-color: {accent};
+        }}
+        QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{
             background: {accent};
             border-color: {accent};
+            {check_rule}
+        }}
+        QRadioButton::indicator:checked {{
+            width: 6px;
+            height: 6px;
+            border: 5px solid {accent};
+            background: #ffffff;
+        }}
+        QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{
+            border-color: {border};
+            background: {surface_alt};
+        }}
+        QCheckBox::indicator:checked:disabled {{
+            background: {disabled};
+            border-color: {disabled};
+        }}
+        QRadioButton::indicator:checked:disabled {{
+            border: 5px solid {disabled};
         }}
         QSlider::groove:horizontal {{
             height: 6px;
@@ -541,6 +648,14 @@ class AppTheme(QObject):
         QToolButton:pressed {{
             background: {pressed};
         }}
+        QToolButton:checked {{
+            background: {accent_soft};
+            border-color: {accent};
+        }}
+        QToolButton#SectionHeader:checked {{
+            background: transparent;
+            border-color: transparent;
+        }}
         QStatusBar {{
             background: {surface_bg};
             border-top: 1px solid {border};
@@ -553,7 +668,7 @@ class AppTheme(QObject):
             border-radius: 7px;
             background: {input_bg};
             text-align: center;
-            min-height: 18px;
+            min-height: 16px;
         }}
         QProgressBar::chunk {{
             background: {accent};
@@ -568,11 +683,17 @@ class AppTheme(QObject):
             color: {muted};
             border: 1px solid {border};
             border-right: none;
-            padding: 6px;
+            padding: 4px 6px;
             font-weight: 600;
         }}
         QHeaderView::section:last {{
             border-right: 1px solid {border};
+        }}
+        QScrollArea {{
+            border: none;
+        }}
+        QSplitter::handle:hover {{
+            background: {hover};
         }}
         QScrollBar:vertical {{
             background: transparent;

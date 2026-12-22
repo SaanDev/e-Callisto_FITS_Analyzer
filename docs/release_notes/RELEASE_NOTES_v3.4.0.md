@@ -26,6 +26,17 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 - **Labelled buttons** and one **Export** dialog that asks for the events and for a new or existing file.
 - **Faster.** Adding a point no longer redraws the spectrum: a click takes about 9 ms on a 15 minute or a 1 hour file, against 17 to 89 ms before.
 
+## Windows that fit any screen
+
+- **Every window opens inside the screen**, from a 1024 × 768 or 1280 × 720 laptop to a portrait or 4K monitor. Rows of controls continue on a second line instead of being cut, and tall panels scroll. Plot windows open larger on large screens.
+- **More compact controls** in the modern view: fields and buttons are lower, ticked boxes show a tick, the active mode is highlighted, and the main action of a window is blue.
+- **Main window.** A long file name no longer pushes the colorbar out of view, and the toolbar uses smaller icons on a narrow window instead of hiding **Donate** and **Cite this Software**.
+- **Maximum Intensities** has its controls in one row above the plot.
+- **Analyzer.** The plot buttons are above the plot, and **Save Graph**, **Save Data** and **Extra Plots** are below it, always in view. The density model, fit, shock results and model comparison are cards that fold.
+- **Downloader.** The server is chosen beside the tabs, the buttons sit with the file list they act on, and the Burst List scrolls instead of drawing controls over each other on small screens.
+- **Solar Image Analysis, GCS and the event figure composer.** The CME tracking tab scrolls on short windows, the GCS controls move beside the images when that shows the images larger, and the composer's tables show their rows.
+- **Geomagnetic Response** shortens long download errors; the full text is in the tooltip.
+
 ## Exports and report
 
 - The Summary table gives the shock speed, V<sub>A</sub> and B for both the initial and the average speed, in columns ending in `_initial` and `_average` (these replace `alfven_speed_VA`, `magnetic_field_B`, `shock_speed_used` and `shock_speed_mode`); `BvR_shock_speed` says which one the B-versus-R curve used. It also has new columns for the errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.

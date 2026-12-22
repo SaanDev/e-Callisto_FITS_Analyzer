@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QVBoxLayout,
 )
+from src.ui.common.gui_shared import fit_window_to_screen
 
 class RFIControlDialog(QDialog):
     previewRequested = Signal(object)
@@ -29,7 +30,7 @@ class RFIControlDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("RFI Cleaning")
         self.setModal(False)
-        self.resize(420, 280)
+        fit_window_to_screen(self, 420, 280)
 
         cfg = dict(initial or {})
 

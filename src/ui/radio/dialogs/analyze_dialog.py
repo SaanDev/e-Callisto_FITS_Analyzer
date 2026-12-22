@@ -13,14 +13,16 @@ import sys
 
 import numpy as np
 from PySide6.QtCore import Qt, QTime, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
     QDoubleSpinBox,
     QFileDialog,
+    QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -28,6 +30,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QStatusBar,
     QTableWidget,
     QTableWidgetItem,
@@ -58,6 +61,8 @@ from src.backend.common.table_export import (
     write_tables,
 )
 from src.ui.common.mpl_style import style_axes
+from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible
+from src.ui.widgets.responsive import flow_row
 
 #: t0 choices offered by the Analyzer: (session value, label).
 T0_CHOICES = (
@@ -67,10 +72,10 @@ T0_CHOICES = (
 )
 #: Columns of the density-model comparison table: (summary key, header, tooltip, digits).
 _COMPARISON_COLUMNS = (
-    ("initial_shock_speed_km_s", "v₀ (km/s)", "Initial shock speed", 1),
-    ("initial_shock_height_rs", "h₀ (R☉)", "Initial shock height", 3),
-    ("avg_shock_speed_km_s", "v̄ (km/s)", "Average shock speed", 1),
-    ("avg_shock_height_rs", "h̄ (R☉)", "Average shock height", 3),
+    ("initial_shock_speed_km_s", "v₀\nkm/s", "Initial shock speed", 1),
+    ("initial_shock_height_rs", "h₀\nR☉", "Initial shock height", 3),
+    ("avg_shock_speed_km_s", "v̄\nkm/s", "Average shock speed", 1),
+    ("avg_shock_height_rs", "h̄\nR☉", "Average shock height", 3),
 )
 
 
@@ -107,7 +112,7 @@ class AnalyzeDialog(QDialog):
         self.harmonic = harmonic
 
         self.setWindowTitle(self._WINDOW_TITLE)
-        fit_window_to_screen(self, 1100, 700)
+        fit_window_to_screen(self, 1180, 740, grow_fraction=0.65)
         self._session_name = ""
         self.session_header = SessionHeader(self)
         self.session_header.sessionChosen.connect(self.sessionSwitchRequested.emit)
@@ -162,10 +167,7 @@ class AnalyzeDialog(QDialog):
         self.save_data_button.clicked.connect(self.save_data)
         self.extra_plot_button.clicked.connect(self.plot_extra)
 
-        # Plot control layout
-        plot_button_layout = QHBoxLayout()
-        plot_button_layout.addWidget(self.max_button)
-        plot_button_layout.addWidget(self.fit_button)
+        self.fit_button.setProperty("primary", True)
 
         # --- Power-law time origin t0: f(t) = a (t - t0)^-b ---
         self.t0_label = QLabel("t₀:")
@@ -189,16 +191,24 @@ class AnalyzeDialog(QDialog):
         self.t0_combo.currentIndexChanged.connect(self._on_t0_mode_changed)
         self.t0_time_edit.editingFinished.connect(self._on_t0_value_edited)
         self.t0_seconds_spin.editingFinished.connect(self._on_t0_value_edited)
-        plot_button_layout.addSpacing(12)
-        plot_button_layout.addWidget(self.t0_label)
-        plot_button_layout.addWidget(self.t0_combo)
-        plot_button_layout.addWidget(self.t0_time_edit)
-        plot_button_layout.addWidget(self.t0_seconds_spin)
-        plot_button_layout.addStretch(1)
-
-        left_layout = QVBoxLayout()
-        left_layout.addLayout(plot_button_layout)
-        left_layout.addWidget(self.canvas)
+        # Above the plot: what to show and how to fit. Below it: what to do with the
+        # result. Both rows wrap, and neither hides at the end of the side panel.
+        plot_controls = flow_row(
+            self.session_header, self.max_button, self.fit_button,
+            self.t0_label, self.t0_combo, self.t0_time_edit, self.t0_seconds_spin,
+            spacing=8,
+        )
+        output_controls = flow_row(
+            self.save_plot_button, self.save_data_button, self.existing_excel_checkbox,
+            self.extra_plot_label, self.extra_plot_combo, self.extra_plot_button,
+            spacing=8,
+        )
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(plot_controls)
+        left_layout.addWidget(self.canvas, 1)
+        left_layout.addWidget(output_controls)
 
         # === Info Panel ===
 
@@ -277,44 +287,72 @@ class AnalyzeDialog(QDialog):
         self.avg_shock_speed_display = QLabel("")
         self.avg_shock_height_display = QLabel("")
 
-        self.labels = [
-            self.model_row_widget,
-            self.fold_row_widget,
-            self.equation_label, self.equation_display,
-            self.stats_header, self.r2_display, self.rmse_display,
-            self.shock_header,
-            self.avg_freq_display, self.drift_display, self.start_freq_display,
-            self.initial_shock_speed_display, self.initial_shock_height_display,
-            self.avg_shock_speed_display, self.avg_shock_height_display,
-            self.comparison_header, self.comparison_table,
-            self.save_plot_button, self.save_data_button, self.existing_excel_checkbox,
-            self.extra_plot_label, self.extra_plot_combo, self.extra_plot_button
-        ]
+        def card(title: str, *widgets: QWidget) -> QGroupBox:
+            group = QGroupBox(title)
+            layout = QVBoxLayout(group)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(5)
+            for widget in widgets:
+                layout.addWidget(widget)
+            return group
 
-        right_inner = QVBoxLayout()
-        for widget in self.labels:
-            right_inner.addWidget(widget)
-        right_inner.addStretch()
+        side_content = QWidget()
+        side_content.setObjectName("AnalyzerSideContent")
+        side_layout = QVBoxLayout(side_content)
+        side_layout.setContentsMargins(8, 8, 8, 8)
+        side_layout.setSpacing(8)
+        for group in (
+            card("Density Model", self.model_row_widget, self.fold_row_widget),
+            card(
+                "Best Fit",
+                self.equation_label, self.equation_display,
+                self.stats_header, self.r2_display, self.rmse_display,
+            ),
+            card(
+                "Shock Results",
+                self.shock_header,
+                self.avg_freq_display, self.drift_display, self.start_freq_display,
+                self.initial_shock_speed_display, self.initial_shock_height_display,
+                self.avg_shock_speed_display, self.avg_shock_height_display,
+            ),
+            card("Compare Models", self.comparison_header, self.comparison_table),
+        ):
+            side_layout.addWidget(group)
+        side_layout.addStretch(1)
+        make_groups_collapsible(side_content)
 
-        right_inner.addStretch()
-
-        right_widget = QWidget()
-        right_widget.setLayout(right_inner)
-        right_scroll = QScrollArea()
-        right_scroll.setWidget(right_widget)
-        right_scroll.setWidgetResizable(True)
-        right_scroll.setMinimumWidth(300)
+        self.side_panel = QScrollArea()
+        self.side_panel.setObjectName("AnalyzerSidePanel")
+        self.side_panel.setWidget(side_content)
+        self.side_panel.setWidgetResizable(True)
+        self.side_panel.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.side_panel.setMinimumWidth(330)
+        for label in (
+            self.equation_display, self.r2_display, self.rmse_display, self.avg_freq_display,
+            self.drift_display, self.start_freq_display, self.initial_shock_speed_display,
+            self.initial_shock_height_display, self.avg_shock_speed_display, self.avg_shock_height_display,
+        ):
+            label.setWordWrap(True)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._apply_panel_style()
+        app = QApplication.instance()
+        theme = app.property("theme_manager") if app is not None else None
+        if theme is not None and hasattr(theme, "themeChanged"):
+            theme.themeChanged.connect(self._apply_panel_style)
 
         self.status = QStatusBar()
         self.status.showMessage("Ready")
 
         # Main layout
-        main_layout = QHBoxLayout()
-        main_layout.addLayout(left_layout, stretch=3)
-        main_layout.addWidget(right_scroll, stretch=1)
+        self.main_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.main_splitter.setChildrenCollapsible(False)
+        self.main_splitter.addWidget(left_panel)
+        self.main_splitter.addWidget(self.side_panel)
+        self.main_splitter.setStretchFactor(0, 1)
+        self.main_splitter.setStretchFactor(1, 0)
+        self.main_splitter.setSizes([900, 370])
         main_with_status = QVBoxLayout()
-        main_with_status.addWidget(self.session_header)
-        main_with_status.addLayout(main_layout)
+        main_with_status.addWidget(self.main_splitter, 1)
         main_with_status.addWidget(self.status)
         self.setLayout(main_with_status)
         self._sync_t0_widgets()
@@ -325,6 +363,10 @@ class AnalyzeDialog(QDialog):
                 self.restore_session(session, emit_change=False)
             except Exception:
                 pass
+
+    def _apply_panel_style(self, *_args) -> None:
+        dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        self.side_panel.setStyleSheet(card_panel_qss(dark, "AnalyzerSidePanel", "AnalyzerSideContent"))
 
     @staticmethod
     def _resolve_time_seconds(time_channels, time_seconds=None):

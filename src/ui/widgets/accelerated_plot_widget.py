@@ -24,6 +24,7 @@ from src.backend.radio.frequency_axis import (
 from src.backend.space_weather.goes_overlay import GOES_OVERLAY_CHANNEL_ORDER, goes_class_ticks_for_limits, goes_flux_axis_limits
 from src.backend.radio.swaves import format_log_frequency, log_frequency_ticks
 from src.ui.common.font_utils import normalize_font_family
+from src.ui.widgets.responsive import fit_plot_title
 
 try:
     import pyqtgraph as pg
@@ -455,6 +456,7 @@ class AcceleratedPlotWidget(QWidget):
             self._goes_curve_items = {}
             self._goes_curve_item = None
 
+        fit_plot_title(self._plot)
         self._plot.setMouseEnabled(x=True, y=True)
         try:
             self._viewbox.setMouseMode(pg.ViewBox.PanMode)
@@ -1588,6 +1590,7 @@ class AcceleratedPlotWidget(QWidget):
                 col=0,
                 axisItems={"bottom": self._swaves_bottom_axis, "left": self._swaves_axis},
             )
+            fit_plot_title(self._swaves_plot)
             self._swaves_plot.hideButtons()
             self._swaves_plot.setMenuEnabled(False)
             self._swaves_plot.invertY(False)

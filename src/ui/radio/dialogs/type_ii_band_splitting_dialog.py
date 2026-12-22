@@ -100,7 +100,8 @@ from src.ui.radio.dialogs.type_ii_export_dialog import TypeIIExportDialog
 from src.ui.radio.dialogs.type_ii_graph_settings_dialog import TypeIIGraphSettingsDialog
 from src.ui.common.font_utils import normalize_font_family
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path, resource_path
-from src.ui.widgets.collapsible_sections import make_groups_collapsible, set_group_expanded
+from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible, set_group_expanded
+from src.ui.widgets.responsive import fit_plot_title, flow_row
 
 
 #: Colormaps offered by the band-splitting window, as in the main window's list.
@@ -197,7 +198,7 @@ class TypeIIBandSplittingDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Type II Band-splitting")
-        fit_window_to_screen(self, 1280, 760)
+        fit_window_to_screen(self, 1280, 760, grow_fraction=0.7)
 
         self.display_data = np.asarray(display_data if display_data is not None else spectrum_data, dtype=float).copy()
         self.freqs = np.asarray(freqs, dtype=float).reshape(-1)
@@ -289,6 +290,7 @@ class TypeIIBandSplittingDialog(QDialog):
 
         self.plot_widget = pg.GraphicsLayoutWidget()
         self.plot_item = self.plot_widget.addPlot(axisItems={"bottom": _TimeAxisItem("bottom")})
+        fit_plot_title(self.plot_item)
         self.plot_item.hideButtons()
         self.plot_item.setMenuEnabled(False)
         self.plot_item.invertY(False)
@@ -541,26 +543,31 @@ class TypeIIBandSplittingDialog(QDialog):
             combo.currentIndexChanged.connect(self._on_run_choice_changed)
         self.source_band_combo.currentIndexChanged.connect(self._on_run_choice_changed)
 
-        controls = QHBoxLayout()
-        controls.setSpacing(4)
         groups = (
             (self.add_points_button, self.undo_button, self.clear_button),
             (self.zoom_box_button, self.pan_button, self.reset_view_button, self.bvr_button),
             (self.save_plot_button, self.export_button, self.settings_button),
         )
         self.toolbar_lines: list[QFrame] = []
+        group_widgets = []
         for index, buttons in enumerate(groups):
+            group = QWidget()
+            group_layout = QHBoxLayout(group)
+            group_layout.setContentsMargins(0, 0, 0, 0)
+            group_layout.setSpacing(4)
             if index:
                 line = QFrame()
                 line.setFixedWidth(1)
                 self.toolbar_lines.append(line)
-                controls.addWidget(line)
+                group_layout.addWidget(line)
             for button in buttons:
-                controls.addWidget(button)
-        controls.addStretch(1)
+                group_layout.addWidget(button)
+            group_widgets.append(group)
+        # A narrow window moves whole groups to a second line.
+        controls = flow_row(*group_widgets, spacing=4)
 
         left_layout = QVBoxLayout()
-        left_layout.addLayout(controls)
+        left_layout.addWidget(controls)
         left_layout.addWidget(self.plot_widget)
 
         self.upper_fit_label = QLabel("")
@@ -1055,23 +1062,8 @@ class TypeIIBandSplittingDialog(QDialog):
 
     def _apply_panel_style(self) -> None:
         """The section cards of the side panel, as in the main window but tighter."""
-        if self._is_dark_ui():
-            back, card, line, hover, text = "#111821", "#18202b", "#2a3646", "#26313f", "#e6ecf5"
-        else:
-            back, card, line, hover, text = "#f1f5fa", "#ffffff", "#e3e9f1", "#f2f5f9", "#1b2532"
-        self.side_panel.setStyleSheet(
-            f"""
-            QScrollArea#TypeIISidePanel, QWidget#TypeIISideContent {{ background: {back}; border: none; }}
-            QWidget#CollapsibleSection {{ background: {card}; border: 1px solid {line}; border-radius: 10px; }}
-            QWidget#SectionBody {{ background: transparent; }}
-            QToolButton#SectionHeader {{
-                background: transparent; border: none; border-radius: 10px; padding: 8px 12px;
-                text-align: left; font-size: 14px; font-weight: 600; color: {text};
-            }}
-            QToolButton#SectionHeader:hover {{ background: {hover}; }}
-            QGroupBox[sectionBody="true"] {{ background: transparent; border: none; margin: 0px; padding: 0px; }}
-            """
-        )
+        self.side_panel.setStyleSheet(card_panel_qss(self._is_dark_ui(), "TypeIISidePanel", "TypeIISideContent"))
+        line = "#2a3646" if self._is_dark_ui() else "#e3e9f1"
         # The pressed mode (Points, Zoom Box, Pan, B vs R) has to stand out.
         pressed, edge = ("#1f3a5f", "#4d8fdb") if self._is_dark_ui() else ("#d6e6fb", "#3b7dd8")
         for button in (self.add_points_button, self.zoom_box_button, self.pan_button, self.bvr_button):

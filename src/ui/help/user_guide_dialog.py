@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from src.ui.help.user_guide_content import USER_GUIDE_HTML, build_default_stylesheet
 from src.version import APP_NAME
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 def _get_theme():
@@ -42,7 +43,7 @@ class UserGuideDialog(QDialog):
     def __init__(self, parent=None, anchor: str = ""):
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} User Guide")
-        self.resize(880, 720)
+        fit_window_to_screen(self, 880, 720)
 
         self._theme = _get_theme()
         self._initial_anchor = str(anchor or "").strip()

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 class _ColorButton(QPushButton):
@@ -73,7 +74,7 @@ class LightCurveSettingsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Light Curve Settings")
         self.setModal(False)
-        self.resize(420, 280)
+        fit_window_to_screen(self, 420, 280)
 
         self._defaults = dict(defaults or {})
         self._settings = self._normalize_settings(initial_settings or self._defaults)

@@ -208,6 +208,7 @@ from src.ui.widgets.collapsible_sections import (
     make_groups_collapsible,
     set_group_expanded,
 )
+from src.ui.widgets.responsive import FlowLayout
 
 SIDEBAR_SECTIONS_SETTINGS_KEY = "ui/sidebar_sections_solar"
 
@@ -1952,7 +1953,7 @@ class RegionLightcurveDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Region Light Curve")
-        self.resize(760, 460)
+        fit_window_to_screen(self, 760, 460)
         self._instrument_label = str(instrument_label or "").strip()
         layout = QVBoxLayout(self)
         self._figure = Figure(figsize=(6.5, 3.8))
@@ -2176,7 +2177,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         if avail is not None and avail.width() < 1440:
             self._sidebar_min_width = max(360, int(avail.width() * 0.34))
         else:
-            self._sidebar_min_width = 520
+            self._sidebar_min_width = 480
         self._sidebar_max_width = self._sidebar_min_width + 160
         self.controls_scroll = QScrollArea(self)
         self.controls_scroll.setObjectName("SolarControlsScroll")
@@ -2190,8 +2191,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.controls_panel = controls_panel
         self.controls_scroll.setWidget(controls_panel)
         controls_layout = QVBoxLayout(controls_panel)
-        controls_layout.setContentsMargins(14, 12, 14, 16)
-        controls_layout.setSpacing(12)
+        controls_layout.setContentsMargins(10, 8, 10, 12)
+        controls_layout.setSpacing(8)
 
         # The sidebar reads top-to-bottom as the workflow: get data, pick the
         # records, analyse — then per-topic display/export/instrument cards.
@@ -2277,9 +2278,10 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         # Measurement toolbar: click-driven tools on the displayed map.
         measure_bar = QWidget()
         measure_bar.setObjectName("SolarMeasureBar")
-        measure_row = QHBoxLayout(measure_bar)
+        # Ten controls: they wrap on a small screen, where one line of them made
+        # the window wider than the screen.
+        measure_row = FlowLayout(measure_bar, spacing=6)
         measure_row.setContentsMargins(2, 0, 2, 0)
-        measure_row.setSpacing(6)
         self.ruler_tool_btn = QPushButton("Ruler")
         self.ruler_tool_btn.setCheckable(True)
         self.ruler_tool_btn.setToolTip(
@@ -2359,7 +2361,6 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         measure_row.addWidget(self.height_time_btn)
         measure_row.addWidget(self.circle_tool_btn)
         measure_row.addWidget(self.clear_measure_btn)
-        measure_row.addStretch(1)
         # Interactive pan/zoom of the loaded image; the zoom is kept while the
         # movie plays so a sequence can be reviewed zoomed-in.
         self.pan_zoom_check = QCheckBox("Pan / Zoom")
@@ -2391,14 +2392,17 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         self.plot_canvas_stack = QStackedWidget()
         self.plot_canvas_stack.addWidget(self.pyqt_canvas)
         self.plot_canvas_stack.addWidget(self.matplotlib_canvas)
+        # The side panel scrolls on a short window; the image must not shrink with it.
+        self.plot_canvas_stack.setMinimumSize(200, 220)
 
         # Canvas | CME-tracking panel (table + live height-time plot). The panel
         # is always part of the layout so the viewer stays fully filled; it is
         # merely disabled (greyed out) until the Measurements switch is ticked.
         from src.ui.solar.solar_measure_tools import TrackingPanel
 
-        self.tracking_panel = TrackingPanel(self)
+        self.tracking_panel = TrackingPanel(self, scrolling=True)
         self.tracking_panel.setEnabled(False)
+        self.tracking_panel.table.setMinimumHeight(90)
         # Back-compat aliases: the fit/clear controls used to live in the
         # Coronagraph Tools group and are referenced by name elsewhere.
         self.ht_fit_btn = self.tracking_panel.fit_btn
@@ -2842,7 +2846,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 background: transparent;
                 border: none;
                 border-radius: 12px;
-                padding: 13px 14px;
+                padding: 9px 12px;
                 text-align: left;
                 font-size: 15px;
                 font-weight: 600;
@@ -2902,8 +2906,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             QDateTimeEdit,
             QSpinBox,
             QDoubleSpinBox {{
-                min-height: 30px;
-                padding: 4px 8px;
+                min-height: 24px;
+                padding: 2px 8px;
                 border: 1px solid {field_border};
                 border-radius: 7px;
                 background: {field_bg};
@@ -2957,8 +2961,8 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 border: 0px;
             }}
             QPushButton {{
-                min-height: 30px;
-                padding: 5px 12px;
+                min-height: 22px;
+                padding: 3px 12px;
                 border: 1px solid {field_border};
                 border-radius: 7px;
                 background: {card_bg};
@@ -2983,7 +2987,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 border-color: {border};
             }}
             QPushButton#SolarPrimaryAction {{
-                min-height: 34px;
+                min-height: 26px;
                 background: {accent};
                 border-color: {accent};
                 color: #ffffff;
@@ -2998,9 +3002,9 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 border-color: transparent;
             }}
             QWidget#SolarMeasureBar QPushButton {{
-                min-height: 26px;
-                padding: 3px 14px;
-                border-radius: 13px;
+                min-height: 22px;
+                padding: 2px 11px;
+                border-radius: 12px;
             }}
             QWidget#SolarPlaybackBar QPushButton {{
                 min-height: 26px;

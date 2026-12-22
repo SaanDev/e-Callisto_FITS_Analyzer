@@ -20,6 +20,7 @@ from src.backend.radio.callisto_archive import DEFAULT_SOURCE_ID, archive_source
 from src.ui.downloads.archive_stations import ArchiveStationLoader
 from src.ui.radio.burst_fits import BurstFitsWorker
 from src.ui.radio.burst_preview import BurstPreviewWorker
+from src.ui.widgets.responsive import flow_row, scroll_page
 
 CATALOG_URL = "https://soleil.i4ds.ch/solarradio/data/BurstLists/2010-yyyy_Monstein/"
 
@@ -105,9 +106,15 @@ class BurstListTab(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(2, 10, 2, 2)
-        layout.setSpacing(8)
+        # Two tables need more height than a small screen has: the page scrolls
+        # there instead of drawing its rows on top of one another.
+        content = QWidget(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll_page(content, self))
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setSpacing(6)
         header = QHBoxLayout()
         introduction = QLabel("Find a burst, choose its FITS files, then preview or import the data.", self)
         introduction.setWordWrap(True)
@@ -197,7 +204,7 @@ class BurstListTab(QWidget):
         self.catalog_table.setSortingEnabled(True)
         self.catalog_table.itemSelectionChanged.connect(self._event_selected)
         self.catalog_table.itemDoubleClicked.connect(lambda _item: self.find_fits())
-        self.catalog_table.setMinimumHeight(80)
+        self.catalog_table.setMinimumHeight(110)
         catalog_layout.addWidget(self.catalog_table)
         self.catalog_status = QLabel("Choose a UTC date range and load the event list.", self)
         self.catalog_status.setWordWrap(True)
@@ -235,10 +242,9 @@ class BurstListTab(QWidget):
         controls.addWidget(self.find_button)
         fits_layout.addLayout(controls)
         self.fits_table = _table(["", "Station", "Start (UTC)", "Focus", "Filename"], self)
-        self.fits_table.setMinimumHeight(80)
+        self.fits_table.setMinimumHeight(110)
         self.fits_table.itemChanged.connect(self._sync_actions)
         fits_layout.addWidget(self.fits_table, 1)
-        actions = QHBoxLayout()
         self.select_all_button = QPushButton("Select All", self)
         self.clear_button = QPushButton("Clear Selection", self)
         self.download_button = QPushButton("Download", self)
@@ -252,12 +258,13 @@ class BurstListTab(QWidget):
         self.preview_button.clicked.connect(self.preview_selected)
         self.import_button.clicked.connect(self.import_selected)
         self.compare_button.clicked.connect(self.compare_selected)
-        for button in (self.select_all_button, self.clear_button):
-            actions.addWidget(button)
-        actions.addStretch(1)
-        for button in (self.preview_button, self.download_button, self.import_button, self.compare_button):
-            actions.addWidget(button)
-        fits_layout.addLayout(actions)
+        self.import_button.setObjectName("PrimaryDownloaderButton")
+        fits_layout.addWidget(
+            flow_row(
+                self.select_all_button, self.clear_button, self.preview_button,
+                self.download_button, self.compare_button, self.import_button,
+            )
+        )
         self.selection_count = QLabel("No files selected", self)
         self.selection_count.setObjectName("DownloaderStatusLabel")
         self.fits_status = QLabel("Catalog times are UTC with minute precision. Files are matched by time and station.", self)

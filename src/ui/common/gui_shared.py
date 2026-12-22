@@ -132,15 +132,21 @@ def fit_window_to_screen(
     min_height: int = 0,
     width_fraction: float = 0.94,
     height_fraction: float = 0.90,
+    grow_fraction: float = 0.0,
 ) -> None:
     """Open *window* at (width, height), clamped to its screen.
 
     The requested size is the design size for a large monitor; small displays
     get the largest size that still fits with a margin for the menu bar/dock.
     Optional minimums are clamped the same way so the window stays resizable.
+    Plot windows pass ``grow_fraction``, the least share of a big screen they
+    open at, so that they do not come up as a stamp on a 4K monitor.
     """
     avail = screen_available_geometry(window)
     if avail is not None:
+        if grow_fraction > 0:
+            width = max(int(width), int(avail.width() * grow_fraction))
+            height = max(int(height), int(avail.height() * grow_fraction))
         width = min(int(width), max(320, int(avail.width() * width_fraction)))
         height = min(int(height), max(240, int(avail.height() * height_fraction)))
     if min_width or min_height:

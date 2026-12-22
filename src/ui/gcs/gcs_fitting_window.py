@@ -112,6 +112,7 @@ from src.ui.gcs.gcs_viewpoint_panel import (
 from src.ui.gcs.gcs_window_actions import GCSWindowActions
 from src.ui.gcs.gcs_window_exports import GCSWindowExports
 from src.ui.gcs.gcs_window_project import GCSWindowProject
+from src.ui.widgets.responsive import ResponsiveRow
 
 
 def _utc_now() -> datetime:
@@ -142,8 +143,10 @@ DEFAULT_EVENT_HALF_WIDTH = timedelta(hours=1)
 #: Space the control cards need below the images before the images give way.
 DECK_MIN_HEIGHT = 250
 #: Width range of the control column in the Focus layout.
-DECK_COLUMN_MIN_WIDTH = 370
+DECK_COLUMN_MIN_WIDTH = 420
 DECK_COLUMN_MAX_WIDTH = 470
+#: Equal images smaller than this send the controls to their side, if that helps.
+MIN_IMAGE_SIDE = 220
 
 #: The two models fitted side by side: the flux rope, and the shock it drives.
 GCS_MODEL = "gcs"
@@ -492,6 +495,8 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         #: every resize re-fits it so the images leave no space unused.
         self._user_split = {LAYOUT_EQUAL: False, LAYOUT_FOCUS: False}
         self._split_pending = False
+        #: Height the control cards need in a row, as last measured.
+        self._deck_row_height = DECK_MIN_HEIGHT
         #: Project restore: set while a reopened project's channels load.
         self._restoring_project = False
         self._pending_project_restore: dict | None = None
@@ -590,8 +595,8 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
 
     def _build_toolbar(self) -> QWidget:
         """Playback, time, view mode, layout and overlays — one row above the images."""
-        bar = QWidget()
-        row = QHBoxLayout(bar)
+        transport_bar, options_bar = QWidget(), QWidget()
+        row = QHBoxLayout(transport_bar)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
 
@@ -641,6 +646,9 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         row.addWidget(self.time_slider, 1)
         row.addWidget(self.time_label)
 
+        row = QHBoxLayout(options_bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
         row.addSpacing(6)
         row.addWidget(QLabel("View"))
         # Short labels keep the toolbar narrow enough for a 1280-pixel screen.
@@ -703,7 +711,8 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         row.addWidget(self.limb_check)
         row.addWidget(self.axes_check)
         row.addWidget(self.banner_check)
-        return bar
+        # Two lines on a screen too narrow for one.
+        return ResponsiveRow([(transport_bar, 1), (options_bar, 0)], spacing=4)
 
     def _build_event_card(self, start: datetime, end: datetime) -> GCSCard:
         body = QWidget()
@@ -784,7 +793,8 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         grid.setColumnStretch(3, 1)
         grid.setRowStretch(row, 1)
         card = GCSCard("Event & channels (UTC)", body)
-        card.setMinimumWidth(360)
+        # Wide enough for two complete date-and-time fields.
+        card.setMinimumWidth(392)
         return card
 
     def _build_model_card(self) -> GCSCard:
@@ -1039,10 +1049,29 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         """Equal: three images, controls beneath. Focus: one enlarged, controls beside."""
         self.stage.set_layout(mode, focus)
         focus_mode = self.stage.mode() == LAYOUT_FOCUS
-        self.splitter.setOrientation(Qt.Horizontal if focus_mode else Qt.Vertical)
-        self.deck.arrange(GCSControlDeck.COLUMN if focus_mode else GCSControlDeck.ROW)
+        self._place_deck(beside=focus_mode)
         self._sync_layout_buttons()
         self._fit_splitter(force=True)
+
+    def _place_deck(self, *, beside: bool) -> None:
+        self.splitter.setOrientation(Qt.Horizontal if beside else Qt.Vertical)
+        self.deck.arrange(GCSControlDeck.COLUMN if beside else GCSControlDeck.ROW)
+
+    def _deck_belongs_beside(self) -> bool:
+        """Whether three equal images get more room with the controls at their side.
+
+        On a short, wide screen (a laptop) the controls beneath left the images
+        about 100 pixels each. They move aside only when that shows the images
+        larger and beneath would make them smaller than ``MIN_IMAGE_SIDE``.
+        """
+        width, height = self.splitter.width(), self.splitter.height()
+        handle = self.splitter.handleWidth()
+        if self.deck.orientation() == GCSControlDeck.ROW:
+            self._deck_row_height = self.deck.content_minimum_height()
+        needed = max(DECK_MIN_HEIGHT, self._deck_row_height)
+        beneath = min(self.stage.ideal_height(width), height - handle - needed)
+        beside = min(self.stage.ideal_height(max(1, width - handle - DECK_COLUMN_MIN_WIDTH)), height)
+        return beneath < MIN_IMAGE_SIDE and beside > beneath
 
     def _on_layout_button(self, key: str) -> None:
         if key == LAYOUT_EQUAL:
@@ -1084,7 +1113,9 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         if force:
             self._user_split[mode] = False
         handle = self.splitter.handleWidth()
-        if mode == LAYOUT_EQUAL:
+        if mode == LAYOUT_EQUAL and self.splitter.height() > 0:
+            self._place_deck(beside=self._deck_belongs_beside())
+        if self.splitter.orientation() == Qt.Vertical:
             total = self.splitter.height()
             if total <= 0:
                 return
@@ -1099,7 +1130,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             if total <= 0:
                 return
             # Wide enough for the controls, and no wider than it takes for the
-            # enlarged image to fill the stage's full height.
+            # images to fill the stage's full height.
             spare = total - handle - self.stage.ideal_width(self.splitter.height())
             deck = max(DECK_COLUMN_MIN_WIDTH, min(DECK_COLUMN_MAX_WIDTH, spare))
             self.splitter.setSizes([max(1, total - handle - deck), deck])

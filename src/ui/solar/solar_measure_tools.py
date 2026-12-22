@@ -69,6 +69,8 @@ from src.backend.solar.image_measure import (
 )
 from src.backend.solar.solar_data_analysis import frame_observation_time
 from src.ui.solar.solar_surface_tools import SurfaceTool
+from src.ui.common.gui_shared import fit_window_to_screen
+from src.ui.widgets.responsive import scroll_page
 
 
 # Height-time polynomial degrees offered in the tracking panel.
@@ -90,7 +92,7 @@ class LineProfileDialog(QDialog):
     def __init__(self, distances_arcsec, intensities, *, title: str, unit: str = "DN", parent=None):
         super().__init__(parent)
         self.setWindowTitle("Intensity Profile")
-        self.resize(720, 420)
+        fit_window_to_screen(self, 720, 420)
         layout = QVBoxLayout(self)
         self._figure = Figure(figsize=(6.4, 3.6))
         self.canvas = FigureCanvas(self._figure)
@@ -113,7 +115,7 @@ class JMapDialog(QDialog):
     def __init__(self, jmap_image, radii_arcsec, *, title: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle("HI J-map (time–elongation)")
-        self.resize(720, 460)
+        fit_window_to_screen(self, 720, 460)
         layout = QVBoxLayout(self)
         self._figure = Figure(figsize=(6.4, 3.8))
         self.canvas = FigureCanvas(self._figure)
@@ -162,13 +164,27 @@ class TrackingPanel(QWidget):
         "shock": ["Time (UT)", "t (s)", "Apex (R☉)", "Lon (°)", "Lat (°)", "κ"],
     }
 
-    def __init__(self, parent: Any = None):
+    def __init__(self, parent: Any = None, *, scrolling: bool = False):
         super().__init__(parent)
         self._source = "height_time"
         # The series last plotted, so changing the fit order can re-render it.
         # Set before any widget exists: the order combo's signal reaches back here.
         self._series: tuple[list[float], list[float], str, str] | None = None
-        layout = QVBoxLayout(self)
+        content = self
+        if scrolling:
+            # On a short window the panel scrolls instead of squeezing the
+            # table to nothing or raising the window's least height.
+            content = QWidget()
+            content.setObjectName("SolarSurfaceContent")
+            content.setMinimumHeight(360)
+            area = scroll_page(content)
+            area.setObjectName("SolarSurfaceScroll")
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            area.setMinimumWidth(330)
+            outer = QVBoxLayout(self)
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(area)
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(6, 0, 0, 0)
         layout.setSpacing(6)
 
@@ -295,6 +311,10 @@ class TrackingPanel(QWidget):
         buttons.addWidget(self.clear_btn)
         buttons.addWidget(self.export_btn)
         layout.addLayout(buttons)
+        if scrolling:
+            # They take the height there is, and ask for no more than their least.
+            for widget in (self.table, self.plot):
+                widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
 
         self._entries: list[tuple] = []
 

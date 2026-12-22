@@ -90,8 +90,13 @@ def test_sidebar_toggle_and_controls_still_work():
 
     toolbars = win.findChildren(QToolBar)
     assert len(toolbars) == 1
-    assert toolbars[0].iconSize().width() == 36
-    assert toolbars[0].iconSize().height() == 36
+    # Full-size icons when there is room, smaller ones before any would hide.
+    win.setMinimumSize(0, 0)
+    for width, size in ((1500, 36), (820, 24)):
+        win.resize(width, 700)
+        QApplication.processEvents()
+        assert toolbars[0].iconSize().width() == size
+        assert toolbars[0].iconSize().height() == size
 
     # The group box's own title is cleared when it is wrapped; the section
     # header carries the name now.

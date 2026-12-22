@@ -30,6 +30,7 @@ from src.backend.services.bug_report import (
     write_bug_report_bundle,
 )
 from src.ui.common.url_opener import open_url_robust
+from src.ui.common.gui_shared import fit_window_to_screen
 
 
 class BugReportDialog(QDialog):
@@ -44,7 +45,7 @@ class BugReportDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Report a Bug")
-        self.resize(760, 460)
+        fit_window_to_screen(self, 760, 460)
 
         self._repo = str(repo or "").strip()
         self._context_provider = context_provider
