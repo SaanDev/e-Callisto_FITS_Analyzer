@@ -18,7 +18,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from src.backend.radio.density_models import density_model_label
-from src.backend.session.type_ii_events import method_text, value_with_error
+from src.backend.session.type_ii_events import SPEED_MODES, method_text, speed_values, value_with_error
 
 
 ProgressCallback = Callable[[int, str], None]
@@ -433,7 +433,7 @@ def _session_pairs(session: Mapping[str, Any] | None, row: Mapping[str, Any] | N
 def _type_ii_pairs(session: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
     type_ii = _as_mapping(_as_mapping(session).get("type_ii"))
     method = method_text(type_ii, type_ii.get("sessions") or ())
-    return _type_ii_result_pairs(type_ii.get("results"), method=method)
+    return _type_ii_result_pairs(type_ii.get("results"), type_ii.get("analysis_inputs"), method=method)
 
 
 def _with_error(results: Mapping[str, Any], key: str, error_key: str) -> Any:
@@ -442,22 +442,32 @@ def _with_error(results: Mapping[str, Any], key: str, error_key: str) -> Any:
     return text if "±" in text else results.get(key)
 
 
-#: Label, value and error of the four band-splitting results.
-_TYPE_II_RESULTS = (
+#: Label, value and error of the band-splitting results; the second two are given per shock speed.
+_TYPE_II_RATIOS = (
     ("Compression ratio", "compression_ratio", "compression_ratio_err"),
     ("Alfven Mach number", "alfven_mach_number", "alfven_mach_number_err"),
-    ("Alfven speed (km/s)", "alfven_speed_km_s", "alfven_speed_err_km_s"),
-    ("Magnetic field (G)", "magnetic_field_g", "magnetic_field_err_g"),
+)
+_TYPE_II_SPEED_RESULTS = (
+    ("Alfven speed", "km/s", "alfven_speed_km_s", "alfven_speed_err_km_s"),
+    ("Magnetic field", "G", "magnetic_field_g", "magnetic_field_err_g"),
 )
 
 
-def _type_ii_result_pairs(results: Mapping[str, Any] | None, *, method: str = "") -> list[tuple[str, Any]]:
+def _type_ii_result_pairs(
+    results: Mapping[str, Any] | None, inputs: Mapping[str, Any] | None = None, *, method: str = ""
+) -> list[tuple[str, Any]]:
     results = _as_mapping(results)
+    by_speed = speed_values(results, inputs)
     return [
         ("Start time (s)", results.get("start_time_s")),
         ("End time (s)", results.get("end_time_s")),
         ("Bandwidth (MHz)", results.get("bandwidth_mhz")),
-        *((label, _with_error(results, key, error_key)) for label, key, error_key in _TYPE_II_RESULTS),
+        *((label, _with_error(results, key, error_key)) for label, key, error_key in _TYPE_II_RATIOS),
+        *(
+            (f"{label}, {mode} shock speed ({unit})", _with_error(by_speed[mode], key, error_key))
+            for label, unit, key, error_key in _TYPE_II_SPEED_RESULTS
+            for mode in SPEED_MODES
+        ),
         *([("Method", method)] if method else []),
         ("Warning", results.get("warning")),
     ]
@@ -487,13 +497,23 @@ def _event_overview_rows(events: Sequence[Mapping[str, Any]]) -> list[list[Any]]
     for entry in events:
         event = _as_mapping(entry)
         results = _as_mapping(event.get("results"))
+        by_speed = speed_values(results, event.get("analysis_inputs"))
         rows.append([
             event.get("name") or "",
             event.get("upper_session") or "",
             event.get("lower_session") or "",
             *(
                 _fmt_number(results[key], 4) if results.get(key) is not None else ""
-                for _label, key, _error_key in _TYPE_II_RESULTS
+                for _label, key, _error_key in _TYPE_II_RATIOS
+            ),
+            *(
+                " / ".join(
+                    _fmt_number(by_speed[mode][key], 4) if by_speed[mode][key] is not None else "–"
+                    for mode in SPEED_MODES
+                )
+                if any(by_speed[mode][key] is not None for mode in SPEED_MODES)
+                else ""
+                for _label, _unit, key, _error_key in _TYPE_II_SPEED_RESULTS
             ),
         ])
     return rows
@@ -520,6 +540,9 @@ def _add_named_analysis(story: list[Any], rl, styles, report: ProjectReportInput
         story.append(Spacer(1, 0.12 * inch))
     if events:
         story.append(Paragraph("Type II band-splitting events", styles["Heading3"]))
+        story.append(Paragraph(
+            "V_A and B are given for the initial / the average shock speed.", styles["SmallText"]
+        ))
         story.append(_grid_table(
             rl, styles,
             ("Event", "Upper band", "Lower band", "X", "M_A", "V_A (km/s)", "B (G)"),
@@ -538,7 +561,7 @@ def _add_named_analysis(story: list[Any], rl, styles, report: ProjectReportInput
             ("Upper band session", entry.get("upper_session")),
             ("Lower band session", entry.get("lower_session")),
             ("Analyzer inputs from", entry.get("source_session")),
-        ] + _type_ii_result_pairs(entry.get("results"), method=str(entry.get("method") or ""))
+        ] + _type_ii_result_pairs(entry.get("results"), entry.get("analysis_inputs"), method=str(entry.get("method") or ""))
         block = [Paragraph(f"Type II event {escape(str(entry.get('name') or ''))}", styles["Heading3"])]
         block.append(_pair_table(rl, styles, pairs, width))
         block.append(Spacer(1, 0.1 * inch))

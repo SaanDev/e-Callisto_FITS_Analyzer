@@ -4,7 +4,7 @@ These are the changes since v3.4.0-beta. The beta's own notes are in [RELEASE_NO
 
 ## The magnetic field B can differ from earlier versions
 
-The band-splitting calculation is more accurate, so B, and with it the B-versus-R curve, can change for the same picked points. Results saved by the beta or by v3.3.1 and earlier are **not** changed: they are shown as saved, marked "Made with an earlier method", until you press **Update**.
+The band-splitting calculation is more accurate, so B, and with it the B-versus-R curve, can change for the same picked points. Results saved by the beta or by v3.3.1 and earlier are **not** changed: they are shown as saved, marked "Made with an earlier method", until you press **Calculate**.
 
 - **Density from the lower band.** The formula for B needs the plasma ahead of the shock, which the lower band shows in the usual interpretation of band splitting. Earlier versions used the Analyzer's starting frequency, normally that of the upper band, which gives a B higher by a factor of √X (about 20% at X = 1.44). **Options → Density for B from** sets it back to the upper band.
 - **Harmonic lanes in B versus R.** When the Analyzer's session is set to harmonic emission, the curve now uses half the observed frequency, as the single B value already did. Before, B on the curve was twice too high.
@@ -15,8 +15,11 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 
 ## A simpler band-splitting window
 
-- **Results follow the points.** A band is fitted from its second point, and X, M<sub>A</sub>, V<sub>A</sub> and B update with every change. **Fit Active**, **Fit Both** and **Calculate** are gone. X and M<sub>A</sub> no longer need an Analyzer run.
-- **Results at the top** of the side panel, with one line saying what is still missing. The fits, averages and Analyzer values are under **Details**; the shock speed, density band, time axis and colormap are under **Options**.
+- **Automatic or manual fitting.** With **Fitting: Automatic** (the default) a band is fitted from its second point, and the results update with every change. With **Manual**, nothing is fitted until you press **Fit** and **Calculate**, and changing a point clears the fit and results that no longer belong to it. The choice is remembered. One **Fit** button, shown for manual fitting, replaces **Fit Active** and **Fit Both**. X and M<sub>A</sub> no longer need an Analyzer run.
+- **V<sub>A</sub> and B for both shock speeds.** The results show them for the initial and for the average shock speed, each with its error. X and M<sub>A</sub> do not depend on the shock speed.
+- **Stop picking.** **Stop Picking** in the side panel, a second press of **Points**, or Esc ends picking; clicks then add nothing.
+- **Lanes named by event and band.** The graph labels read "A1-Upper Band" and "A1-Lower Band" for the event A1, on screen and in saved figures. The beta used the session names.
+- **Results at the top** of the side panel, with one line saying what is still missing. The fits, averages and Analyzer values are under **Details**; the density band, time axis, colormap and the shock speed for B versus R are under **Options**.
 - **Correct a point directly.** In **Points** mode, drag a point to move it and right-click it to delete it. **Undo** (Ctrl+Z) takes back any change to the points.
 - **Snap to peak** (off by default) moves a click to the intensity maximum near it.
 - **Sessions chosen for you when it is clear.** When exactly one named session follows the picked points, the window chooses it and says so. **Shock speed from** appears only when both bands have a session.
@@ -25,8 +28,8 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 
 ## Exports and report
 
-- The Summary table has new columns: the four errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.
-- The project report shows the errors and says how B was made.
+- The Summary table gives the shock speed, V<sub>A</sub> and B for both the initial and the average speed, in columns ending in `_initial` and `_average` (these replace `alfven_speed_VA`, `magnetic_field_B`, `shock_speed_used` and `shock_speed_mode`); `BvR_shock_speed` says which one the B-versus-R curve used. It also has new columns for the errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.
+- The project report shows V<sub>A</sub> and B for both shock speeds with their errors, and says how B was made.
 
 ## Fixes
 

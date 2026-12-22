@@ -657,6 +657,11 @@ def _normalize_type_ii_time_axis(value: Any) -> str:
     return mode if mode in TYPE_II_TIME_AXIS_MODES else ""
 
 
+def normalize_type_ii_fit_mode(value: Any) -> str:
+    """"manual" when the user presses Fit and Calculate, else "auto": they follow the picked points."""
+    return "manual" if str(value or "").strip().lower() == "manual" else "auto"
+
+
 def _normalize_type_ii_save_scope(value: Any) -> str:
     scope = str(value or "all").strip().lower()
     return scope if scope in TYPE_II_SAVE_SCOPES else "all"
@@ -911,6 +916,7 @@ def normalize_type_ii_block(
             "plot_style": _normalize_type_ii_plot_style(type_ii_raw.get("plot_style")),
             "view_range": _normalize_type_ii_view(type_ii_raw.get("view_range")),
             "time_axis": _normalize_type_ii_time_axis(type_ii_raw.get("time_axis")),
+            "fit_mode": normalize_type_ii_fit_mode(type_ii_raw.get("fit_mode")),
             "save_scope": _normalize_type_ii_save_scope(type_ii_raw.get("save_scope")),
             "active_session_id": str(type_ii_raw.get("active_session_id") or "").strip(),
         }

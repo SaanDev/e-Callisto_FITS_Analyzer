@@ -113,6 +113,7 @@ def _isolate_qsettings(tmp_path, monkeypatch):
         "src.ui.space_weather.geomagnetic_controller",
         "src.ui.app.event_context_strip",
         "src.ui.downloads.callisto_downloader",
+        "src.ui.radio.dialogs.type_ii_band_splitting_dialog",
     ):
         module = sys.modules.get(module_name)
         if module is not None and hasattr(module, "_make_settings"):

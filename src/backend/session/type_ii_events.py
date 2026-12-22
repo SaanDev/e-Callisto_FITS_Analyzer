@@ -98,6 +98,48 @@ def value_with_error(value: Any, error: Any, *, digits: int = 3) -> str:
     return f"{number:.{decimals}f} ± {sigma:.{decimals}f}"
 
 
+#: The shock speeds the Analyzer gives, in the order they are shown.
+SPEED_MODES = ("initial", "average")
+_SPEED_KEYS = {
+    "initial": ("initial_shock_speed_km_s", "initial_shock_speed_err_km_s"),
+    "average": ("avg_shock_speed_km_s", "avg_shock_speed_err_km_s"),
+}
+
+
+def speed_values(results: Mapping[str, Any] | None, inputs: Mapping[str, Any] | None) -> dict[str, dict[str, float | None]]:
+    """V_A and B with their errors for the "initial" and the "average" shock speed.
+
+    The results hold them for the chosen speed. Both are proportional to the
+    shock speed, so the other pair follows from it. X and M_A do not depend on
+    the speed. A pair is all None when it cannot be told, also when the inputs
+    are no longer those the results were made with.
+    """
+    src, given = dict(results or {}), dict(inputs or {})
+    chosen = "average" if str(given.get("speed_mode") or "initial") == "average" else "initial"
+    pairs = (("alfven_speed_km_s", "alfven_speed_err_km_s"), ("magnetic_field_g", "magnetic_field_err_g"))
+    out = {mode: {key: None for pair in pairs for key in pair} for mode in SPEED_MODES}
+    out[chosen] = {key: _number(src.get(key)) for pair in pairs for key in pair}
+
+    other = "initial" if chosen == "average" else "average"
+    used, used_err = (_number(given.get(key)) for key in _SPEED_KEYS[chosen])
+    speed, speed_err = (_number(given.get(key)) for key in _SPEED_KEYS[other])
+    va, mach = out[chosen]["alfven_speed_km_s"], _number(src.get("alfven_mach_number"))
+    if not (used and speed and va and mach) or used <= 0.0 or speed <= 0.0:
+        return out
+    if abs(va * mach / used - 1.0) > 2e-3:
+        return out
+    for key, err_key in pairs:
+        value, err = out[chosen][key], out[chosen][err_key]
+        if value is None:
+            continue
+        out[other][key] = value * speed / used
+        if value and None not in (err, used_err, speed_err):
+            # The part from the fits is common to both; only the speed's own error differs.
+            from_fits = max(0.0, (err / value) ** 2 - (used_err / used) ** 2)
+            out[other][err_key] = abs(out[other][key]) * float(np.sqrt(from_fits + (speed_err / speed) ** 2))
+    return out
+
+
 def method_text(event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any]] = ()) -> str:
     """How the event's results were made, in one sentence for a report; "" without results."""
     state = results_state(event, sessions)
@@ -112,7 +154,12 @@ def method_text(event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any]] 
     band = normalize_type_ii_density_band(results.get("density_band"))
     lane = "harmonic" if used.harmonic_number == 2 else "fundamental"
     text = f"B uses the density of the {band} band ({lane} emission)"
-    text += f" and the {'average' if dict(event.get('analysis_inputs') or {}).get('speed_mode') == 'average' else 'initial'} shock speed."
+    known = [
+        mode
+        for mode, values in speed_values(results, event.get("analysis_inputs")).items()
+        if values["magnetic_field_g"] is not None
+    ]
+    text += f" and the {' or the '.join(known)} shock speed."
     if _number(results.get("magnetic_field_err_g")) is not None:
         text += " Errors come from the fits and the shock speed, not from the density model."
     return text
@@ -172,10 +219,14 @@ def evaluate_event(event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any
     return out
 
 
-def refresh_event(event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+def refresh_event(
+    event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any]] = (), *, fit_new: bool = True
+) -> dict[str, Any]:
     """The event with results that follow from its session as it is now.
 
     Results from an earlier method are left as saved (see :func:`results_state`).
+    Without ``fit_new`` (manual fitting) an event that has no results yet waits
+    for the user.
     """
     out = dict(event)
     results = dict(out.get("results") or {})
@@ -186,6 +237,8 @@ def refresh_event(event: Mapping[str, Any], sessions: Sequence[Mapping[str, Any]
         source = str((source_session(out, sessions) or {}).get("id") or "")
         if results.get("inputs_key") == key and str(results.get("source_session_id") or "") == source:
             return out
+    elif not fit_new:
+        return out
     if max(band_points(out, "upper")[0].size, band_points(out, "lower")[0].size) < 2:
         return out
     done = evaluate_event(out, sessions)

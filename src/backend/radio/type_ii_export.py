@@ -16,6 +16,7 @@ import numpy as np
 
 from src.backend.radio.density_models import density_model_label, normalize_density_model
 from src.backend.radio.station_names import station_from_filename
+from src.backend.session.type_ii_events import speed_values
 
 SUMMARY_SHEET = "Summary"
 POINTS_SHEET = "Points"
@@ -41,12 +42,17 @@ SUMMARY_HEADERS: tuple[str, ...] = (
     "compression_ratio_X_err",
     "alfven_mach_number_MA",
     "alfven_mach_number_MA_err",
-    "alfven_speed_VA",
-    "alfven_speed_VA_err",
-    "magnetic_field_B",
-    "magnetic_field_B_err",
-    "shock_speed_used",
-    "shock_speed_mode",
+    "shock_speed_initial",
+    "alfven_speed_VA_initial",
+    "alfven_speed_VA_initial_err",
+    "magnetic_field_B_initial",
+    "magnetic_field_B_initial_err",
+    "shock_speed_average",
+    "alfven_speed_VA_average",
+    "alfven_speed_VA_average_err",
+    "magnetic_field_B_average",
+    "magnetic_field_B_average_err",
+    "BvR_shock_speed",
     "analyzer_start_freq",
     "fold",
     "density_model",
@@ -138,7 +144,7 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
     t_start = _finite_or_none(results.get("start_time_s"))
     t_end = _finite_or_none(results.get("end_time_s"))
     speed_mode = str(inputs.get("speed_mode") or "initial")
-    speed_key = "avg_shock_speed_km_s" if speed_mode == "average" else "initial_shock_speed_km_s"
+    by_speed = speed_values(results, inputs)
     density = payload.get("density_model")
     method = int(_finite_or_none(results.get("method_version")) or 0)
     upper = _fit_values(payload.get("upper_fit"))
@@ -163,11 +169,10 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
         _finite_or_none(results.get("compression_ratio_err")),
         _finite_or_none(results.get("alfven_mach_number")),
         _finite_or_none(results.get("alfven_mach_number_err")),
-        _finite_or_none(results.get("alfven_speed_km_s")),
-        _finite_or_none(results.get("alfven_speed_err_km_s")),
-        _finite_or_none(results.get("magnetic_field_g")),
-        _finite_or_none(results.get("magnetic_field_err_g")),
-        _finite_or_none(inputs.get(speed_key)),
+        _finite_or_none(inputs.get("initial_shock_speed_km_s")),
+        *by_speed["initial"].values(),
+        _finite_or_none(inputs.get("avg_shock_speed_km_s")),
+        *by_speed["average"].values(),
         speed_mode,
         _finite_or_none(inputs.get("start_freq_mhz")),
         int(inputs.get("fold") or 1),

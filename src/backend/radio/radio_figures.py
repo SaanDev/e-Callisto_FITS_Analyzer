@@ -863,8 +863,9 @@ class BandTrace:
 class TypeIIEvent:
     """One band-splitting event: its upper and lower lanes, results and averaging interval.
 
-    The lanes' labels name them on the graph (the named sessions, e.g. "B1",
-    "B2"); ``name`` names the event in the results box and at its interval.
+    The lanes' labels name them on the graph (e.g. "A1-Upper Band"); ``name``
+    names the event in the results box and at its interval. ``results`` can hold
+    ``by_speed``: V_A and B for the initial and the average shock speed.
     """
 
     name: str
@@ -886,10 +887,12 @@ class TypeIIAnnotations:
 
 def _results_line(event: TypeIIEvent, *, with_name: bool) -> str:
     results = dict(event.results or {})
+    #: V_A and B for the initial and the average shock speed, when both are known.
+    by_speed = dict(results.get("by_speed") or {})
 
-    def _value(key: str, digits: int) -> str | None:
+    def _value(key: str, digits: int, source: Mapping[str, Any]) -> str | None:
         try:
-            number = float(results.get(key))
+            number = float(source.get(key))
         except (TypeError, ValueError):
             return None
         return f"{number:.{digits}f}" if math.isfinite(number) else None
@@ -901,7 +904,11 @@ def _results_line(event: TypeIIEvent, *, with_name: bool) -> str:
         (r"V$\mathregular{_A}$", "alfven_speed_km_s", 0, " km/s"),
         ("B", "magnetic_field_g", 2, " G"),
     ):
-        value = _value(key, digits)
+        both = [_value(key, digits, dict(by_speed.get(mode) or {})) for mode in ("initial", "average")]
+        if None not in both:
+            parts.append(f"{label} = {both[0]} / {both[1]}{unit}")
+            continue
+        value = _value(key, digits, results)
         if value is not None:
             parts.append(f"{label} = {value}{unit}")
     if not parts:
@@ -1077,6 +1084,8 @@ def _draw_type_ii_annotations(
     if annotations.results:
         with_names = len(events) > 1 or any(event.name for event in events)
         lines = [line for line in (_results_line(event, with_name=with_names) for event in events) if line]
+        if any(" / " in line for line in lines):
+            lines.append(r"V$\mathregular{_A}$ and B: initial / average shock speed")
         if lines:
             ax.text(
                 0.985,

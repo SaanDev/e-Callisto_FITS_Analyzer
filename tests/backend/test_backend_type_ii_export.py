@@ -127,10 +127,14 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
     assert row["interval_end_UT"] == "09:48:20"
     assert row["compression_ratio_X"] == pytest.approx(1.469)
     assert row["alfven_mach_number_MA"] == pytest.approx(1.36)
-    assert row["alfven_speed_VA"] == pytest.approx(744.4)
-    assert row["magnetic_field_B"] == pytest.approx(1.2)
-    assert row["shock_speed_used"] == pytest.approx(1012.47)
-    assert row["shock_speed_mode"] == "initial"
+    assert row["shock_speed_initial"] == pytest.approx(1012.47)
+    assert row["alfven_speed_VA_initial"] == pytest.approx(744.4)
+    assert row["magnetic_field_B_initial"] == pytest.approx(1.2)
+    # Both follow the shock speed, so the average speed's values are known too.
+    assert row["shock_speed_average"] == pytest.approx(1080.48)
+    assert row["alfven_speed_VA_average"] == pytest.approx(744.4 * 1080.48 / 1012.47)
+    assert row["magnetic_field_B_average"] == pytest.approx(1.2 * 1080.48 / 1012.47)
+    assert row["BvR_shock_speed"] == "initial"
     assert row["fold"] == 2
     assert row["event_name"] == "B1/B2"
     assert row["upper_session"] == "B1"
@@ -139,10 +143,10 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
     assert row["upper_fit_b"] == pytest.approx(4.91)
     assert row["lower_points"] == 2
     assert row["lower_extrapolated"] is False
-    assert isinstance(row["magnetic_field_B"], float)
+    assert isinstance(row["magnetic_field_B_initial"], float)
     # Results without a method_version are from before 3.4.0.
     assert row["method"] == 1
-    assert row["density_band"] is None and row["magnetic_field_B_err"] is None
+    assert row["density_band"] is None and row["magnetic_field_B_initial_err"] is None
 
     points = _rows(wb["Points"])
     assert points[0] == POINTS_HEADERS
@@ -161,14 +165,23 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
     assert {dict(zip(BVR_HEADERS, r))["event_name"] for r in bvr[1:]} == {"B1/B2"}
 
 
-def test_average_speed_mode_reports_the_average_speed(tmp_path):
+def test_results_of_the_average_speed_go_in_its_columns():
     payload = _payload()
     payload["analysis_inputs"] = dict(payload["analysis_inputs"], speed_mode="average")
-    path = tmp_path / "avg.xlsx"
-    write_type_ii_workbook(str(path), payload)
-    row = dict(zip(SUMMARY_HEADERS, _rows(openpyxl.load_workbook(path)["Summary"])[1]))
-    assert row["shock_speed_used"] == pytest.approx(1080.48)
-    assert row["shock_speed_mode"] == "average"
+    payload["results"] = dict(payload["results"], alfven_speed_km_s=1080.48 / 1.36)
+    row = dict(zip(SUMMARY_HEADERS, summary_row(payload)))
+    assert row["magnetic_field_B_average"] == pytest.approx(1.2)
+    assert row["alfven_speed_VA_initial"] == pytest.approx(1012.47 / 1.36)
+    assert row["magnetic_field_B_initial"] == pytest.approx(1.2 * 1012.47 / 1080.48)
+    assert row["BvR_shock_speed"] == "average"
+
+
+def test_values_that_do_not_belong_to_the_shock_speeds_are_not_converted():
+    payload = _payload()
+    payload["results"] = dict(payload["results"], alfven_speed_km_s=300.0)
+    row = dict(zip(SUMMARY_HEADERS, summary_row(payload)))
+    assert row["alfven_speed_VA_initial"] == pytest.approx(300.0)
+    assert row["alfven_speed_VA_average"] is None and row["magnetic_field_B_average"] is None
 
 
 def test_append_adds_rows_and_refuses_other_workbooks(tmp_path):
@@ -312,7 +325,7 @@ def test_json_export_keeps_numbers_and_appends_events(tmp_path):
     assert document["format"] == "e-callisto-type-ii-band-splitting"
     summary = document["tables"]["Summary"]
     assert [row["event_name"] for row in summary] == ["B1/B2", "A1f/A1h"]
-    assert summary[0]["magnetic_field_B"] == pytest.approx(1.2)
+    assert summary[0]["magnetic_field_B_initial"] == pytest.approx(1.2)
     assert summary[0]["lower_extrapolated"] is False
     assert {row["event_name"] for row in document["tables"]["BvR"]} == {"B1/B2"}
     assert len(document["tables"]["Points"]) == 10
@@ -353,8 +366,8 @@ def test_summary_tells_the_errors_and_how_the_field_was_made():
     row = dict(zip(SUMMARY_HEADERS, summary_row(payload)))
     assert row["compression_ratio_X_err"] == pytest.approx(0.012)
     assert row["alfven_mach_number_MA_err"] == pytest.approx(0.009)
-    assert row["alfven_speed_VA_err"] == pytest.approx(41.0)
-    assert row["magnetic_field_B_err"] == pytest.approx(0.07)
+    assert row["alfven_speed_VA_initial_err"] == pytest.approx(41.0)
+    assert row["magnetic_field_B_initial_err"] == pytest.approx(0.07)
     assert (row["density_band"], row["harmonic_number"], row["t0_s"], row["method"]) == ("lower", 2, 120.0, 2)
 
 

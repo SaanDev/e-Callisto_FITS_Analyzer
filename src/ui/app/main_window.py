@@ -199,7 +199,7 @@ from src.backend.session.project_report import (
     ProjectReportInput,
 )
 from src.backend.session.provenance import build_provenance_payload, write_provenance_files
-from src.backend.session.type_ii_events import method_text
+from src.backend.session.type_ii_events import method_text, speed_values
 from src.backend.radio.swaves import (
     DEFAULT_PAD_SECONDS as SWAVES_DEFAULT_PAD_SECONDS,
     SwavesPayload,
@@ -3755,16 +3755,13 @@ class MainWindow(QMainWindow):
                 lines.append(f"Type II M_A: {float(type_ii_results['alfven_mach_number']):.4f}")
             except Exception:
                 pass
-        if type_ii_results.get("alfven_speed_km_s") is not None:
-            try:
-                lines.append(f"Type II V_A: {float(type_ii_results['alfven_speed_km_s']):.2f} km/s")
-            except Exception:
-                pass
-        if type_ii_results.get("magnetic_field_g") is not None:
-            try:
-                lines.append(f"Type II B: {float(type_ii_results['magnetic_field_g']):.4f} G")
-            except Exception:
-                pass
+        by_speed = speed_values(type_ii_results, type_ii.get("analysis_inputs"))
+        for mode, values in by_speed.items():
+            if values["alfven_speed_km_s"] is not None:
+                lines.append(f"Type II V_A ({mode}): {values['alfven_speed_km_s']:.2f} km/s")
+        for mode, values in by_speed.items():
+            if values["magnetic_field_g"] is not None:
+                lines.append(f"Type II B ({mode}): {values['magnetic_field_g']:.4f} G")
         lbl.setText("\n".join(lines))
 
     def _close_analysis_windows(self):
@@ -14379,7 +14376,7 @@ class MainWindow(QMainWindow):
                         png,
                         caption=caption,
                         unavailable=(
-                            "This event's results were made with an earlier method. Press Update in the "
+                            "This event's results were made with an earlier method. Press Calculate in the "
                             "Type II band-splitting window to draw its curve."
                             if skip
                             else "Type II band-splitting plot could not be drawn."
@@ -14623,6 +14620,7 @@ class MainWindow(QMainWindow):
                     "lower_session": names.get(str(assignment.get("lower") or ""), ""),
                     "source_session": str(results.get("source_session_name") or names.get(str(assignment.get(band) or ""), "")),
                     "results": results,
+                    "analysis_inputs": dict(event.get("analysis_inputs") or {}),
                     "method": method_text(event, type_ii.get("sessions") or ()),
                 }
             )

@@ -36,7 +36,7 @@ v3.4.0-beta is a test release of v3.4.0, released with **e-CALLISTO FITS Analyze
 - The band-splitting window zooms while you pick points, shows UT times, and takes your own titles and axis labels. Section 13 below describes it all.
 
 ### Changed since the beta
-The next version has a simpler band-splitting window with live results and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Update**. See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
+The next version has a simpler band-splitting window with automatic or manual fitting, results for both the initial and the average shock speed, and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Calculate**. See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
 
 ### Linux packages for more distributions
 - Every Linux release now has a `.deb`, an `.rpm` and an **AppImage**, for x64 and arm64, of both the full app and Lite. The `.rpm` installs on Fedora, RHEL, Rocky Linux, AlmaLinux and openSUSE; the AppImage runs on any distribution without installing.
@@ -535,19 +535,21 @@ Named analysis sessions:
 Workflow:
 
 - Zoom in on the split lanes: scroll the wheel, or use **Zoom Box** and drag a rectangle; **Pan** drags the view and **Reset** shows the whole spectrum. The zoom stays put while you pick points, so both bands can be picked at the same zoom
-- Press **Points** and click along the upper band. Then choose **Lower band** in the side panel and click along that band
+- Press **Points** and click along the upper band. Then choose **Lower band** in the side panel and click along that band. **Stop Picking**, a second press of **Points**, or Esc ends picking
 - Drag a point to move it, or right-click it to delete it. **Undo** (Ctrl+Z) takes back any change to the points. **Snap to peak** moves each click to the intensity maximum near it; leave it off where the lanes are only a few channels apart
-- The results follow by themselves. Each band is fitted with a power law from its second point; with both bands fitted, the **Results** box shows the compression ratio X and the Alfven Mach number M<sub>A</sub>. The Alfven speed V<sub>A</sub> and the magnetic field B also need a shock speed, from a session with an Analyzer fit. A line under the results says what is still missing
+- **Fitting** is **Automatic** or **Manual**, and your choice is remembered. Automatic: each band is fitted with a power law from its second point, and the results follow every change. Manual: press **Fit** to fit the bands and **Calculate** for the results; changing a point clears the fit and results that no longer belong to it
+- With both bands fitted, the **Results** box shows the compression ratio X and the Alfven Mach number M<sub>A</sub>. The Alfven speed V<sub>A</sub> and the magnetic field B also need a shock speed, from a session with an Analyzer fit, and are given for both its initial and its average shock speed. A line under the results says what is still missing
 - Run the Analyzer on each lane's named session, and choose the session of the **upper** and **lower band** in the **Sessions** box. When exactly one session follows the points you picked, it is chosen for you and the window says so. When both bands have a session, **Shock speed from** says which one supplies the shock speed (the upper by default)
 - **New**, **Rename** and **Delete** in the **Event** box add several band-splitting events (say B1/B2 and A1f/A1h). Each keeps its own points, fits, sessions and results; the other events are drawn faded in their colours while you pick
+- The graph names each lane by its event and band, for example "A1-Upper Band" for the event A1
 - **B vs R** plots the magnetic field against shock height
-- **Details** lists both fits, the averaging interval, the bandwidth and drift, and the Analyzer's values. **Options** sets the shock speed (initial or average), the band whose density gives B, the time axis and the colormap
+- **Details** lists both fits, the averaging interval, the bandwidth and drift, and the Analyzer's values. **Options** sets the band whose density gives B, the time axis, the colormap, and the shock speed (initial or average) behind the B-versus-R graph
 - The time axis reads in UT (switch **Options → Time axis** to Seconds if you prefer), and the averaging interval and t<sub>start</sub> show both
 - **Options → Colormap** sets the band-splitting window's own colormap (the main window's by default); it is used on screen and in saved figures
 - **Settings → Labels** sets your own title and axis labels for the spectrum and the B-versus-R plot; empty fields keep the defaults
 - **Settings → Annotations** chooses what is drawn over the spectrum: lane names, points and fit lines, a results box (X, M<sub>A</sub>, V<sub>A</sub>, B per event) and the averaging intervals. Switch them all off for a clean spectrum
 - **Save Plot** asks whether to save the active event or all events on one graph, and writes an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the zoom on screen, the UT axis, your labels, the annotations, and the colours and fonts from the graph settings. All events are told apart by colour; the B-versus-R graph has one curve per event
-- **Export** writes Excel (.xlsx), CSV, TXT or JSON. CSV puts the **Points** and **BvR** tables in `<name>_points.csv` and `<name>_bvr.csv` beside the Summary file; TXT has a tab-separated section per table; JSON has a list of rows per table. Each holds one **Summary** row per event (event name, the upper and lower sessions, UT interval, X, M<sub>A</sub>, V<sub>A</sub> and B with their errors, bandwidth, drift, the shock speed and the session it came from, the density band, harmonic number and t₀, both fits, and `method`: 2 for the present calculation, 1 for results of earlier versions), the picked **Points** and the **BvR** profiles, each with the event name. It can export the active event only, and append to a file of the same type made by this version
+- **Export** writes Excel (.xlsx), CSV, TXT or JSON. CSV puts the **Points** and **BvR** tables in `<name>_points.csv` and `<name>_bvr.csv` beside the Summary file; TXT has a tab-separated section per table; JSON has a list of rows per table. Each holds one **Summary** row per event (event name, the upper and lower sessions, UT interval, X, M<sub>A</sub>, V<sub>A</sub> and B with their errors for the initial and the average shock speed, bandwidth, drift, the session they came from, the density band, harmonic number and t₀, both fits, and `method`: 2 for the present calculation, 1 for results of earlier versions), the picked **Points** and the **BvR** profiles, each with the event name. It can export the active event only, and append to a file of the same type made by this version
 - The project report has an **Analysis Overview** (a table of the sessions and one of the events), a section for each session and event, a figure with all events, and each event's own figures
 
 How the results are made:
@@ -556,7 +558,7 @@ How the results are made:
 - X and the averages use the time that both bands cover. If the bands do not overlap in time, the lower fit is extended and a note says so
 - B uses the plasma density of the **lower band**, which is the plasma ahead of the shock in the usual interpretation of band splitting. **Options → Density for B from** changes it to the upper band, which gives a B higher by a factor of √X
 - The ± errors come from the scatter of the picked points and the Analyzer's shock-speed error. They do not include the uncertainty of the density model, which is often larger. With two points on a band there is no scatter and no error is given
-- Results saved by v3.4.0-beta or earlier are shown as saved, marked "Made with an earlier method"; **Update** recalculates them, and B can change. If their session has changed since, they are marked out of date and are not exported until you update them
+- Results saved by v3.4.0-beta or earlier are shown as saved, marked "Made with an earlier method"; **Calculate** redoes them, and B can change. If their session has changed since, they are marked out of date and are not exported until you update them
 
 Important validation note:
 

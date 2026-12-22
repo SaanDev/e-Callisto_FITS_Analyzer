@@ -460,3 +460,59 @@ def test_bvr_figure_draws_one_curve_per_event():
     assert len(ax.lines) == 4
     labels = [text.get_text() for text in ax.get_legend().get_texts()] if ax.get_legend() else []
     assert "B1/B2" in labels and "A1f/A1h" in labels
+
+
+def test_the_other_shock_speeds_values_are_those_of_calculating_with_it():
+    from src.backend.session.type_ii_events import evaluate_event, speed_values
+
+    times = np.linspace(100.0, 400.0, 12)
+    wiggle = 1.0 + 0.004 * np.sin(np.arange(12) * 2.3)
+    event = {
+        "upper": {"time_seconds": times, "freqs": 900.0 * times**-0.35 * wiggle},
+        "lower": {"time_seconds": times, "freqs": 750.0 * times**-0.35 / wiggle},
+        "analysis_inputs": {
+            "initial_shock_speed_km_s": 1200.0,
+            "initial_shock_speed_err_km_s": 60.0,
+            "avg_shock_speed_km_s": 950.0,
+            "avg_shock_speed_err_km_s": 12.0,
+            "speed_mode": "initial",
+        },
+    }
+    average = dict(event, analysis_inputs=dict(event["analysis_inputs"], speed_mode="average"))
+    first, second = (evaluate_event(item)["results"] for item in (event, average))
+    from_first = speed_values(first, event["analysis_inputs"])
+    from_second = speed_values(second, average["analysis_inputs"])
+    for mode, made in (("initial", first), ("average", second)):
+        for values in (from_first[mode], from_second[mode]):
+            for key, value in values.items():
+                assert value == pytest.approx(made[key], rel=1e-6), (mode, key)
+
+
+def test_the_results_box_gives_both_shock_speeds():
+    pytest.importorskip("matplotlib")
+    from dataclasses import replace
+
+    from src.backend.radio.radio_figures import TypeIIAnnotations, type_ii_spectrum_figure
+
+    pair = {
+        "initial": {"alfven_speed_km_s": 756.0, "magnetic_field_g": 1.2},
+        "average": {"alfven_speed_km_s": 640.0, "magnetic_field_g": 1.02},
+    }
+    first, second = _events()
+    first = replace(first, results=dict(first.results, by_speed=pair))
+    fig = type_ii_spectrum_figure(_image(), events=[first, second], annotations=TypeIIAnnotations(results=True))
+    box = next(text.get_text() for text in fig.axes[0].texts if "X = 1.53" in text.get_text())
+    assert "756 / 640 km/s" in box and "1.20 / 1.02 G" in box and "initial / average" in box
+    assert "756 km/s" in box  # an event whose other speed is not known
+
+
+def test_manual_fitting_is_kept_and_leaves_new_events_waiting():
+    _ws, b1, _b2 = _two_sessions()
+    waiting = dict(_event("Waiting", 0, upper=b1), results={}, upper_fit=None, lower_fit=None)
+    ws = _with_events(_ws, [waiting], fit_mode="manual")
+    assert ws["type_ii"]["fit_mode"] == "manual"
+    assert ws["type_ii"]["events"][0]["results"].get("compression_ratio") is None
+    back = W.workspace_from_project_payload(*W.workspace_to_project_payload(ws))
+    assert back["type_ii"]["fit_mode"] == "manual"
+    assert back["type_ii"]["events"][0]["results"].get("compression_ratio") is None
+    assert _with_events(_ws, [waiting])["type_ii"]["events"][0]["results"]["compression_ratio"] > 1.0

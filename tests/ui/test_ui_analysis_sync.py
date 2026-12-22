@@ -434,7 +434,7 @@ def test_type_ii_dialog_gives_x_and_mach_without_an_analyzer_result():
     assert dlg._results["alfven_mach_number"] > 1.0
     assert dlg._results.get("magnetic_field_g") is None
     assert "±" in dlg.compression_label.text()
-    assert "—" in dlg.magnetic_field_label.text()
+    assert all("—" in label.text() for label in dlg.magnetic_field_labels.values())
     assert dlg.message_label.text()
     assert "Analyzer" in dlg.analyzer_status_label.text()
 

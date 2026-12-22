@@ -17,9 +17,12 @@ import pytest
 pytest.importorskip("PySide6")
 
 import pyqtgraph as pg
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from src.backend.session import analysis_workspace as W
+from src.backend.session.type_ii_events import speed_values
 from src.ui.gui_main import MainWindow, TypeIIBandSplittingDialog
 
 # 09:29:58 UT, the start of the GAURI 2014-11-05 combined file.
@@ -339,6 +342,143 @@ def test_results_follow_the_clicks_without_a_button():
     dlg.close()
 
 
+def _manual(dlg):
+    dlg.fit_mode_combo.setCurrentIndex(dlg.fit_mode_combo.findData("manual"))
+    return dlg
+
+
+def test_picking_can_be_stopped_in_every_way_offered():
+    _app()
+    dlg = _shown(_dialog())
+    _click_at(dlg, *UPPER[0])
+    assert len(dlg._upper_points) == 1 and dlg.pick_button.text() == "Stop Picking"
+
+    def _stopped():
+        assert not dlg.add_points_button.isChecked() and dlg.pan_button.isChecked()
+        assert dlg.pick_button.text() == "Start Picking" and dlg.isVisible()
+        _click_at(dlg, *UPPER[1])
+        assert len(dlg._upper_points) == 1  # clicks add nothing now, and the point stays
+
+    dlg.pick_button.click()
+    _stopped()
+    dlg.pick_button.click()
+    assert dlg.add_points_button.isChecked()
+    dlg.add_points_button.click()  # the toolbar button, a second time
+    _stopped()
+    dlg.add_points_button.click()
+    assert dlg.add_points_button.isChecked()
+    QTest.keyClick(dlg.plot_widget, Qt.Key.Key_Escape)
+    _stopped()
+    dlg.close()
+
+
+def test_manual_fitting_waits_for_fit_and_calculate():
+    _app()
+    dlg = _shown(_manual(_dialog(_session(B1))))
+    assert dlg.fit_button.isVisible()
+    _pick_and_fit(dlg)
+    assert dlg._upper_fit is None and dlg._results == {}
+    assert "Press Fit" in dlg.message_label.text()
+    state = dlg.session_state()
+    assert state["type_ii"]["events"][0]["upper_fit"] is None
+
+    dlg.fit_button.click()
+    assert dlg._upper_fit and dlg._lower_fit and dlg._results == {}
+    assert "Press Calculate" in dlg.message_label.text()
+    dlg.calculate_button.click()
+    made = dict(dlg._results)
+    assert made["magnetic_field_g"] > 0.0 and dlg.bvr_button.isEnabled()
+
+    # Another option keeps the results asked for up to date.
+    dlg.density_band_combo.setCurrentIndex(1)
+    assert dlg._results["magnetic_field_g"] > made["magnetic_field_g"]
+    dlg.density_band_combo.setCurrentIndex(0)
+
+    # A changed point leaves no fit or result that does not belong to the points.
+    dlg.upper_scatter_item.dragStarted.emit()
+    dlg.upper_scatter_item.pointDragged.emit(1, 2.0, 112.0)
+    dlg.upper_scatter_item.dragFinished.emit()
+    assert dlg._upper_fit is None and dlg._lower_fit and dlg._results == {}
+    assert not dlg.bvr_button.isEnabled()
+    dlg.calculate_button.click()
+    assert dlg._results["compression_ratio"] != made["compression_ratio"]
+
+    # Back to automatic, the results follow the points again.
+    dlg._undo_last_point()
+    assert dlg._results == {}
+    dlg.fit_mode_combo.setCurrentIndex(0)
+    assert dlg._results["compression_ratio"] == pytest.approx(made["compression_ratio"])
+    assert not dlg.fit_button.isVisible()
+    dlg.close()
+
+
+def test_the_fitting_choice_is_remembered_and_the_project_does_not_calculate_behind_it():
+    _app()
+    ws, _ids = _workspace(("B1", B1))
+    dlg = _manual(_dialog(W.flat_session_for(ws)))
+    _pick_and_fit(dlg)
+    dlg._new_event("Two")
+    _pick_and_fit(dlg)
+    state = dlg.session_state()
+    dlg.close()
+
+    saved = W.absorb_flat_session(ws, state, source="type_ii")
+    assert saved["type_ii"]["fit_mode"] == "manual"
+    assert all(event["results"].get("compression_ratio") is None for event in saved["type_ii"]["events"])
+
+    again = _dialog(W.flat_session_for(saved))
+    assert again.fit_mode_combo.currentData() == "manual" and not again._results.get("compression_ratio")
+    # Automatic fitting also brings the event not on show up to date.
+    again.fit_mode_combo.setCurrentIndex(0)
+    assert all(event["results"].get("magnetic_field_g") for event in again._all_events())
+    again.close()
+    assert _dialog().fit_mode_combo.currentData() == "auto"
+
+
+def test_calculate_is_there_with_automatic_fitting_too():
+    _app()
+    dlg = _shown(_dialog(_session(B1)))
+    assert dlg.calculate_button.isVisible() and dlg.calculate_button.text() == "Calculate"
+    dlg.calculate_button.click()
+    assert dlg._results == {} and "two points" in dlg.status.currentMessage()
+    _pick_and_fit(dlg)
+    before = dict(dlg._results)
+    dlg.calculate_button.click()
+    assert dlg._results == before and "Calculated Event 1" in dlg.status.currentMessage()
+    dlg.close()
+
+
+def test_results_show_both_shock_speeds():
+    _app()
+    dlg = _dialog(_session(B1))
+    _pick_and_fit(dlg)
+    shown = {mode: label.text() for mode, label in dlg.magnetic_field_labels.items()}
+    speeds = {mode: label.text() for mode, label in dlg.alfven_speed_labels.items()}
+    assert "—" not in "".join([*shown.values(), *speeds.values()])
+    assert shown["initial"] != shown["average"] and speeds["initial"] != speeds["average"]
+    initial = dlg._results["magnetic_field_g"]
+    values = speed_values(dlg._results, dlg._analysis_inputs_from_context())
+    # The other speed's values are what choosing that speed gives.
+    dlg.speed_mode_combo.setCurrentIndex(1)
+    assert dlg._results["magnetic_field_g"] == pytest.approx(values["average"]["magnetic_field_g"])
+    assert values["initial"]["magnetic_field_g"] == pytest.approx(initial)
+    assert {mode: label.text() for mode, label in dlg.magnetic_field_labels.items()} == shown
+    dlg.close()
+
+
+def test_lanes_are_labelled_by_event_and_band():
+    _app()
+    ws, (b1,) = _workspace(("B1", B1))
+    dlg = _dialog(W.flat_session_for(ws))
+    dlg._rename_event("A1")
+    _pick_and_fit(dlg)
+    names = {item.toPlainText() for (_event, _band, *kind), (_sig, item) in dlg._overlay_items.items() if kind == ["name"]}
+    assert names == {"A1-Upper Band", "A1-Lower Band"}
+    legend = [text.get_text() for text in dlg.origin_figure().axes[0].get_legend().get_texts()]
+    assert legend == ["A1-Upper Band", "A1-Upper Band fit", "A1-Lower Band", "A1-Lower Band fit"]
+    dlg.close()
+
+
 def test_a_point_can_be_dragged_deleted_and_brought_back():
     _app()
     dlg = _shown(_dialog(_session(B1)))
@@ -434,11 +574,10 @@ def test_results_of_an_earlier_version_stay_until_updated():
     old = _dialog(state)
     assert old._results["magnetic_field_g"] == pytest.approx(9.9)
     assert "earlier method" in old.method_label.text()
-    assert not old.update_button.isHidden()
     assert old.session_state()["type_ii"]["results"]["magnetic_field_g"] == pytest.approx(9.9)
-    old.update_button.click()
+    old.calculate_button.click()
     assert old._results["magnetic_field_g"] < 9.0
-    assert old.update_button.isHidden()
+    assert old.method_label.isHidden()
     old.close()
 
 
@@ -530,12 +669,12 @@ def test_saved_figure_has_every_event_or_only_the_active_one():
     dlg._apply_plot_style(style, persist=True)
     texts_all = [text.get_text() for text in dlg.origin_figure("all").axes[0].texts]
     active = dlg.origin_figure("active").axes[0]
-    assert "B1" in texts_all and "B2" in texts_all
+    assert "Event 1-Upper Band" in texts_all and "A1f/A1h-Upper Band" in texts_all
     assert dlg.origin_figure("all").axes[0].get_legend() is None
     # One event keeps its legend; the lane names are in it, not beside the lanes.
     legend = [text.get_text() for text in active.get_legend().get_texts()]
-    assert "B2" in legend and "B1" not in legend
-    assert "B2" not in [text.get_text() for text in active.texts]
+    assert "A1f/A1h-Upper Band" in legend and "Event 1-Upper Band" not in legend
+    assert "A1f/A1h-Upper Band" not in [text.get_text() for text in active.texts]
 
     dlg._apply_plot_style(dict(style, annotate_names=False, annotate_fits=False), persist=True)
     clean = dlg.origin_figure("all").axes[0]
@@ -566,7 +705,7 @@ def test_export_button_follows_results_and_writes_the_workbook(tmp_path):
     assert values["upper_session"] == "A1f"
     assert values["source_session"] == "A1f"
     assert values["interval_start_UT"] == "09:29:59"
-    assert values["magnetic_field_B"] == pytest.approx(dlg._results["magnetic_field_g"])
+    assert values["magnetic_field_B_initial"] == pytest.approx(dlg._results["magnetic_field_g"])
     assert values["alfven_mach_number_MA"] == pytest.approx(dlg._results["alfven_mach_number"])
     assert "BvR" in wb.sheetnames
     dlg.close()
@@ -631,15 +770,15 @@ def test_the_export_agrees_with_the_window_after_a_session_is_refitted(tmp_path)
     assert dlg._export_results(str(path), scope="all") is True
     rows = list(openpyxl.load_workbook(path)["Summary"].iter_rows(values_only=True))
     row = next(r for r in (dict(zip(rows[0], line)) for line in rows[1:]) if r["event_name"] == "Event 1")
-    assert row["shock_speed_used"] == pytest.approx(3000.0)
-    assert row["alfven_speed_VA"] == pytest.approx(3000.0 / row["alfven_mach_number_MA"])
+    assert row["shock_speed_initial"] == pytest.approx(3000.0)
+    assert row["alfven_speed_VA_initial"] == pytest.approx(3000.0 / row["alfven_mach_number_MA"])
 
     dlg.event_combo.setCurrentIndex(dlg.event_combo.findData(first))
-    assert dlg._results["alfven_speed_km_s"] == pytest.approx(row["alfven_speed_VA"])
-    assert dlg._results["magnetic_field_g"] == pytest.approx(row["magnetic_field_B"])
+    assert dlg._results["alfven_speed_km_s"] == pytest.approx(row["alfven_speed_VA_initial"])
+    assert dlg._results["magnetic_field_g"] == pytest.approx(row["magnetic_field_B_initial"])
     _sessions, events = win._report_named_analysis(win._analysis_session)
     told = next(event for event in events if event["name"] == "Event 1")
-    assert told["results"]["magnetic_field_g"] == pytest.approx(row["magnetic_field_B"])
+    assert told["results"]["magnetic_field_g"] == pytest.approx(row["magnetic_field_B_initial"])
     assert "lower band" in told["method"]
     dlg.close()
     win.close()

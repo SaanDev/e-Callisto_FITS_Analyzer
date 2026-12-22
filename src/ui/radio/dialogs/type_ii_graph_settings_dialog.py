@@ -85,7 +85,7 @@ _LABEL_ROWS = (
 
 #: The annotation switches: what the band-splitting graphs draw over the spectrum.
 _ANNOTATION_ROWS = (
-    ("annotate_names", "Event and lane names", "Name each lane (its session, e.g. B1) at its first point."),
+    ("annotate_names", "Event and lane names", "Name each lane by its event and band (e.g. A1-Upper Band) at its first point."),
     ("annotate_fits", "Points and fit lines", "The picked points and the fitted power laws."),
     ("annotate_results", "Results box", "X, M_A, V_A and B of each event in a box on the spectrum."),
     ("annotate_intervals", "Interval markers", "Dashed lines at each event's averaging interval, with its name."),

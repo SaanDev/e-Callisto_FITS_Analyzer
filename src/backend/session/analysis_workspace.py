@@ -119,7 +119,8 @@ def _refresh_type_ii(ws: dict[str, Any], raw_type_ii: Mapping[str, Any] | None =
     block["active_session_id"] = str(ws.get("active_session_id") or "")
     shock, fold = _fallback_analyzer(active_entry(ws))
     type_ii = normalize_type_ii_block(block, fallback_shock=shock, fallback_fold=fold)
-    type_ii["events"] = [refresh_event(event, type_ii["sessions"]) for event in type_ii["events"]]
+    fit_new = type_ii["fit_mode"] != "manual"
+    type_ii["events"] = [refresh_event(event, type_ii["sessions"], fit_new=fit_new) for event in type_ii["events"]]
     for event in type_ii["events"]:
         if event["id"] == type_ii["active_event_id"]:
             # The block repeats the active event's fields for readers from before events.

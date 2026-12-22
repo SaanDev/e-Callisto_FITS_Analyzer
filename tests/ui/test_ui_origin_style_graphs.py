@@ -155,7 +155,9 @@ def test_type_ii_origin_figure_draws_both_lanes_in_their_colours():
 
     ax = fig.axes[0]
     labels = [text.get_text() for text in ax.get_legend().get_texts()]
-    assert labels == ["Upper band", "Upper band fit", "Lower band", "Lower band fit"]
+    assert labels == [
+        "Event 1-Upper Band", "Event 1-Upper Band fit", "Event 1-Lower Band", "Event 1-Lower Band fit",
+    ]
     upper, upper_fit, _lower, _lower_fit = ax.get_lines()
     style = dlg._current_plot_style
     assert to_hex(upper.get_markerfacecolor()) == style["upper_marker_color"]
@@ -255,6 +257,6 @@ def test_type_ii_save_plot_writes_the_origin_figure(tmp_path, monkeypatch):
     assert spy.filters == FIGURE_EXPORT_FILTERS
     assert (tmp_path / "type_ii.eps").read_bytes().startswith(b"%!PS")
     ax = spy.figures[-1].axes[0]
-    assert [text.get_text() for text in ax.get_legend().get_texts()][0] == "Upper band"
+    assert [text.get_text() for text in ax.get_legend().get_texts()][0] == "Event 1-Upper Band"
     assert all(spine.get_visible() for spine in ax.spines.values())
     dlg.close()
