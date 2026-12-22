@@ -21,6 +21,8 @@ from src.backend.session.type_ii_events import speed_values
 SUMMARY_SHEET = "Summary"
 POINTS_SHEET = "Points"
 BVR_SHEET = "BvR"
+MODELS_SHEET = "Models"
+REPEATS_SHEET = "Repeats"
 
 SUMMARY_HEADERS: tuple[str, ...] = (
     "Date",
@@ -84,6 +86,37 @@ BVR_HEADERS: tuple[str, ...] = (
     "alfven_mach_number",
     "alfven_speed_km_s",
     "compression_ratio",
+)
+#: One row per density model; X and M_A do not depend on it and are in Summary.
+MODELS_HEADERS: tuple[str, ...] = (
+    "Date",
+    "event_name",
+    "interval_UT",
+    "source_session",
+    "density_model",
+    "used_in_summary",
+    "fold",
+    *(
+        f"{column}_{mode}{suffix}"
+        for mode in ("initial", "average")
+        for column in ("shock_speed", "shock_height", "alfven_speed_VA", "magnetic_field_B")
+        for suffix in ("", "_err")
+    ),
+)
+
+
+#: Only for events picked several times: the spread of the attempts beside the error of the results.
+REPEATS_HEADERS: tuple[str, ...] = (
+    "Date",
+    "event_name",
+    "interval_UT",
+    "attempts",
+    "quantity",
+    "unit",
+    "shock_speed",
+    "mean",
+    "spread",
+    "error_of_results",
 )
 
 
@@ -226,6 +259,54 @@ def bvr_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
     return rows
 
 
+def model_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
+    """Shock speed, height, V_A and B with each density model, when a comparison was supplied."""
+    comparison = dict(payload.get("model_comparison") or {})
+    date, interval = _event_tags(payload)
+    return [
+        [
+            date,
+            str(payload.get("event_name") or ""),
+            interval,
+            str(payload.get("source_session") or ""),
+            density_model_label(row["density_model"]),
+            row["density_model"] == comparison.get("density_model"),
+            int(comparison.get("fold") or 1),
+            *(
+                _finite_or_none(row[mode].get(key))
+                for mode in ("initial", "average")
+                for key in (
+                    "shock_speed_km_s", "shock_speed_err_km_s", "shock_height_rs", "shock_height_err_rs",
+                    "alfven_speed_km_s", "alfven_speed_err_km_s", "magnetic_field_g", "magnetic_field_err_g",
+                )
+            ),
+        ]
+        for row in comparison.get("rows") or ()
+    ]
+
+
+def repeat_rows(payload: Mapping[str, Any]) -> list[list[Any]]:
+    """Mean and spread of the repeated picks, once there are enough of them."""
+    repeats = dict(payload.get("repeatability") or {})
+    date, interval = _event_tags(payload)
+    return [
+        [
+            date,
+            str(payload.get("event_name") or ""),
+            interval,
+            len(row["values"]),
+            row["name"],
+            row["unit"],
+            row["speed_mode"],
+            _finite_or_none(row["mean"]),
+            _finite_or_none(row["spread"]),
+            _finite_or_none(row["error"]),
+        ]
+        for row in repeats.get("rows") or ()
+        if row["spread"] is not None
+    ]
+
+
 def _event_tags(payload: Mapping[str, Any]) -> tuple[str, str]:
     """Date and UT interval, to tell events apart once rows are appended to one workbook."""
     results = dict(payload.get("results") or {})
@@ -275,16 +356,17 @@ def event_payloads(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: bool = False) -> None:
-    """Write (or append to) a band-splitting workbook: Summary, Points and BvR sheets.
+    """Write (or append to) a band-splitting workbook: Summary, Points, BvR, Models and Repeats sheets.
 
     ``payload`` holds ``filename``, ``ut_start_sec`` and optionally ``date`` and
     ``station``, and either one event's data or ``events``: a list of them,
     one Summary row each. An event has ``event_name``, ``upper_session``/
     ``lower_session``, ``source_session``, ``results``, ``analysis_inputs``,
     ``upper_fit``/``lower_fit``, ``upper_points``/``lower_points``,
-    ``density_model`` and ``bvr_profile``. With ``append`` the rows are
-    added to an existing workbook whose sheets have the same columns; the
-    workbook is left untouched when they do not.
+    ``density_model``, ``bvr_profile``, ``model_comparison`` and
+    ``repeatability``. With ``append`` the rows are added to an existing
+    workbook whose sheets have the same columns; the workbook is left
+    untouched when they do not.
     """
     from openpyxl import Workbook, load_workbook
 
@@ -302,6 +384,14 @@ def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: boo
     profiles = [bvr_rows(event) for event in events]
     has_profile = any(profiles)
     bvr = _sheet_for(wb, BVR_SHEET, BVR_HEADERS) if has_profile or BVR_SHEET in wb.sheetnames else None
+    extras = [
+        (_sheet_for(wb, name, headers), rows)
+        for name, headers, rows in (
+            (MODELS_SHEET, MODELS_HEADERS, [row for event in events for row in model_rows(event)]),
+            (REPEATS_SHEET, REPEATS_HEADERS, [row for event in events for row in repeat_rows(event)]),
+        )
+        if rows or name in wb.sheetnames
+    ]
 
     for event, profile in zip(events, profiles):
         summary.append(summary_row(event))
@@ -310,6 +400,9 @@ def write_type_ii_workbook(path: str, payload: Mapping[str, Any], *, append: boo
         if bvr is not None:
             for row in profile:
                 bvr.append(row)
+    for sheet, rows in extras:
+        for row in rows:
+            sheet.append(row)
     wb.save(path)
 
 
@@ -318,12 +411,14 @@ JSON_FORMAT_ID = "e-callisto-type-ii-band-splitting"
 
 
 def type_ii_tables(payload: Mapping[str, Any]) -> dict[str, tuple[Sequence[str], list[list[Any]]]]:
-    """The Summary, Points and BvR tables of every event in ``payload``."""
+    """The Summary, Points, BvR, Models and Repeats tables of every event in ``payload``."""
     events = event_payloads(payload)
     return {
         SUMMARY_SHEET: (SUMMARY_HEADERS, [summary_row(event) for event in events]),
         POINTS_SHEET: (POINTS_HEADERS, [row for event in events for row in point_rows(event)]),
         BVR_SHEET: (BVR_HEADERS, [row for event in events for row in bvr_rows(event)]),
+        MODELS_SHEET: (MODELS_HEADERS, [row for event in events for row in model_rows(event)]),
+        REPEATS_SHEET: (REPEATS_HEADERS, [row for event in events for row in repeat_rows(event)]),
     }
 
 

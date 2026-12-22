@@ -36,7 +36,9 @@ fn write(path: &std::path::Path) {
     let fields = |session: &str| {
         format!(
             r#""analyzer_assignment": {{"upper": "{session}", "lower": "{session}"}}, "analyzer_source_band": "upper",
-            "upper": {{"point_count": 4}}, "lower": {{"point_count": 4}}, "results": {{}}, "analysis_inputs": {{}}"#
+            "upper": {{"point_count": 4}}, "lower": {{"point_count": 4}}, "results": {{}}, "analysis_inputs": {{}},
+            "repeat_picks": [{{"upper": {{"time_seconds": [300.0, 420.0], "freqs": [81.0, 57.0]}},
+            "lower": {{"time_seconds": [300.0, 420.0], "freqs": [61.0, 43.0]}}}}]"#
         )
     };
     let text = format!(
@@ -146,6 +148,9 @@ fn saving_keeps_every_named_session_and_event() {
     assert_eq!(items(now, "events")[0], items(was, "events")[0], "Event 1");
     let b = |v: &Json| v.get("results")?.get("magnetic_field_g")?.as_f64();
     assert!(b(&items(now, "events")[1]).is_some());
+    // Lite has no Repeat Picks, but the attempts of the event it changed stay.
+    assert_eq!(items(&items(now, "events")[1], "repeat_picks").len(), 1);
+    assert_eq!(items(now, "events")[1].get("repeat_picks"), items(was, "events")[1].get("repeat_picks"));
     let vector = |k: &str| saved.arrays[k].to_f64().unwrap();
     // The solar part is kept beside them, without old copies of these arrays.
     assert_eq!(vector("ws_s0_analysis_freqs")[0], 71.5);

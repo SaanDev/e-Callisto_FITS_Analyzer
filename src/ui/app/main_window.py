@@ -199,7 +199,7 @@ from src.backend.session.project_report import (
     ProjectReportInput,
 )
 from src.backend.session.provenance import build_provenance_payload, write_provenance_files
-from src.backend.session.type_ii_events import method_text, speed_values
+from src.backend.session.type_ii_events import method_text, model_comparison, repeatability, speed_values
 from src.backend.radio.swaves import (
     DEFAULT_PAD_SECONDS as SWAVES_DEFAULT_PAD_SECONDS,
     SwavesPayload,
@@ -290,7 +290,7 @@ from src.ui.app.gui_workers import (
 from src.ui.common.mpl_style import style_axes
 from src.ui.common.url_opener import open_url_robust
 from src.ui.cme.cme_helper_client import CMEHelperClient
-from src.version import APP_NAME, APP_ORG, APP_SPONSOR_URL, APP_VERSION, APP_WEBSITE
+from src.version import APP_NAME, APP_ORG, APP_SPONSOR_URL, APP_VERSION, APP_WEBSITE, SOLAR_OBSERVER_URL
 from src.ui.widgets.collapsible_sections import make_groups_collapsible
 
 SIDEBAR_SECTIONS_SETTINGS_KEY = "ui/sidebar_sections_main"
@@ -999,6 +999,7 @@ class MainWindow(QMainWindow):
         # with the project whether or not its window is open.
         self._composer_state = ComposerState(self)
         self._composer_window = None
+        self._shock_cme_window = None
         self._event_strip_ax = None
         self._event_strip_hits = []
         self._event_strip_hover_cid = None
@@ -1423,6 +1424,9 @@ class MainWindow(QMainWindow):
         self.open_gcs_fitting_action = QAction("GCS CME Fitting…", self)
         self.open_gcs_fitting_action.triggered.connect(self.open_gcs_fitting_window)
         analysis_menu.addAction(self.open_gcs_fitting_action)
+        self.open_shock_cme_action = QAction("Shock and CME Heights", self)
+        self.open_shock_cme_action.triggered.connect(self.open_shock_cme_window)
+        analysis_menu.addAction(self.open_shock_cme_action)
         analysis_menu.addSeparator()
         self.maximum_intensities_menu = analysis_menu.addMenu("Maximum Intensities")
         self.open_maximum_intensities_action = QAction("Open Maximum Intensities", self)
@@ -1566,6 +1570,10 @@ class MainWindow(QMainWindow):
         self.official_website_action.setMenuRole(QAction.NoRole)
         help_menu.addAction(self.official_website_action)
         self.official_website_action.triggered.connect(self.open_official_website)
+        self.solar_observer_action = QAction("Solar Observer (Live Spectra)", self)
+        self.solar_observer_action.setMenuRole(QAction.NoRole)
+        help_menu.addAction(self.solar_observer_action)
+        self.solar_observer_action.triggered.connect(self.open_solar_observer)
 
         # (OPTIONAL) Connect them later like:
         # open_action.triggered.connect(self.open_file)
@@ -6545,6 +6553,8 @@ class MainWindow(QMainWindow):
         previous = getattr(self, "_timeline_probe_worker", None)
         if previous is not None:
             previous.cancel()
+        if os.environ.get("E_CALLISTO_DISABLE_TIMELINE_PROBE", "").strip() == "1":
+            return
 
         action = getattr(self, "timeline_prefetch_action", None)
         prefetch = bool(action is not None and action.isChecked())
@@ -9655,11 +9665,11 @@ class MainWindow(QMainWindow):
             pass
 
     def _close_event_tool_windows(self) -> None:
-        """Close the Geomagnetic Response and Event Figure windows for good.
+        """Close the Geomagnetic Response, Event Figure and Shock and CME Heights windows for good.
 
         The next open builds them afresh from the next data set, as after start-up.
         """
-        for name in ("_geomagnetic_window", "_composer_window"):
+        for name in ("_geomagnetic_window", "_composer_window", "_shock_cme_window"):
             window = getattr(self, name, None)
             setattr(self, name, None)
             if window is None:
@@ -10222,13 +10232,20 @@ class MainWindow(QMainWindow):
 
     def open_official_website(self, *_):
         """Help → Official Website: ecallistoanalyzer.org in the browser."""
-        result = open_url_robust(APP_WEBSITE)
+        self._open_website(APP_WEBSITE)
+
+    def open_solar_observer(self, *_):
+        """Help → Solar Observer: live e-CALLISTO spectra at solarobserver.org, in the browser."""
+        self._open_website(SOLAR_OBSERVER_URL)
+
+    def _open_website(self, url: str) -> None:
+        result = open_url_robust(url)
         if result.opened:
             return
         QMessageBox.warning(
             self,
             "Open URL Failed",
-            f"Could not open the website automatically.\n\nURL:\n{APP_WEBSITE}\n\n{result.error}",
+            f"Could not open the website automatically.\n\nURL:\n{url}\n\n{result.error}",
         )
 
     def open_donate_page(self, *_):
@@ -11296,6 +11313,25 @@ class MainWindow(QMainWindow):
         self._composer_window.raise_()
         self._composer_window.activateWindow()
         return self._composer_window
+
+    def open_shock_cme_window(self):
+        """Open the radio shock and CME height graph (Analysis → Shock and CME Heights)."""
+        from src.ui.app.shock_cme_window import ShockCMEWindow
+
+        try:
+            alive = self._shock_cme_window is not None
+            if alive:
+                _ = self._shock_cme_window.windowTitle()
+        except Exception:
+            alive = False
+        if alive:
+            self._shock_cme_window.refresh()
+        else:
+            self._shock_cme_window = ShockCMEWindow(self, self)
+        self._shock_cme_window.show()
+        self._shock_cme_window.raise_()
+        self._shock_cme_window.activateWindow()
+        return self._shock_cme_window
 
     def open_geomagnetic_window(self):
         """Open the Geomagnetic Response window (it shows the controller's data)."""
@@ -14516,6 +14552,12 @@ class MainWindow(QMainWindow):
         report_view = self._capture_view()
         if radio:
             figures.extend(self._build_radio_report_figures(session, report_view))
+            try:
+                from src.ui.app.shock_cme_window import shock_cme_report_figures
+
+                figures.extend(shock_cme_report_figures(self, dpi=self.REPORT_FIGURE_DPI))
+            except Exception as exc:
+                figures.append(ProjectReportFigure("Shock and CME Heights", availability_note=f"Could not be drawn: {exc}"))
         if getattr(self, "_swaves_payload", None) is not None:
             figures.append(self._capture_swaves_report_figure(view=report_view))
         figures.extend(self._build_space_weather_report_figures())
@@ -14625,6 +14667,8 @@ class MainWindow(QMainWindow):
                     "results": results,
                     "analysis_inputs": dict(event.get("analysis_inputs") or {}),
                     "method": method_text(event, type_ii.get("sessions") or ()),
+                    "models": model_comparison(event, type_ii.get("sessions") or ()),
+                    "repeats": repeatability(event, type_ii.get("sessions") or ()),
                 }
             )
         if len(sessions) <= 1 and len(events) <= 1:
@@ -15930,6 +15974,11 @@ class MainWindow(QMainWindow):
         try:
             if self._composer_window is not None:
                 self._composer_window.close()
+        except Exception:
+            pass
+        try:
+            if self._shock_cme_window is not None:
+                self._shock_cme_window.close()
         except Exception:
             pass
         try:

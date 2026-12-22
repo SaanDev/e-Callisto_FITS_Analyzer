@@ -69,7 +69,13 @@ python -m pytest
 python -m pytest tests/backend
 python -m pytest tests/ui --timeout=60
 python -m pytest tests/packaging
+
+# Every window test file in a process of its own, several at a time.
+python tests/run_ui_tests.py
 ```
+
+`.github/workflows/tests.yml` runs the same tests on Windows, macOS and Linux for
+every push and pull request that changes `src/`, `tests/` or `requirements/`.
 
 For headless runs, set `QT_QPA_PLATFORM=offscreen`. In a sandbox, point
 `SUNPY_CONFIGDIR` and `MPLCONFIGDIR` at writable temporary directories. The

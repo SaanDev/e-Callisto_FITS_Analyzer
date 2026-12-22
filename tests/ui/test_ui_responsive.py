@@ -14,6 +14,9 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QPushButton, QTableWidg
 
 from src.ui.common import gui_shared
 from src.ui.common.theme_manager import AppTheme
+# Imported here, not in the test: conftest keeps only modules already loaded off the network and the real settings.
+from src.ui.downloads.callisto_downloader import CallistoDownloaderApp
+from src.ui.solar.solar_data_analysis_window import SolarDataAnalysisWindow
 from src.ui.widgets.responsive import ResponsiveRow, ToolbarFitter, fit_plot_title, flow_row
 
 
@@ -131,11 +134,6 @@ def test_plot_windows_open_larger_on_large_screens(monkeypatch, screen, expected
 def test_analysis_and_download_windows_fit_a_small_laptop(monkeypatch):
     """1280 x 720 with a taskbar and a title bar leaves about 1264 x 640."""
     _app()
-    from src.ui.downloads import callisto_downloader
-    from src.ui.downloads.callisto_downloader import CallistoDownloaderApp
-    from src.ui.solar.solar_data_analysis_window import SolarDataAnalysisWindow
-
-    assert callisto_downloader is not None
     for make in (CallistoDownloaderApp, SolarDataAnalysisWindow):
         window = make()
         window.show()

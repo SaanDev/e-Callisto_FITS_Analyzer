@@ -582,6 +582,8 @@ def normalize_type_ii_session_summary(raw: Mapping[str, Any] | None) -> dict[str
         "t0_s": _normalize_t0_seconds(raw.get("t0_s")),
         "time_range_s": _finite_pair(raw.get("time_range_s")),
         "freq_range_mhz": _finite_pair(raw.get("freq_range_mhz")),
+        # The part of it the fit covers: after t0, where the power law exists.
+        "fit_range_s": _finite_pair(raw.get("fit_range_s")),
     }
 
 
@@ -623,6 +625,13 @@ def type_ii_session_summary(
             return None
         return [float(np.min(arr)), float(np.max(arr))]
 
+    def _fitted_range() -> list[float] | None:
+        times, freqs = (_to_1d_float_array(max_block.get(key)) for key in ("time_seconds", "freqs"))
+        if times is None or freqs is None or times.size != freqs.size:
+            return None
+        t0 = _normalize_t0_seconds(analyzer.get("t0_s"))
+        return _range(times[np.isfinite(times) & np.isfinite(freqs) & (times > t0) & (freqs > 0.0)])
+
     return normalize_type_ii_session_summary(
         {
             "id": session_id,
@@ -635,6 +644,7 @@ def type_ii_session_summary(
             "t0_s": analyzer.get("t0_s"),
             "time_range_s": _range(max_block.get("time_seconds")),
             "freq_range_mhz": _range(max_block.get("freqs")),
+            "fit_range_s": _fitted_range(),
         }
     )
 
@@ -737,6 +747,33 @@ def _event_has_payload(event: Mapping[str, Any]) -> bool:
     return bool(results.get("warning", ""))
 
 
+#: Repeated picks kept per event (see type_ii_events.repeatability).
+TYPE_II_REPEAT_LIMIT = 20
+
+
+def normalize_repeat_picks(raw: Any) -> list[dict[str, dict[str, list[float]]]]:
+    """An event's repeated attempts at the same lane: the points of both bands, as plain lists."""
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return []
+    out = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        attempt = {}
+        for band in TYPE_II_BANDS:
+            points = _normalize_type_ii_points(item.get(band))
+            times, freqs = points.get("time_seconds"), points.get("freqs")
+            if times is None or freqs is None or len(times) != len(freqs) or len(times) < 2:
+                break
+            attempt[band] = {
+                "time_seconds": [float(value) for value in times],
+                "freqs": [float(value) for value in freqs],
+            }
+        if len(attempt) == len(TYPE_II_BANDS):
+            out.append(attempt)
+    return out[:TYPE_II_REPEAT_LIMIT]
+
+
 def _normalize_type_ii_event(
     raw: Mapping[str, Any],
     *,
@@ -751,7 +788,7 @@ def _normalize_type_ii_event(
         src, sessions=sessions, fallback_shock=fallback_shock, fallback_fold=fallback_fold
     )
     fold = int(analysis_inputs.get("fold", event_fold) or event_fold)
-    return {
+    event = {
         "id": str(src.get("id") or "").strip() or uuid.uuid4().hex[:12],
         "name": clean_name(src.get("name")) or f"Event {index + 1}",
         "color": _safe_color(src.get("color"), event_color(index)),
@@ -766,6 +803,10 @@ def _normalize_type_ii_event(
         "analyzer_source_band": _normalize_type_ii_band(src.get("analyzer_source_band")),
         "density_band": normalize_type_ii_density_band(src.get("density_band")),
     }
+    repeats = normalize_repeat_picks(src.get("repeat_picks"))
+    if repeats:
+        event["repeat_picks"] = repeats
+    return event
 
 
 def type_ii_event_inputs(

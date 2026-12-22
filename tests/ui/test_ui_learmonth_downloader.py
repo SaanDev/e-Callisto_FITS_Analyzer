@@ -15,7 +15,7 @@ pytest.importorskip("PySide6")
 pytest.importorskip("requests")
 pytest.importorskip("astropy")
 
-from PySide6.QtCore import QDate, QTime
+from PySide6.QtCore import QDate, Qt, QTime
 from PySide6.QtWidgets import QApplication
 
 from src.backend.radio.learmonth import LearmonthChunk
@@ -109,12 +109,12 @@ def test_learmonth_dialog_load_finished_populates_chunks_and_preselects_matching
     assert dlg.convert_import_button.isEnabled() is False
 
     dlg.select_all_chunks()
-    assert all(dlg.chunk_list.item(row).checkState() for row in range(dlg.chunk_list.count()))
+    assert all(dlg.chunk_list.item(row).checkState() == Qt.CheckState.Checked for row in range(dlg.chunk_list.count()))
     assert dlg.convert_button.isEnabled() is True
     assert dlg.convert_import_button.isEnabled() is True
 
     dlg.deselect_all_chunks()
-    assert all(dlg.chunk_list.item(row).checkState() == 0 for row in range(dlg.chunk_list.count()))
+    assert all(dlg.chunk_list.item(row).checkState() == Qt.CheckState.Unchecked for row in range(dlg.chunk_list.count()))
     assert dlg.convert_button.isEnabled() is False
     assert dlg.convert_import_button.isEnabled() is False
 

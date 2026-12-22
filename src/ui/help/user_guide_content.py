@@ -192,7 +192,7 @@ on the right, the live cursor readout (time, frequency, intensity) and the updat
 <tr><td><b>Save Project</b> ({_kbd('Ctrl+S')})</td><td>Save everything in one file: the radio spectrum with its view, thresholds, units, colormap, styling and analysis, the Solar Image Analysis frames and measurements, and the GCS fits. A project may hold any of these on its own. {_kbd('Ctrl+S')} in the Solar Image Analysis or GCS window saves the same project.</td></tr>
 <tr><td><b>Save Project As</b> ({_kbd('Ctrl+Shift+S')})</td><td>Save the project to a new file. When it holds solar or GCS images you choose <b>Link data (small)</b>, which refers to the image files on this computer, or <b>Embed data (portable)</b>, which stores them in the project (the dialog shows the size) so it opens anywhere, even offline. The choice is remembered for {_kbd('Ctrl+S')}.</td></tr>
 <tr><td><b>Recover Last Session</b></td><td>Restore the most recent autosave snapshot after a crash.</td></tr>
-<tr><td><b>Generate Project Report</b></td><td>Build a consolidated PDF with the spectra, fits, and available solar-context plots. Every graph in the report is drawn in the OriginPro style, in light mode. A project without a radio spectrum has a report too: the radio sections are then left out. When the Solar Image Analysis window holds frames, a <b>Solar Image Analysis</b> section shows the current frame as on screen, the instrument, product, frames and processing, the overlay layers and the CME measurements with their kinematics; when the GCS window holds work, a <b>GCS CME Fitting</b> section shows the viewpoints and a table of the recorded fits (the GCS window's own report draws every fit on its images). The report opens with an <b>Event Story</b>: a headline and a one-line chain (flare → radio burst → CME → shock at Earth → storm), the event chain graphic (Sun, corona, heliosphere and Earth lanes on a compressed time axis), key numbers, four short chapters, a timeline of every milestone, the event overview and geomagnetic response figures, and the sources and caveats. The pieces are matched by timing and by DONKI's links, and the story says when they do not fit (a storm that peaked before this event's shock arrived was driven by earlier eruptions). Without radio data the story starts from the Solar Image Analysis frames or the GCS event. Catalogs and the geomagnetic response that are not loaded yet are fetched first, even when <b>Fetch Event Context Automatically</b> is off, and are then kept: the sidebar card and the event strip show them, and the project saves them.</td></tr>
+<tr><td><b>Generate Project Report</b></td><td>Build a consolidated PDF with the spectra, fits, the shock and CME heights when the project has both, and available solar-context plots. Every graph in the report is drawn in the OriginPro style, in light mode. A project without a radio spectrum has a report too: the radio sections are then left out. When the Solar Image Analysis window holds frames, a <b>Solar Image Analysis</b> section shows the current frame as on screen, the instrument, product, frames and processing, the overlay layers and the CME measurements with their kinematics; when the GCS window holds work, a <b>GCS CME Fitting</b> section shows the viewpoints and a table of the recorded fits (the GCS window's own report draws every fit on its images). The report opens with an <b>Event Story</b>: a headline and a one-line chain (flare → radio burst → CME → shock at Earth → storm), the event chain graphic (Sun, corona, heliosphere and Earth lanes on a compressed time axis), key numbers, four short chapters, a timeline of every milestone, the event overview and geomagnetic response figures, and the sources and caveats. The pieces are matched by timing and by DONKI's links, and the story says when they do not fit (a storm that peaked before this event's shock arrived was driven by earlier eruptions). Without radio data the story starts from the Solar Image Analysis frames or the GCS event. Catalogs and the geomagnetic response that are not loaded yet are fetched first, even when <b>Fetch Event Context Automatically</b> is off, and are then kept: the sidebar card and the event strip show them, and the project saves them.</td></tr>
 <tr><td><b>Export &#8594; Export Figure</b> ({_kbd('Ctrl+E')})</td><td>Save the current plot, with its zoom and overlays, as PNG, PDF, EPS, SVG, TIFF, or JPG. The file is an OriginPro-style graph in light mode (Arial, closed black frame, inward ticks on all four sides, framed color scale) with your Graph Properties titles and font sizes; the plot on screen keeps its own look.</td></tr>
 <tr><td><b>Export &#8594; Export to FIT</b> ({_kbd('Ctrl+F')})</td><td>Write processed data (raw, background-subtracted, or combined) as a new FITS file.</td></tr>
 <tr><td><b>Export &#8594; Export Provenance Report</b></td><td>Write Markdown and JSON summaries of the source, processing, RFI, annotations, and operation log.</td></tr>
@@ -264,6 +264,14 @@ the spectrum; <b>Event Context Sources</b> chooses the lanes (see <a href="#even
 (see <a href="#solar-image-analysis">section 14</a>).</li>
 <li><b>GCS CME Fitting...</b>: reconstruct a CME in 3-D from three coronagraph viewpoints, starting from the
 visible time range of the spectrum (see <a href="#gcs-fitting">section 15</a>).</li>
+<li><b>Shock and CME Heights</b>: the radio shock of an Analyzer session and the CME recorded in Solar Image
+Analysis or GCS CME Fitting on one height graph. The band around the shock covers all five density models. The
+CME's height-time fit, of the degree chosen in its own window, is extended back to the burst with its 95% range,
+and the window says whether the shock was above, level with or below the CME front. It says so only when every
+density model agrees, and tells you when the CME's track is too short or too uncertain. <b>Radio session</b> and
+<b>CME heights</b> choose what is compared, <b>Zoom to the burst</b> shows the minutes around it, and
+<b>Save Graph</b> and <b>Save Data</b> save what is shown. The result suggests a shock at the CME's nose or flank
+but does not prove it, because metric Type II bursts usually start below a coronagraph's view.</li>
 <li><b>Maximum Intensities &#8594; Open Maximum Intensities</b>: trace the peak frequency for each time channel
 after noise reduction or burst isolation. Inside that window you can lasso-select outliers and remove them.
 When the selected session already has maximum intensities (from another lane), you are asked whether to start
@@ -289,7 +297,11 @@ you when exactly one session follows the picked points. X and the Mach number ne
 and the magnetic field use the density model, harmonic setting and t&#8320; of its Analyzer fit, and are given for
 both its initial and its average shock speed.
 <b>Options</b> sets the band whose density gives B (the lower band, ahead of the shock, by default), the time axis
-(UT or seconds), this window's own colormap, and the shock speed behind the B-versus-R graph. The &#177; errors come from
+(UT or seconds), this window's own colormap, and the shock speed behind the B-versus-R graph.
+<b>Compare Models</b> lists the shock speed, V<sub>A</sub> and B with all five density models; X and
+M<sub>A</sub> do not depend on the model. <b>Repeat Picks</b> measures how much the results depend on where you
+click: pick both lanes again at least three times, pressing <b>Save Attempt</b> after each, and read the spread
+beside the fit error. Earlier points are hidden meanwhile, and the event keeps its own points and results. The &#177; errors come from
 the picked points and the shock speed, not from the density model. Results of earlier versions are shown as
 saved until you press <b>Calculate</b>. <b>Settings &#8594; Labels</b> sets your own title and axis labels, and
 <b>Settings &#8594; Annotations</b> chooses what is drawn over the spectrum: lane names, points and fit lines, a
@@ -298,7 +310,8 @@ spectrum. <b>Save Plot</b> asks whether to save the active event or all events o
 OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export</b> writes
 Excel, CSV (the points and B-versus-R tables go to files beside it), tab-separated text or JSON, with one
 summary row per event (X, M<sub>A</sub>, V<sub>A</sub>, B and their errors, the sessions used and both fits), with the picked
-points and B-versus-R profiles; it can export the active event only.
+points and B-versus-R profiles, and the model comparison and repeated picks when there are any; it can export
+the active event only.
 Validate results against known events.</li>
 <li><b>Plot Light Curves</b>: overlay intensity-versus-time curves. Enter a frequency, or switch on
 <b>Click on a frequency</b> and click the spectrum. Use <b>Settings</b> for color, width, opacity, scale, line
@@ -336,7 +349,8 @@ view config.</li>
 GitHub issue draft.</li>
 <li><b>About</b>: version and author information.</li>
 </ul>
-<p class="note">The <b>Help &#8594; User Guide</b> menu (shortcut {_kbd('F1')}) opens this document.</p>
+<p class="note">The <b>Help &#8594; User Guide</b> menu (shortcut {_kbd('F1')}) opens this document, and
+<b>Help &#8594; Solar Observer (Live Spectra)</b> opens solarobserver.org, which shows live e-CALLISTO spectra.</p>
 
 <a name="toolbar"></a>
 <h2>11. Toolbar</h2>

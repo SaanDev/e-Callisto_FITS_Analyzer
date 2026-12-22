@@ -36,7 +36,8 @@ def apply_origin_style(force: bool = False) -> None:
     rcParams.update({
         "mathtext.fontset": "stix",
         "font.size": 12,
-        "font.family": [preferred_family] if preferred_family else ["sans-serif"],
+        # DejaVu Sans comes with Matplotlib and draws what the interface font lacks, such as the Sun sign (R☉).
+        "font.family": [preferred_family, "DejaVu Sans"] if preferred_family else ["sans-serif"],
         "font.sans-serif": sans_families,
         #"font.weight": "bold",
 

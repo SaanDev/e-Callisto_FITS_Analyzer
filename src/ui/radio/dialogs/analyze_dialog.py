@@ -44,9 +44,10 @@ from src.backend.radio.density_models import (
     DEFAULT_DENSITY_MODEL,
     DENSITY_MODEL_ORDER,
     DENSITY_MODELS,
+    compare_models,
     density_model_label,
+    fitted_backbone,
     normalize_density_model,
-    shock_parameters,
 )
 from src.backend.radio.radio_figures import draw_fit_graph, fit_graph_figure, origin_graph_style, power_law_label
 from src.backend.radio.station_names import station_from_filename
@@ -741,16 +742,13 @@ class AnalyzeDialog(QDialog):
             self._fit_params = None
 
         drift_vals = drift_rate(fit_time, a, b)
-        shock_calc_time = time_fit
-        shock_calc_freq = freq_fit
-        shock_calc_drift_vals = drift_rate(shock_calc_time, a, b)
+        shock_calc_time, shock_calc_freq, shock_calc_drift_vals, shock_calc_drift_errs = fitted_backbone(
+            a, b, fit_time.min(), fit_time.max(), a_err=std_errs[0], b_err=std_errs[1]
+        )
         residuals = fit_freq - predicted
         freq_err = np.std(residuals)
         b_err_denom = max(abs(float(b)), 1e-9)
         drift_errs = np.abs(drift_vals) * np.sqrt((std_errs[0] / a) ** 2 + (std_errs[1] / b_err_denom) ** 2)
-        shock_calc_drift_errs = np.abs(shock_calc_drift_vals) * np.sqrt(
-            (std_errs[0] / a) ** 2 + (std_errs[1] / b_err_denom) ** 2
-        )
 
         # Cache results so we can recompute shock params for different folds
         self._fit_time = fit_time
@@ -935,18 +933,9 @@ class AnalyzeDialog(QDialog):
 
         # Every density model is evaluated, for the side-by-side table; the
         # selected one drives the labels, the session and the extra plots.
-        comparison = {
-            key: shock_parameters(
-                shock_freq_values,
-                shock_drift_vals,
-                shock_drift_errs,
-                freq_err_mhz=shock_freq_err,
-                model=key,
-                fold=n,
-                start_percentile=90,
-            )
-            for key in DENSITY_MODEL_ORDER
-        }
+        comparison = compare_models(
+            shock_freq_values, shock_drift_vals, shock_drift_errs, freq_err_mhz=shock_freq_err, fold=n
+        )
         model = self._selected_density_model()
         selected = comparison[model]
         shock_speed = selected["shock_speed_km_s"]

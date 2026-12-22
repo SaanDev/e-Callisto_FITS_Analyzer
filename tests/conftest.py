@@ -34,6 +34,19 @@ def _offline_archive_stations(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _offline_timeline_probe(monkeypatch):
+    """No archive lookup for the neighbouring files of every file a test loads.
+
+    The lookup runs on a pool thread and outlives its test. Python's cyclic
+    garbage collector then ran on that thread while the next tests were busy,
+    destroyed the closed windows of earlier tests there, and crashed the
+    process. A test of the lookup removes the variable and stubs the archive.
+    """
+    monkeypatch.setenv("E_CALLISTO_DISABLE_TIMELINE_PROBE", "1")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _offline_event_context(tmp_path, monkeypatch):
     """No automatic network fetches on data load, and every cache under tmp_path.
 

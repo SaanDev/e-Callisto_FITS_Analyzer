@@ -47,24 +47,29 @@ from src.backend.session.analysis_session import (
     TYPE_II_PLOT_STYLE_DEFAULTS,
     TYPE_II_PLOT_STYLE_NUMERIC_FIELDS,
     TYPE_II_PLOT_STYLE_TEXT_FIELDS,
+    TYPE_II_REPEAT_LIMIT,
     empty_type_ii_event,
     next_default_name,
     normalize_cmap_name,
     normalize_type_ii_density_band,
     normalize_type_ii_fit_mode,
     type_ii_event_inputs,
+    type_ii_session_summary,
     unique_name,
 )
 from src.backend.session.type_ii_events import (
     CURRENT,
     EARLIER_METHOD,
+    MIN_ATTEMPTS,
     NO_RESULTS,
     OUTDATED,
     SPEED_MODES,
     evaluate_event,
     has_results,
     matching_session,
+    model_comparison,
     refresh_event,
+    repeatability,
     results_state,
     source_session,
     speed_values,
@@ -98,9 +103,11 @@ else:  # pragma: no cover - the dialog refuses to open without PyQtGraph
     _TimeAxisItem = None
 from src.ui.radio.dialogs.type_ii_export_dialog import TypeIIExportDialog
 from src.ui.radio.dialogs.type_ii_graph_settings_dialog import TypeIIGraphSettingsDialog
+from src.ui.radio.dialogs.type_ii_model_card import ModelComparisonPanel
+from src.ui.radio.dialogs.type_ii_repeat_card import RepeatPicksPanel
 from src.ui.common.font_utils import normalize_font_family
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path, resource_path
-from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible, set_group_expanded
+from src.ui.widgets.collapsible_sections import card_panel_qss, is_group_expanded, make_groups_collapsible, set_group_expanded
 from src.ui.widgets.responsive import fit_plot_title, flow_row
 
 
@@ -258,6 +265,8 @@ class TypeIIBandSplittingDialog(QDialog):
         self._fit_mode = normalize_type_ii_fit_mode(_make_settings().value(FIT_MODE_SETTING))
         # The points the fits and results on show belong to (manual fitting drops those when they change).
         self._fitted_points: dict[str, list[tuple[float, float]]] = {}
+        # A repeated attempt being picked: the event as saved and its Undo steps, put back at the end.
+        self._attempt: dict[str, Any] | None = None
         # Earlier points of each event, for Undo.
         self._undo: dict[str, list[dict[str, list[tuple[float, float]]]]] = {}
         # (event id, band) whose session the user has chosen or cleared by hand.
@@ -354,6 +363,7 @@ class TypeIIBandSplittingDialog(QDialog):
             item.dragFinished.connect(self._on_drag_finished)
         self.plot_widget.scene().sigMouseClicked.connect(self._on_plot_clicked)
         self.plot_item.vb.sigRangeChangedManually.connect(self._on_view_changed_manually)
+        self.plot_item.vb.sigRangeChanged.connect(self._place_lane_names)
 
         self.upper_band_button = QPushButton("Upper band")
         self.lower_band_button = QPushButton("Lower band")
@@ -626,7 +636,7 @@ class TypeIIBandSplittingDialog(QDialog):
         ):
             self._configure_detail_label(label)
 
-        event_panel = self._make_section_box("Event", (self.event_combo, self.event_buttons))
+        event_panel = self.event_panel = self._make_section_box("Event", (self.event_combo, self.event_buttons))
         event_panel.setToolTip("Each event has its own picked bands, sessions and results.")
 
         self.results_panel = QGroupBox("Results")
@@ -687,7 +697,15 @@ class TypeIIBandSplittingDialog(QDialog):
             "Points and Fitting", (band_buttons, self.pick_button, self.snap_check, fit_row)
         )
 
-        sessions_panel = self._make_section_box(
+        self.repeat_panel = RepeatPicksPanel()
+        self.repeat_panel.startRequested.connect(self._start_attempt)
+        self.repeat_panel.saveRequested.connect(self._save_attempt)
+        self.repeat_panel.cancelRequested.connect(self._cancel_attempt)
+        self.repeat_panel.removeRequested.connect(self._remove_attempt)
+        self.repeat_box = self._make_section_box("Repeat Picks", (self.repeat_panel,))
+        self.repeat_box.setToolTip("Pick the same lanes several times to see how far the results move.")
+
+        sessions_panel = self.sessions_panel = self._make_section_box(
             "Sessions",
             (
                 self.upper_run_label,
@@ -726,6 +744,9 @@ class TypeIIBandSplittingDialog(QDialog):
                 self.analyzer_avg_height_label,
             ),
         )
+        self.model_panel = ModelComparisonPanel()
+        self.models_box = self._make_section_box("Compare Models", (self.model_panel,))
+        self.models_box.setToolTip("The same event with each of the five density models.")
         self.options_panel = self._make_section_box(
             "Options",
             (
@@ -747,7 +768,9 @@ class TypeIIBandSplittingDialog(QDialog):
             event_panel,
             self.results_panel,
             points_panel,
+            self.repeat_box,
             sessions_panel,
+            self.models_box,
             self.details_panel,
             self.options_panel,
         ):
@@ -758,6 +781,8 @@ class TypeIIBandSplittingDialog(QDialog):
         right_widget.setLayout(right_inner)
         # Opening a section shows all its controls, so the hidden ones are hidden again.
         make_groups_collapsible(right_widget, on_expand=self._sync_controls)
+        set_group_expanded(self.repeat_box, False)
+        set_group_expanded(self.models_box, False)
         set_group_expanded(self.details_panel, False)
         set_group_expanded(self.options_panel, False)
         right_widget.setObjectName("TypeIISideContent")
@@ -1615,6 +1640,8 @@ class TypeIIBandSplittingDialog(QDialog):
         return event
 
     def _store_active_event(self) -> None:
+        if self._attempt is not None:
+            return  # The points on show are an attempt; the event is already stored.
         index = self._event_index(self._active_event_id)
         if index is not None:
             self._events[index] = self._working_event_state()
@@ -1964,7 +1991,7 @@ class TypeIIBandSplittingDialog(QDialog):
         """
         if self.plot_item is None or pg is None:
             return
-        if self._plot_mode != "spectrum":
+        if self._plot_mode != "spectrum" or self._attempt is not None:
             self._clear_event_overlays()
             return
         style = self._current_plot_style
@@ -2045,6 +2072,22 @@ class TypeIIBandSplittingDialog(QDialog):
                     )
         for key in [key for key in self._overlay_items if key not in wanted]:
             self.plot_item.removeItem(self._overlay_items.pop(key)[1])
+        self._place_lane_names()
+
+    def _place_lane_names(self, *_args) -> None:
+        """Names go left of their lane; where the view has no room for them there, above or below its start."""
+        if self.plot_item is None or self._plot_mode != "spectrum":
+            return
+        box = self.plot_item.vb
+        left = box.viewRange()[0][0]
+        per_pixel = abs(box.viewPixelSize()[0])
+        for key, (_signature, item) in self._overlay_items.items():
+            if key[-1] != "name":
+                continue
+            fits = item.pos().x() - left >= (item.boundingRect().width() + 8.0) * per_pixel
+            anchor = (1.05, 0.5) if fits else (0.0, 1.35 if key[1] == "upper" else -0.35)
+            if (item.anchor.x(), item.anchor.y()) != anchor:
+                item.setAnchor(anchor)
 
     @staticmethod
     def _fit_samples(points: list[tuple[float, float]], fit: dict[str, Any] | None) -> tuple[np.ndarray, np.ndarray] | None:
@@ -2069,6 +2112,122 @@ class TypeIIBandSplittingDialog(QDialog):
             return None
         return evaluate_event(event, sessions)["profile"]
 
+    # --- The same lanes picked again ------------------------------------------------
+
+    def _repeat_count(self) -> int:
+        """The repeated attempts saved with the event on show."""
+        return len((self._active_event() or {}).get("repeat_picks") or [])
+
+    def _start_attempt(self) -> None:
+        """Hide the event's points and results, and pick both bands again."""
+        if self._attempt is not None or self._state != CURRENT:
+            return
+        if self._plot_mode != "spectrum":
+            self.bvr_button.setChecked(False)
+        self._store_active_event()
+        self._attempt = {"undo": self._undo.pop(self._active_event_id, [])}
+        self._clear_attempt_points()
+        self._set_active_band("upper")
+        self.add_points_button.setChecked(True)
+        self._show_results()
+
+    def _clear_attempt_points(self) -> None:
+        self._undo.pop(self._active_event_id, None)
+        self._upper_points, self._lower_points = [], []
+        self._upper_fit = self._lower_fit = None
+        self._results, self._profile, self._state = {}, None, NO_RESULTS
+        self._fitted_points = {}
+        self._message = ""
+
+    def _save_attempt(self) -> None:
+        if self._attempt is None:
+            return
+        state = self._working_event_state()
+        out = evaluate_event(state, self._named_sessions())
+        if not has_results(out["results"]):
+            self._attempt["reason"] = out["message"] or "These points give no result yet."
+            self._sync_controls()
+            return
+        event = self._active_event()
+        picks = list(event.get("repeat_picks") or [])
+        picks.append({band: {key: np.asarray(state[band][key], dtype=float).tolist() for key in ("time_seconds", "freqs")}
+                      for band in ("upper", "lower")})
+        event["repeat_picks"] = picks[:TYPE_II_REPEAT_LIMIT]
+        done = len(event["repeat_picks"]) + 1
+        if done < MIN_ATTEMPTS:
+            # The next one starts at once; its picks must not see this one either.
+            self._attempt.pop("reason", None)
+            self._clear_attempt_points()
+            self._set_active_band("upper")
+            self.add_points_button.setChecked(True)
+            self._show_results()
+            self.status.showMessage(f"Saved attempt {done}. Pick both bands once more.", 6000)
+        else:
+            self._end_attempt()
+            self._show_results()
+            self.status.showMessage(f"Saved attempt {done}. The spread is under Repeat Picks.", 6000)
+        self._emit_session_changed()
+
+    def _cancel_attempt(self) -> None:
+        if self._attempt is None:
+            return
+        self._end_attempt()
+        self._show_results()
+        self.status.showMessage("Dropped the attempt; your points and results are back.", 5000)
+
+    def _end_attempt(self) -> None:
+        """Bring the event's own points and results back."""
+        attempt, self._attempt = self._attempt, None
+        self.pan_button.setChecked(True)
+        self._load_event(self._active_event())
+        self._undo[self._active_event_id] = list((attempt or {}).get("undo") or [])
+
+    def _remove_attempt(self) -> None:
+        event = self._active_event()
+        picks = list((event or {}).get("repeat_picks") or [])
+        if self._attempt is not None or not picks:
+            return
+        picks.pop()
+        event["repeat_picks"] = picks
+        self._show_results()
+        self.status.showMessage("Removed the last repeated attempt.", 4000)
+        self._emit_session_changed()
+
+    def _update_repeat_panel(self) -> None:
+        """Repeat Picks, filled in only while it is open."""
+        if not is_group_expanded(self.repeat_box):
+            return
+        if self._attempt is not None:
+            ready = all(len(self._band_points(band)) >= 2 for band in ("upper", "lower"))
+            self.repeat_panel.show_attempt(
+                self._repeat_count() + 2, can_save=ready, reason=str(self._attempt.pop("reason", ""))
+            )
+            return
+        saved = self._repeat_count()
+        repeats = repeatability(self._working_event_state(), self._named_sessions()) if saved else {}
+        self.repeat_panel.show_idle(
+            repeats, saved, ready=self._state == CURRENT, full=saved >= TYPE_II_REPEAT_LIMIT
+        )
+
+    def _sync_attempt_lock(self) -> None:
+        """What would change or show the event stays out of reach while an attempt is being picked."""
+        free = self._attempt is None
+        for box in (self.event_panel, self.sessions_panel, self.options_panel):
+            box.setEnabled(free)
+        self.calculate_button.setEnabled(free)
+        if not free:
+            for button in (self.bvr_button, self.export_button):
+                button.setEnabled(False)
+        self.save_plot_button.setEnabled(free)
+
+    def _model_comparison_for(self, event: dict[str, Any]) -> dict[str, Any]:
+        """The event with every density model; {} without results or a session fit."""
+        sessions = self._named_sessions()
+        shown = None
+        if not sessions:
+            shown = type_ii_session_summary(self._session_context, session_id="shown", name="", color="")
+        return model_comparison(event, sessions, session=shown)
+
     def _event_export_payload(self, event: dict[str, Any]) -> dict[str, Any]:
         assignment = dict(event.get("analyzer_assignment") or {})
         source = source_session(event, self._named_sessions())
@@ -2087,6 +2246,8 @@ class TypeIIBandSplittingDialog(QDialog):
             "upper_points": self._event_points(event, "upper"),
             "lower_points": self._event_points(event, "lower"),
             "bvr_profile": self._bvr_profile_for(event),
+            "model_comparison": self._model_comparison_for(event),
+            "repeatability": repeatability(event, self._named_sessions()),
         }
 
     def export_payload(self, scope: str = "all") -> dict[str, Any]:
@@ -2520,7 +2681,8 @@ class TypeIIBandSplittingDialog(QDialog):
     def session_state(self) -> dict:
         base = dict(self._session_context or {})
         events = self._all_events()
-        active = self._working_event_state()
+        # While an attempt is being picked, the event as it was stored.
+        active = self._working_event_state() if self._attempt is None else dict(self._active_event() or {})
         ui_block = dict(base.get("ui") or {})
         return {
             "source": dict(base.get("source") or {}),
@@ -2558,6 +2720,9 @@ class TypeIIBandSplittingDialog(QDialog):
         }
 
     def restore_session(self, session: dict, *, emit_change: bool = True) -> None:
+        if self._attempt is not None:
+            self._end_attempt()
+            self.status.showMessage("The analysis changed, so the attempt being picked was dropped.", 6000)
         self._suppress_emit = True
         try:
             self._session_context = dict(session or {})
@@ -2665,7 +2830,7 @@ class TypeIIBandSplittingDialog(QDialog):
 
     def _points_changed(self, message: str = "") -> None:
         """The points were changed by the user: the fits and results follow, unless fitting is manual."""
-        chosen = self._preselect_sessions()
+        chosen = self._preselect_sessions() if self._attempt is None else []
         self._follow_points()
         self._show_results()
         if chosen:
@@ -2930,9 +3095,27 @@ class TypeIIBandSplittingDialog(QDialog):
             self.analyzer_source_label.setText(self._detail_block("Session", "none chosen", muted=True))
         self.analyzer_status_label.setText("<b>From the Analyzer</b>")
 
+    def _update_model_panel(self) -> None:
+        """Compare Models, filled in only while it is open."""
+        if not is_group_expanded(self.models_box):
+            return
+        if self._attempt is not None:
+            self.model_panel.set_comparison({}, "Hidden while you repeat the picks.")
+            return
+        comparison = {} if self._state == OUTDATED else self._model_comparison_for(self._working_event_state())
+        reason = ""
+        if not comparison and has_results(self._results):
+            if speed_values(self._results, self._analysis_inputs_from_context())["initial"]["alfven_speed_km_s"] is None:
+                reason = "Choose a session under Sessions to compare the models."
+            else:
+                reason = "The session's fit cannot be repeated from its points. Press Best Fit in the Analyzer again."
+        self.model_panel.set_comparison(comparison, reason)
+
     def _update_result_labels(self) -> None:
         """The Results box, and the averages in Details."""
-        result = dict(self._results or {})
+        # An attempt's results stay hidden, so they do not steer the picking.
+        picking = self._attempt is not None
+        result = {} if picking else dict(self._results or {})
         by_speed = speed_values(result, self._analysis_inputs_from_context())
         for label, source, key, error_key, unit, digits in (
             (self.compression_label, result, "compression_ratio", "compression_ratio_err", "", 3),
@@ -2949,8 +3132,9 @@ class TypeIIBandSplittingDialog(QDialog):
             text = value_with_error(source.get(key), source.get(error_key), digits=digits)
             text += unit if text != "—" else ""
             label.setText(f"<span style='font-size:15px;'><b>{text}</b></span>")
-        self.message_label.setText(html.escape(self._message))
-        self.message_label.setVisible(bool(self._message))
+        message = "Hidden while you repeat the picks." if picking else self._message
+        self.message_label.setText(html.escape(message))
+        self.message_label.setVisible(bool(message))
         warning = str(result.get("warning") or "").strip()
         self.warning_label.setText(
             f"<span style='color:#b26a00;'><b>Note:</b> {html.escape(warning)}</span>" if warning else ""
@@ -3017,12 +3201,17 @@ class TypeIIBandSplittingDialog(QDialog):
         self.source_band_label.setVisible(both)
         self.source_band_combo.setVisible(both)
         # Opening a section shows everything in it, so what does not apply is hidden again.
-        self.message_label.setVisible(bool(self._message))
+        self.message_label.setVisible(bool(self.message_label.text()))
         self.warning_label.setVisible(bool(self.warning_label.text()))
         earlier = self._state in (EARLIER_METHOD, OUTDATED)
         self.method_label.setVisible(earlier)
+        self._update_model_panel()
+        self._update_repeat_panel()
+        self._sync_attempt_lock()
 
     def closeEvent(self, event) -> None:
+        if self._attempt is not None:
+            self._end_attempt()
         try:
             self._emit_session_changed()
         except Exception:

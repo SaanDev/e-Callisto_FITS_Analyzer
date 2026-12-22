@@ -13,12 +13,32 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 - **Averages where both bands were picked.** X and the averages use the time both bands cover, instead of extending the lower fit. When the bands do not overlap, the window says so.
 - **Errors.** X, M<sub>A</sub>, V<sub>A</sub> and B have ± errors from the scatter of the points and the Analyzer's shock-speed error. The uncertainty of the density model is not included. Two points on a band leave no scatter, so no error is given.
 
+## How far a Type II result can be trusted
+
+- **Compare Models.** A card in the band-splitting window lists the shock speed, V<sub>A</sub> and B of the event for all five density models, for the initial and the average shock speed, and the range between them. X and M<sub>A</sub> do not depend on the model, and B changes only through the shock speed.
+- **Repeat Picks.** Pick the same two lanes at least three times, without seeing the earlier points, and the window gives the mean and the spread of X, M<sub>A</sub>, V<sub>A</sub> and B beside the fit's own error. The shock speed stays fixed, so the spread shows only how much the band picking matters. The event keeps its own points and results, and the attempts are saved with the project.
+- Both are in the **Export** file, as the new sheets **Models** and **Repeats**, and in the project report.
+- **Shock speed checked against a published event.** The Arecibo burst of 2 March 2022 ([arXiv:2603.26086](https://arxiv.org/abs/2603.26086)) is now one of the automatic tests. The published averages come back from the same picks: a drift of −0.0400 MHz/s, a shock speed of 449 km/s and a height of 1.715 R☉. The paper's Table 3 was made with the averaging of versions up to 2.4.1, over the picked points. Since v2.5.0 the Analyzer averages along the fitted curve, as the paper's Eq. 41 describes, and v3.4.0 keeps that. It gives 443 km/s for these picks, and was 5 to 7 km/s below the older averaging each time the lane was drawn again. Drawing the lane again also moves either speed by up to about 9 km/s. The ± of an average speed or height is the scatter along the fitted curve only: it leaves out the choice of lane and of density model, so the real uncertainty is larger.
+- **Band splitting checked against a published event.** For the burst of 13 June 2010 ([Vasanth et al. 2014](https://arxiv.org/abs/1305.1760), Table 2), the app's formulas give the published M<sub>A</sub>, V<sub>A</sub> and B at all three times to within half a percent, from the paper's X, frequency and shock speed. The paper also takes the density from the lower band; the upper band would give a B about 20% higher or more. The picking of the lanes is not part of this check, because the paper does not list its points.
+
+## Shock and CME heights on one graph
+
+**Analysis → Shock and CME Heights** draws the radio shock of an Analyzer session and the CME recorded in the project on one UT axis:
+
+- the shock's height with the session's density model, and a band for all five models;
+- the front points and circles recorded in Solar Image Analysis, marked as measured on the sky;
+- the recorded GCS apex and GCS shock heights with their errors.
+
+The CME's height-time fit is extended back to the burst, with its 95% range. The window says whether the shock was above, level with or below the CME front, and gives the ratio of the heights. It calls the shock above or below only when all five density models lie outside that range, and says when the CME's track is too short or too uncertain, or when another fit degree would change the answer. The result suggests a shock at the CME's nose or flank but does not prove it, because metric Type II bursts usually start below a coronagraph's view.
+
+**Save Graph** and **Save Data** save what is shown, and the graph is in the project report when the project has both sides.
+
 ## A simpler band-splitting window
 
 - **Automatic or manual fitting.** With **Fitting: Automatic** (the default) a band is fitted from its second point, and the results update with every change. With **Manual**, nothing is fitted until you press **Fit** and **Calculate**, and changing a point clears the fit and results that no longer belong to it. The choice is remembered. One **Fit** button, shown for manual fitting, replaces **Fit Active** and **Fit Both**. X and M<sub>A</sub> no longer need an Analyzer run.
 - **V<sub>A</sub> and B for both shock speeds.** The results show them for the initial and for the average shock speed, each with its error. X and M<sub>A</sub> do not depend on the shock speed.
 - **Stop picking.** **Stop Picking** in the side panel, a second press of **Points**, or Esc ends picking; clicks then add nothing.
-- **Lanes named by event and band.** The graph labels read "A1-Upper Band" and "A1-Lower Band" for the event A1, on screen and in saved figures. The beta used the session names.
+- **Lanes named by event and band.** The graph labels read "A1-Upper Band" and "A1-Lower Band" for the event A1, on screen and in saved figures. The beta used the session names. On screen, a name with no room at the left of its lane moves above or below it.
 - **Results at the top** of the side panel, with one line saying what is still missing. The fits, averages and Analyzer values are under **Details**; the density band, time axis, colormap and the shock speed for B versus R are under **Options**.
 - **Correct a point directly.** In **Points** mode, drag a point to move it and right-click it to delete it. **Undo** (Ctrl+Z) takes back any change to the points.
 - **Snap to peak** (off by default) moves a click to the intensity maximum near it.
@@ -42,6 +62,11 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 - The Summary table gives the shock speed, V<sub>A</sub> and B for both the initial and the average speed, in columns ending in `_initial` and `_average` (these replace `alfven_speed_VA`, `magnetic_field_B`, `shock_speed_used` and `shock_speed_mode`); `BvR_shock_speed` says which one the B-versus-R curve used. It also has new columns for the errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.
 - The project report shows V<sub>A</sub> and B for both shock speeds with their errors, and says how B was made.
 
+## Also new
+
+- **Help → Solar Observer (Live Spectra)** opens [solarobserver.org](https://solarobserver.org/), which shows live e-CALLISTO spectra.
+- For developers: the full app's tests run on GitHub for Windows, macOS and Linux with every change to the code, and `python tests/run_ui_tests.py` runs the window tests side by side.
+
 ## Fixes
 
 - Refitting a session left the results of band-splitting events not on show as they were, while the export wrote the new shock speed beside them. Every event that uses the session is now recalculated.
@@ -52,4 +77,5 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 - Lite uses the same formulas, with the density from the lower band unless the project says otherwise. It shows results saved by earlier versions as they are, until you press **Calculate** again.
 - A new fit in Lite's Analyzer clears band-splitting results that came from the old shock speed. Before, they stayed on show beside the new speed.
 - Lite keeps every named session and band-splitting event when it saves a project from the full app. In the beta, only the ones on show were saved. Lite still shows one session and one event, the ones on show when the project was saved, and its Analysis Summary names them. Changes made in Lite go to those two, and the full app brings the other events up to date when it opens the project.
+- Lite has no **Compare Models**, **Repeat Picks** or **Shock and CME Heights**. The repeated picks of a project stay in it when Lite saves it.
 - In Lite, an event whose shock speed comes from another session than the one on show now uses that session's values. Before, it used those of the session on show.

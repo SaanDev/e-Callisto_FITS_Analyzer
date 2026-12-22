@@ -137,7 +137,13 @@ cache are kept.</li>""")
     b = drop_row(b, "<li><b>Mode</b>")
     b = drop_row(b, "<li><b>Solar Image Analysis</b>: open the multi-mission imaging workspace")
     b = drop_row(b, "<li><b>GCS CME Fitting...</b>")
+    b = drop_row(b, "<li><b>Shock and CME Heights</b>")
     b = drop_row(b, "<li><b>Hardware Acceleration &#8594; Enable</b>")
+
+    # 10. About.
+    b = once(b, """ opens this document, and
+<b>Help &#8594; Solar Observer (Live Spectra)</b> opens solarobserver.org, which shows live e-CALLISTO spectra.</p>""",
+             " opens this document.</p>")
 
     # 12. Sidebar.
     b = drop_row(b, "<li><b>Geomagnetic Response</b>: the event the response is for")

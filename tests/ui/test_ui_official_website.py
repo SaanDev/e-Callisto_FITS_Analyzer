@@ -16,7 +16,7 @@ pytest.importorskip("astropy")
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.ui.app.main_window import MainWindow
-from src.version import APP_WEBSITE
+from src.version import APP_WEBSITE, SOLAR_OBSERVER_URL
 
 
 class _Result:
@@ -44,10 +44,12 @@ def test_help_menu_opens_official_website(monkeypatch):
     win = MainWindow(theme=None)
     help_menu = next(a.menu() for a in win.menuBar().actions() if a.text() == "Help")
     labels = [a.text() for a in help_menu.actions()]
-    assert labels == ["User Guide", "Official Website"]
+    assert labels == ["User Guide", "Official Website", "Solar Observer (Live Spectra)"]
 
     win.official_website_action.trigger()
     assert opened == [APP_WEBSITE]
+    win.solar_observer_action.trigger()
+    assert opened == [APP_WEBSITE, SOLAR_OBSERVER_URL] == [APP_WEBSITE, "https://solarobserver.org/"]
     assert warnings == []
     win.close()
 

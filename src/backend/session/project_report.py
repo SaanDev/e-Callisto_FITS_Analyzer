@@ -18,7 +18,18 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from src.backend.radio.density_models import density_model_label
-from src.backend.session.type_ii_events import SPEED_MODES, method_text, speed_values, value_with_error
+from src.backend.radio.density_models import density_model_label
+from src.backend.session.analysis_session import type_ii_session_summary
+from src.backend.session.type_ii_events import (
+    SPEED_MODES,
+    method_text,
+    model_comparison,
+    model_range_text,
+    repeat_texts,
+    repeatability,
+    speed_values,
+    value_with_error,
+)
 
 
 ProgressCallback = Callable[[int, str], None]
@@ -473,6 +484,95 @@ def _type_ii_result_pairs(
     ]
 
 
+def _type_ii_models(session: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The density-model comparison of the only band-splitting event."""
+    session = _as_mapping(session)
+    type_ii = _as_mapping(session.get("type_ii"))
+    shown = type_ii_session_summary(session, session_id="shown", name="", color="")
+    return model_comparison(type_ii, type_ii.get("sessions") or (), session=shown)
+
+
+def _add_model_comparison(story: list[Any], rl, styles, comparison: Mapping[str, Any] | None, width: float) -> None:
+    """V_A and B with each density model, and how far they spread."""
+    comparison = _as_mapping(comparison)
+    rows = list(comparison.get("rows") or [])
+    if not rows:
+        return
+    Paragraph, Spacer, inch = rl["Paragraph"], rl["Spacer"], rl["inch"]
+
+    def _pair(row, key: str, digits: int) -> str:
+        cells = [row[mode].get(key) for mode in SPEED_MODES]
+        return " / ".join("–" if value is None else f"{value:.{digits}f}" for value in cells)
+
+    block = [
+        Paragraph("Density models compared", styles["Heading3"]),
+        Paragraph(
+            f"Initial / average shock speed, {int(comparison.get('fold') or 1)}-fold. * marks the model used above. "
+            "X and M_A do not depend on the model; B changes only through the shock speed.",
+            styles["SmallText"],
+        ),
+        _grid_table(
+            rl, styles,
+            ("Density model", "Shock speed (km/s)", "V_A (km/s)", "B (G)"),
+            [
+                [
+                    density_model_label(row["density_model"])
+                    + (" *" if row["density_model"] == comparison.get("density_model") else ""),
+                    _pair(row, "shock_speed_km_s", 0),
+                    _pair(row, "alfven_speed_km_s", 0),
+                    _pair(row, "magnetic_field_g", 3),
+                ]
+                for row in rows
+            ],
+            width,
+        ),
+    ]
+    for mode in SPEED_MODES:
+        text = model_range_text(comparison, mode)
+        if text:
+            block.append(Paragraph(f"Range between the models, {mode} speed: {text}.", styles["SmallText"]))
+    block.append(Spacer(1, 0.1 * inch))
+    story.append(rl["KeepTogether"](block))
+
+
+def _type_ii_repeats(session: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The repeated picks of the only band-splitting event."""
+    type_ii = _as_mapping(_as_mapping(session).get("type_ii"))
+    events = [event for event in (type_ii.get("events") or []) if isinstance(event, Mapping)]
+    return repeatability(events[0], type_ii.get("sessions") or ()) if len(events) == 1 else {}
+
+
+def _add_repeatability(story: list[Any], rl, styles, repeats: Mapping[str, Any] | None, width: float) -> None:
+    """The spread of the repeated picks, beside the error of the results."""
+    rows = [row for row in (_as_mapping(repeats).get("rows") or []) if row["spread"] is not None]
+    if not rows:
+        return
+    Paragraph, Spacer, inch = rl["Paragraph"], rl["Spacer"], rl["inch"]
+    block = [
+        Paragraph("Repeated picks", styles["Heading3"]),
+        Paragraph(
+            f"The same lanes picked {len(rows[0]['values'])} times. The spread is the standard deviation of the "
+            "attempts; the shock speed is the same in all of them, so it covers the band picking only.",
+            styles["SmallText"],
+        ),
+        _grid_table(
+            rl, styles,
+            ("Value", "Mean", "Spread", "Error of the results"),
+            [
+                [
+                    f"{row['name']}" + (f", {row['speed_mode']} shock speed" if row["speed_mode"] else "")
+                    + (f" ({row['unit']})" if row["unit"] else ""),
+                    *("–" if text == "—" else text for text in repeat_texts(row)),
+                ]
+                for row in rows
+            ],
+            width,
+        ),
+        Spacer(1, 0.1 * inch),
+    ]
+    story.append(rl["KeepTogether"](block))
+
+
 def _session_overview_rows(sessions: Sequence[Mapping[str, Any]]) -> list[list[Any]]:
     rows = []
     for entry in sessions:
@@ -566,6 +666,8 @@ def _add_named_analysis(story: list[Any], rl, styles, report: ProjectReportInput
         block.append(_pair_table(rl, styles, pairs, width))
         block.append(Spacer(1, 0.1 * inch))
         story.append(KeepTogether(block))
+        _add_model_comparison(story, rl, styles, entry.get("models"), width)
+        _add_repeatability(story, rl, styles, entry.get("repeats"), width)
 
 
 def _fit_image(rl, image_bytes: bytes, max_width: float, max_height: float):
@@ -947,6 +1049,8 @@ def generate_project_report_pdf(
             _section(story, rl, styles, "Type II Results")
             story.append(_pair_table(rl, styles, _type_ii_pairs(report.analysis_session), doc.width))
             story.append(Spacer(1, 0.12 * inch))
+            _add_model_comparison(story, rl, styles, _type_ii_models(report.analysis_session), doc.width)
+            _add_repeatability(story, rl, styles, _type_ii_repeats(report.analysis_session), doc.width)
 
     figure_items = [fig for fig in list(report.figures or []) if fig]
     if not figure_items and report.has_radio:

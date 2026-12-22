@@ -36,7 +36,7 @@ v3.4.0-beta is a test release of v3.4.0, released with **e-CALLISTO FITS Analyze
 - The band-splitting window zooms while you pick points, shows UT times, and takes your own titles and axis labels. Section 13 below describes it all.
 
 ### Changed since the beta
-The next version has a simpler band-splitting window with automatic or manual fitting, results for both the initial and the average shock speed, and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Calculate**. See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
+The next version has a simpler band-splitting window with automatic or manual fitting, results for both the initial and the average shock speed, and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Calculate**. It can compare the results of all five density models, measure how much they depend on the picked points, and draw the radio shock and the CME on one height graph (**Analysis → Shock and CME Heights**). See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
 
 ### Linux packages for more distributions
 - Every Linux release now has a `.deb`, an `.rpm` and an **AppImage**, for x64 and arm64, of both the full app and Lite. The `.rpm` installs on Fedora, RHEL, Rocky Linux, AlmaLinux and openSUSE; the AppImage runs on any distribution without installing.
@@ -543,13 +543,15 @@ Workflow:
 - **New**, **Rename** and **Delete** in the **Event** box add several band-splitting events (say B1/B2 and A1f/A1h). Each keeps its own points, fits, sessions and results; the other events are drawn faded in their colours while you pick
 - The graph names each lane by its event and band, for example "A1-Upper Band" for the event A1
 - **B vs R** plots the magnetic field against shock height
+- **Compare Models** lists the shock speed, V<sub>A</sub> and B with all five density models and the range between them. X and M<sub>A</sub> do not depend on the model
+- **Repeat Picks** measures how much the results depend on where you click: pick both lanes again at least three times, with **Save Attempt** after each, and read the mean and spread of X, M<sub>A</sub>, V<sub>A</sub> and B beside the fit error. Earlier points are hidden so they do not guide you, and the shock speed stays fixed. The event keeps its own points and results
 - **Details** lists both fits, the averaging interval, the bandwidth and drift, and the Analyzer's values. **Options** sets the band whose density gives B, the time axis, the colormap, and the shock speed (initial or average) behind the B-versus-R graph
 - The time axis reads in UT (switch **Options → Time axis** to Seconds if you prefer), and the averaging interval and t<sub>start</sub> show both
 - **Options → Colormap** sets the band-splitting window's own colormap (the main window's by default); it is used on screen and in saved figures
 - **Settings → Labels** sets your own title and axis labels for the spectrum and the B-versus-R plot; empty fields keep the defaults
 - **Settings → Annotations** chooses what is drawn over the spectrum: lane names, points and fit lines, a results box (X, M<sub>A</sub>, V<sub>A</sub>, B per event) and the averaging intervals. Switch them all off for a clean spectrum
 - **Save Plot** asks whether to save the active event or all events on one graph, and writes an OriginPro-style graph (PNG, PDF, EPS, SVG, TIFF, JPG), keeping the zoom on screen, the UT axis, your labels, the annotations, and the colours and fonts from the graph settings. All events are told apart by colour; the B-versus-R graph has one curve per event
-- **Export** writes Excel (.xlsx), CSV, TXT or JSON. CSV puts the **Points** and **BvR** tables in `<name>_points.csv` and `<name>_bvr.csv` beside the Summary file; TXT has a tab-separated section per table; JSON has a list of rows per table. Each holds one **Summary** row per event (event name, the upper and lower sessions, UT interval, X, M<sub>A</sub>, V<sub>A</sub> and B with their errors for the initial and the average shock speed, bandwidth, drift, the session they came from, the density band, harmonic number and t₀, both fits, and `method`: 2 for the present calculation, 1 for results of earlier versions), the picked **Points** and the **BvR** profiles, each with the event name. It can export the active event only, and append to a file of the same type made by this version
+- **Export** writes Excel (.xlsx), CSV, TXT or JSON. CSV puts the **Points** and **BvR** tables in `<name>_points.csv` and `<name>_bvr.csv` beside the Summary file; TXT has a tab-separated section per table; JSON has a list of rows per table. Each holds one **Summary** row per event (event name, the upper and lower sessions, UT interval, X, M<sub>A</sub>, V<sub>A</sub> and B with their errors for the initial and the average shock speed, bandwidth, drift, the session they came from, the density band, harmonic number and t₀, both fits, and `method`: 2 for the present calculation, 1 for results of earlier versions), the picked **Points** and the **BvR** profiles, each with the event name, and the **Models** and **Repeats** tables when the event has them. It can export the active event only, and append to a file of the same type made by this version
 - The project report has an **Analysis Overview** (a table of the sessions and one of the events), a section for each session and event, a figure with all events, and each event's own figures
 
 How the results are made:
@@ -557,8 +559,15 @@ How the results are made:
 - The shock speed, density model, fold number, harmonic setting and t₀ come from the Analyzer fit of the session under **Shock speed from**, for the results and for the magnetic-field-versus-height profile alike
 - X and the averages use the time that both bands cover. If the bands do not overlap in time, the lower fit is extended and a note says so
 - B uses the plasma density of the **lower band**, which is the plasma ahead of the shock in the usual interpretation of band splitting. **Options → Density for B from** changes it to the upper band, which gives a B higher by a factor of √X
-- The ± errors come from the scatter of the picked points and the Analyzer's shock-speed error. They do not include the uncertainty of the density model, which is often larger. With two points on a band there is no scatter and no error is given
+- The ± errors come from the scatter of the picked points and the Analyzer's shock-speed error. They do not include the uncertainty of the density model, which is often larger: see **Compare Models**. With two points on a band there is no scatter and no error is given
 - Results saved by v3.4.0-beta or earlier are shown as saved, marked "Made with an earlier method"; **Calculate** redoes them, and B can change. If their session has changed since, they are marked out of date and are not exported until you update them
+
+Shock and CME heights:
+
+- **Analysis → Shock and CME Heights** draws the radio shock of an Analyzer session and the CME recorded in **Solar Image Analysis** (front points and circles) or **GCS CME Fitting** (flux rope and shock) on one UT axis. The band around the radio shock covers all five density models
+- The CME's height-time fit, of the degree chosen in its own window, is extended back to the burst with its 95% range. The window says whether the shock was above, level with or below the CME front, and gives the ratio of the heights
+- **Radio session** and **CME heights** choose what is compared; **Zoom to the burst** shows the minutes around it. **Save Graph** and **Save Data** save what is shown, and the project report includes the graph
+- The result suggests where the shock was but does not prove it: metric Type II bursts usually start below a coronagraph's view, and heights measured on the sky are lower limits
 
 Important validation note:
 
@@ -740,7 +749,8 @@ The report can include:
 - Background-subtracted dynamic spectrum
 - Light curves with the dynamic spectrum
 - Maximum-intensity fit, with the fit equation (including t₀ when it is not the file start) and the density model used for the shock parameters
-- Type II band-splitting output
+- Type II band-splitting output, with the density-model comparison and the repeated picks
+- The radio shock and CME heights on one graph, when the project has both
 - Available GOES X-ray, GOES SGPS proton flux, Dst, and Kp context plots
 - **Solar Image Analysis:** the current frame as on screen, the instrument, product, frames and processing, overlay layers, and the CME measurements with their kinematics
 - **GCS CME Fitting:** the viewpoints and a table of the recorded fits (the GCS window's own report draws every fit on its images)

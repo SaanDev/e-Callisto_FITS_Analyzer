@@ -257,3 +257,38 @@ def shock_parameters(
         "avg_shock_height_rs": _nan_mean(height),
         "avg_shock_height_err_rs": _nan_sem(height),
     }
+
+
+#: Points along a fitted lane at which the shock speed and height are evaluated.
+BACKBONE_SAMPLES = 400
+
+
+def fitted_backbone(a, b, since_start_s, since_end_s, *, a_err=None, b_err=None, samples: int = BACKBONE_SAMPLES):
+    """The lane ``f(t) = a t^-b`` between two times since t0: time, frequency, drift and drift error.
+
+    The frequencies are the observed ones; divide the last three by the
+    harmonic number for the fundamental.
+    """
+    a, b = float(a), float(b)
+    errors = [np.nan if value is None else float(value) for value in (a_err, b_err)]
+    since = np.linspace(float(since_start_s), float(since_end_s), int(samples))
+    freq = a * since ** (-b)
+    drift = -a * b * since ** (-b - 1)
+    drift_err = np.abs(drift) * np.sqrt((errors[0] / a) ** 2 + (errors[1] / max(abs(b), 1e-9)) ** 2)
+    return since, freq, drift, drift_err
+
+
+def compare_models(freq_mhz, drift_mhz_s, drift_err_mhz_s, *, freq_err_mhz, fold=1, start_percentile: float = 90.0) -> dict:
+    """:func:`shock_parameters` of one backbone for every density model, in the order they are listed."""
+    return {
+        key: shock_parameters(
+            freq_mhz,
+            drift_mhz_s,
+            drift_err_mhz_s,
+            freq_err_mhz=freq_err_mhz,
+            model=key,
+            fold=fold,
+            start_percentile=start_percentile,
+        )
+        for key in DENSITY_MODEL_ORDER
+    }

@@ -140,6 +140,26 @@ def test_timeline_panel_describes_a_single_loaded_file(window):
     assert window.timeline_trim_end_btn.isEnabled() is False
 
 
+def test_the_archive_lookup_disables_a_step_with_nothing_there(archive, offline, dialogs):
+    from PySide6.QtCore import QThreadPool
+
+    offline.delenv("E_CALLISTO_DISABLE_TIMELINE_PROBE")
+
+    _app()
+    win = MainWindow(theme=None)
+    try:
+        win.timeline_prefetch_action.setChecked(False)
+        # The latest file of the folder: an earlier one is on disk, a later one is nowhere.
+        win.load_fits_into_main(archive["10:45"])
+        assert QThreadPool.globalInstance().waitForDone(10_000)
+        QApplication.processEvents()
+        assert win.timeline_prev_btn.isEnabled()
+        assert not win.timeline_next_btn.isEnabled()
+        assert "offline test" in win.timeline_next_btn.toolTip()
+    finally:
+        win.close()
+
+
 def test_timeline_panel_shows_only_its_message_without_a_dataset(offline):
     """Controls that cannot act are hidden rather than stacked up greyed out."""
     _app()

@@ -19,3 +19,13 @@ apply_origin_style()
 
 def test_mpl_canvas_is_figure_canvas_subclass():
     assert issubclass(MplCanvas, FigureCanvas)
+
+
+def test_graphs_draw_the_sun_sign_in_any_interface_font(recwarn):
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    figure = Figure()
+    figure.supylabel("Height (R☉)")
+    FigureCanvasAgg(figure).draw()
+    assert not [w for w in recwarn if "missing from" in str(w.message)]
