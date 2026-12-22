@@ -31,6 +31,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 from src.backend.session.event_story import EventStory, GCSKinematics, RadioSummary, build_event_story, event_chain_figure
 from src.backend.session.project_report import ProjectReportFigure
 from src.backend.space_weather.event_catalogs import SOURCES, CatalogCancelled, EventContextResult, load_event_context
+from src.backend.session.type_ii_events import OUTDATED, results_state
 from src.backend.space_weather.geomagnetic_context import GeomagneticCancelled, load_geomagnetic_context
 
 #: A geomagnetic response loaded for an event this far from the radio start is another event's.
@@ -88,7 +89,10 @@ def _radio_summary(main: Any, session: dict | None) -> RadioSummary | None:
         return None
     analyzer = dict((session or {}).get("analyzer") or {})
     shock = dict(analyzer.get("shock_summary") or {})
-    type_ii = dict(dict((session or {}).get("type_ii") or {}).get("results") or {})
+    block = dict((session or {}).get("type_ii") or {})
+    # Results whose session has changed since are not told as findings.
+    outdated = results_state(block, block.get("sessions") or ()) == OUTDATED
+    type_ii = {} if outdated else dict(block.get("results") or {})
 
     def number(mapping: dict, key: str) -> float | None:
         try:

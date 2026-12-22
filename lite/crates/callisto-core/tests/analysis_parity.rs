@@ -15,13 +15,13 @@ use callisto_core::analysis::analyzer::{
     analysis_time_axis, analyzer_fit, burst_onset_t0, resolve_time_seconds, update_shock_parameters,
 };
 use callisto_core::analysis::density::{self, DensityModel};
-use callisto_core::analysis::fit::fit_power_law;
+use callisto_core::analysis::fit::PowerLawFit;
 use callisto_core::analysis::lasso::lasso_mask;
 use callisto_core::analysis::light_curve::{LightCurveSettings, build_overlay, nearest_frequency};
 use callisto_core::analysis::maxima::analysis_seed;
 use callisto_core::analysis::measure::{drift_summary, two_point};
 use callisto_core::analysis::ridge::{RidgeSettings, track_ridge};
-use callisto_core::analysis::type_ii::{BandFit, calculate_b_vs_r_profile, calculate_type_ii_parameters};
+use callisto_core::analysis::type_ii::{DensityBand, ShockInputs, evaluate_bands};
 use callisto_core::radio::array::Array2;
 use callisto_core::radio::frequency_axis::{frequency_step_mhz, matplotlib_extent};
 use serde_json::Value;
@@ -378,65 +378,110 @@ fn density_models(c: &mut Checker, name: &str, case: &Value) {
 }
 
 fn type_ii(c: &mut Checker, name: &str, case: &Value) {
-    let (ut, uf) = (nums(&case["upper_t"]), nums(&case["upper_f"]));
-    let (lt, lf) = (nums(&case["lower_t"]), nums(&case["lower_f"]));
-    let available = nums(&case["available"]);
-    let upper = fit_power_law(&ut, &uf).unwrap();
-    let lower = fit_power_law(&lt, &lf).unwrap();
-    for (fit, want, tag) in [(&upper, &case["upper_fit"], "upper"), (&lower, &case["lower_fit"], "lower")] {
-        c.value(name, &format!("{tag} a"), fit.a, num(&want["a"]), 1e-7, 1e-12);
-        c.value(name, &format!("{tag} b"), fit.b, num(&want["b"]), 1e-7, 1e-12);
-        c.value(name, &format!("{tag} r2"), fit.r2, num(&want["r2"]), 1e-9, 1e-12);
-        c.value(name, &format!("{tag} rmse"), fit.rmse, num(&want["rmse"]), 1e-7, 1e-12);
-        let e = nums(&want["std_errs"]);
-        c.value(name, &format!("{tag} std a"), fit.std_errs[0], e[0], 1e-5, 1e-12);
-        c.value(name, &format!("{tag} std b"), fit.std_errs[1], e[1], 1e-5, 1e-12);
+    let runs = case["runs"].as_array().unwrap();
+    assert!(runs.len() > 40, "the reference is from before 3.4.0: run parity/make_analysis_reference.py");
+    for run in runs {
+        type_ii_run(c, &format!("{name} {}", run["tag"].as_str().unwrap()), run);
     }
-    let (uf_b, lf_b) = (BandFit::from(&upper), BandFit::from(&lower));
-    for run in case["runs"].as_array().unwrap() {
-        let speed = num(&run["speed"]);
-        let start = num(&run["start_freq"]);
-        let fold = run["fold"].as_i64().unwrap();
-        let tag = format!("{name} v={speed}");
-        match calculate_type_ii_parameters((&ut, &uf), (&lt, &lf), uf_b, lf_b, start, speed, Some(&available)) {
-            Ok(r) => {
-                let p = &run["params"];
-                for (key, got) in [
-                    ("start_time_s", r.start_time_s),
-                    ("end_time_s", r.end_time_s),
-                    ("upper_start_freq_mhz", r.upper_start_freq_mhz),
-                    ("lower_start_freq_mhz", r.lower_start_freq_mhz),
-                    ("avg_upper_freq_mhz", r.avg_upper_freq_mhz),
-                    ("avg_lower_freq_mhz", r.avg_lower_freq_mhz),
-                    ("bandwidth_mhz", r.bandwidth_mhz),
-                    ("upper_avg_drift_mhz_s", r.upper_avg_drift_mhz_s),
-                    ("compression_ratio", r.compression_ratio),
-                    ("alfven_mach_number", r.alfven_mach_number),
-                    ("alfven_speed_km_s", r.alfven_speed_km_s),
-                    ("magnetic_field_g", r.magnetic_field_g),
-                ] {
-                    c.value(&tag, key, got, num(&p[key]), 1e-6, 1e-12);
+}
+
+fn power_law_fit(c: &mut Checker, tag: &str, band: &str, got: Option<&PowerLawFit>, want: &Value) {
+    let (Some(fit), false) = (got, want.is_null()) else {
+        if got.is_some() == want.is_null() {
+            c.failures.push(format!("{tag}: {band} fit is {}, the full app's {want}", got.is_some()));
+        }
+        return;
+    };
+    c.value(tag, &format!("{band} a"), fit.a, num(&want["a"]), 1e-7, 1e-12);
+    c.value(tag, &format!("{band} b"), fit.b, num(&want["b"]), 1e-7, 1e-12);
+    c.value(tag, &format!("{band} t0"), fit.t0_s, num(&want["t0_s"]), 0.0, 0.0);
+    c.value(tag, &format!("{band} r2"), fit.r2, num(&want["r2"]), 1e-9, 1e-12);
+    c.value(tag, &format!("{band} points"), fit.point_count as f64, num(&want["n"]), 0.0, 0.0);
+    match (fit.cov, want["cov"].is_null()) {
+        (Some(cov), false) => {
+            c.value(tag, &format!("{band} rmse"), fit.rmse, num(&want["rmse"]), 1e-7, 1e-12);
+            c.values(tag, &format!("{band} std"), &fit.std_errs, &nums(&want["std_errs"]), 1e-5, 1e-12);
+            for (row, want) in cov.iter().zip(want["cov"].as_array().unwrap()) {
+                c.values(tag, &format!("{band} cov"), row, &nums(want), 1e-5, 1e-12);
+            }
+        }
+        (None, true) => {}
+        (got, _) => c.failures.push(format!("{tag}: {band} covariance {got:?}, the full app's {}", want["cov"])),
+    }
+}
+
+fn type_ii_run(c: &mut Checker, tag: &str, run: &Value) {
+    let i = &run["inputs"];
+    let inputs = ShockInputs {
+        speed_km_s: i["speed_km_s"].as_f64(),
+        speed_err_km_s: i["speed_err_km_s"].as_f64(),
+        fold: i["fold"].as_i64().unwrap_or(1),
+        density_model: DensityModel::parse(i["density_model"].as_str().unwrap_or_default()),
+        harmonic_number: i["harmonic_number"].as_i64().unwrap_or(1),
+        t0_s: i["t0_s"].as_f64().unwrap_or(0.0),
+    };
+    let band = DensityBand::parse(run["density_band"].as_str().unwrap());
+    let points = ["upper_t", "upper_f", "lower_t", "lower_f"].map(|k| nums(&run[k]));
+    let got = evaluate_bands((&points[0], &points[1]), (&points[2], &points[3]), inputs, band);
+    c.text(tag, "message", &got.message, run["message"].as_str().unwrap());
+    power_law_fit(c, tag, "upper", got.upper_fit.as_ref(), &run["upper_fit"]);
+    power_law_fit(c, tag, "lower", got.lower_fit.as_ref(), &run["lower_fit"]);
+
+    let want = &run["results"];
+    match (&got.results, want.is_null()) {
+        (Some(r), false) => {
+            for (key, got) in [
+                ("start_time_s", r.start_time_s),
+                ("end_time_s", r.end_time_s),
+                ("upper_start_freq_mhz", r.upper_start_freq_mhz),
+                ("lower_start_freq_mhz", r.lower_start_freq_mhz),
+                ("avg_upper_freq_mhz", r.avg_upper_freq_mhz),
+                ("avg_lower_freq_mhz", r.avg_lower_freq_mhz),
+                ("bandwidth_mhz", r.bandwidth_mhz),
+                ("upper_avg_drift_mhz_s", r.upper_avg_drift_mhz_s),
+                ("compression_ratio", r.compression_ratio),
+                ("alfven_mach_number", r.alfven_mach_number),
+                ("alfven_speed_km_s", r.alfven_speed_km_s),
+                ("magnetic_field_g", r.magnetic_field_g),
+                ("compression_ratio_err", r.compression_ratio_err.unwrap_or(f64::NAN)),
+                ("alfven_mach_number_err", r.alfven_mach_number_err.unwrap_or(f64::NAN)),
+                ("alfven_speed_err_km_s", r.alfven_speed_err_km_s.unwrap_or(f64::NAN)),
+                ("magnetic_field_err_g", r.magnetic_field_err_g.unwrap_or(f64::NAN)),
+                ("density_freq_mhz", r.density_freq_mhz.unwrap_or(f64::NAN)),
+            ] {
+                // The full app's None is Lite's NaN.
+                if want[key].is_null() {
+                    if !got.is_nan() {
+                        c.failures.push(format!("{tag}: {key} is {got}, the full app has none"));
+                    }
+                } else {
+                    let rtol = if key.contains("_err") { 1e-5 } else { 1e-6 };
+                    c.value(tag, key, got, num(&want[key]), rtol, 1e-12);
                 }
-                c.text(&tag, "warning", &r.warning, p["warning"].as_str().unwrap());
             }
-            Err(e) => match run.get("params_error") {
-                Some(w) => c.text(&tag, "params error", &e, w.as_str().unwrap()),
-                None => c.failures.push(format!("{tag}: params failed: {e}")),
-            },
-        }
-        match calculate_b_vs_r_profile((&ut, &uf), (&lt, &lf), uf_b, lf_b, speed, fold, Some(&available)) {
-            Ok(p) => {
-                let b = &run["bvr"];
-                c.values(&tag, "heights", &p.heights_rs, &nums(&b["heights"]), 1e-7, 1e-12);
-                c.values(&tag, "field", &p.magnetic_field_g, &nums(&b["field"]), 1e-6, 1e-12);
-                c.value(&tag, "bvr a", p.fit.a, num(&b["fit_a"]), 1e-6, 1e-12);
-                c.value(&tag, "bvr b", p.fit.b, num(&b["fit_b"]), 1e-6, 1e-12);
-                c.value(&tag, "bvr r2", p.fit.r2, num(&b["fit_r2"]), 1e-9, 1e-12);
+            c.text(tag, "density band", r.density_band.key(), want["density_band"].as_str().unwrap());
+            c.text(tag, "warning", &r.warning, want["warning"].as_str().unwrap());
+            c.value(tag, "method", r.method_version as f64, num(&want["method_version"]), 0.0, 0.0);
+            if r.lower_extrapolated != want["lower_extrapolated"].as_bool().unwrap() {
+                c.failures.push(format!("{tag}: lower_extrapolated {}", r.lower_extrapolated));
             }
-            Err(e) => match run.get("bvr_error") {
-                Some(w) => c.text(&tag, "bvr error", &e, w.as_str().unwrap()),
-                None => c.failures.push(format!("{tag}: bvr failed: {e}")),
-            },
         }
+        (None, true) => {}
+        (got, _) => c.failures.push(format!("{tag}: results {got:?}, the full app's {want}")),
+    }
+
+    let want = &run["profile"];
+    match (&got.profile, want.is_null()) {
+        (Some(p), false) => {
+            c.values(tag, "bvr times", &p.sample_times_s, &nums(&want["times"]), 1e-9, 1e-9);
+            c.values(tag, "bvr heights", &p.heights_rs, &nums(&want["heights"]), 1e-7, 1e-12);
+            c.values(tag, "bvr field", &p.magnetic_field_g, &nums(&want["field"]), 1e-6, 1e-12);
+            c.values(tag, "bvr mach", &p.alfven_mach_number, &nums(&want["mach"]), 1e-6, 1e-12);
+            c.value(tag, "bvr a", p.fit.a, num(&want["fit_a"]), 1e-6, 1e-12);
+            c.value(tag, "bvr b", p.fit.b, num(&want["fit_b"]), 1e-6, 1e-12);
+            c.value(tag, "bvr r2", p.fit.r2, num(&want["fit_r2"]), 1e-8, 1e-12);
+        }
+        (None, true) => {}
+        (got, _) => c.failures.push(format!("{tag}: profile {}, the full app's {}", got.is_some(), !want.is_null())),
     }
 }

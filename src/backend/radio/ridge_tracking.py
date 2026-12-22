@@ -99,6 +99,30 @@ def _refined_peak(column: np.ndarray, row: int) -> float:
     return float(row) + float(np.clip(offset, -0.5, 0.5))
 
 
+def nearest_peak(data, freqs, time_seconds, time_s: float, freq_mhz: float, *, search_channels: int = 4) -> tuple[float, float]:
+    """The intensity peak near a clicked point: its column's time and its refined frequency.
+
+    Looks ``search_channels`` channels up and down from the click, in the
+    nearest time column. The point comes back unchanged where there is no data.
+    """
+    data = np.asarray(data, dtype=float)
+    freqs = np.asarray(freqs, dtype=float).reshape(-1)
+    times = np.asarray(time_seconds, dtype=float).reshape(-1)
+    unchanged = (float(time_s), float(freq_mhz))
+    if data.ndim != 2 or data.shape != (freqs.size, times.size) or data.size == 0:
+        return unchanged
+    col = int(np.nanargmin(np.abs(times - float(time_s))))
+    column = data[:, col]
+    row = int(np.nanargmin(np.abs(freqs - float(freq_mhz))))
+    low = max(0, row - int(search_channels))
+    window = column[low : row + int(search_channels) + 1]
+    if not np.any(np.isfinite(window)):
+        return unchanged
+    peak = low + int(np.nanargmax(window))
+    frequency = _channel_frequency(freqs, _refined_peak(column, peak))
+    return float(times[col]), float(frequency)
+
+
 def _seed(data: np.ndarray, seed) -> tuple[int, int] | None:
     """Starting (row, column): the given point snapped to its column's peak, or the brightest sample."""
     rows, cols = data.shape

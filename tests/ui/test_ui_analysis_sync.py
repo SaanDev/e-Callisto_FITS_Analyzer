@@ -395,10 +395,8 @@ def test_type_ii_dialog_session_state_contains_results_block():
     times = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=float)
     dlg = TypeIIBandSplittingDialog(data, freqs, times, "demo.fit", session=_type_ii_analyzer_session())
 
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
-    dlg._calculate_parameters()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
 
     state = dlg.session_state()
     type_ii = dict(state.get("type_ii") or {})
@@ -422,18 +420,22 @@ def test_type_ii_dialog_session_state_contains_results_block():
     dlg.close()
 
 
-def test_type_ii_dialog_requires_analyzer_shock_results_before_calculation():
+def test_type_ii_dialog_gives_x_and_mach_without_an_analyzer_result():
     _app()
     data = np.arange(20, dtype=float).reshape(4, 5)
     freqs = np.array([120.0, 110.0, 100.0, 90.0], dtype=float)
     times = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=float)
     dlg = TypeIIBandSplittingDialog(data, freqs, times, "demo.fit")
 
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
 
-    assert dlg.calculate_button.isEnabled() is False
+    assert dlg._results["compression_ratio"] > 1.0
+    assert dlg._results["alfven_mach_number"] > 1.0
+    assert dlg._results.get("magnetic_field_g") is None
+    assert "±" in dlg.compression_label.text()
+    assert "—" in dlg.magnetic_field_label.text()
+    assert dlg.message_label.text()
     assert "Analyzer" in dlg.analyzer_status_label.text()
 
     dlg.close()
@@ -788,10 +790,8 @@ def test_type_ii_dialog_opens_from_main_window_and_calculates():
     dlg = win._open_or_focus_type_ii_dialog()
     assert dlg is not None
 
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
-    dlg._calculate_parameters()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
     QApplication.processEvents()
 
     session = dict(win._analysis_session or {})
@@ -802,7 +802,6 @@ def test_type_ii_dialog_opens_from_main_window_and_calculates():
     assert results.get("alfven_speed_km_s") is not None
     assert results.get("magnetic_field_g") is not None
     assert results.get("shock_speed_km_s") is None
-    assert dlg.calculate_button.isEnabled() is True
 
     dlg.close()
     win.close()
@@ -815,15 +814,11 @@ def test_type_ii_speed_mode_changes_alfven_terms_only():
     times = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=float)
     dlg = TypeIIBandSplittingDialog(data, freqs, times, "demo.fit", session=_type_ii_analyzer_session())
 
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
-    dlg._calculate_parameters()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
     initial = dict(dlg._results)
 
     dlg.speed_mode_combo.setCurrentIndex(1)
-    assert dlg.calculate_button.isEnabled() is True
-    dlg._calculate_parameters()
     average = dict(dlg._results)
 
     assert initial["compression_ratio"] == pytest.approx(average["compression_ratio"])

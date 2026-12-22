@@ -11,7 +11,7 @@ use super::session::{
     AnalysisSession, AnalyzerBlock, BandFitState, BandPoints, FitParams, MaxIntensityBlock, SessionIdentity,
     SessionSource, TypeIIBlock, TypeIIInputs, TypeIIPlotStyle, UiBlock,
 };
-use super::type_ii::TypeIIResults;
+use super::type_ii::{DensityBand, TypeIIResults};
 use crate::pyjson::{Json, Object};
 
 /// `SESSION_SCHEMA_VERSION`.
@@ -188,10 +188,19 @@ fn band_points(time: Option<Vec<f64>>, freqs: Option<Vec<f64>>) -> BandPoints {
 fn band_fit(raw: Option<&Json>) -> Option<BandFitState> {
     let fit = fit_params(raw)?;
     let n = safe_int(raw.and_then(|r| r.get("point_count")).or(Some(&Json::Int(0))), 0).max(0);
-    Some(BandFitState { fit, point_count: (n > 0).then_some(n as usize) })
+    let number = |v: Option<&Json>| safe_float(v).filter(|v| v.is_finite());
+    let cov = raw.and_then(|r| r.get("cov")).and_then(Json::as_array).and_then(|rows| {
+        let row = |i: usize| -> Option<[f64; 2]> {
+            let r = rows.get(i)?.as_array()?;
+            (r.len() == 2).then_some([number(r.first())?, number(r.get(1))?])
+        };
+        (rows.len() == 2).then_some([row(0)?, row(1)?])
+    });
+    let t0_s = number(raw.and_then(|r| r.get("t0_s"))).unwrap_or(0.0);
+    Some(BandFitState { fit, point_count: (n > 0).then_some(n as usize), cov, t0_s })
 }
 
-const INPUT_FLOATS: [&str; 7] = [
+const INPUT_FLOATS: [&str; 9] = [
     "initial_shock_speed_km_s",
     "avg_shock_speed_km_s",
     "initial_shock_height_rs",
@@ -199,9 +208,11 @@ const INPUT_FLOATS: [&str; 7] = [
     "start_freq_mhz",
     "avg_drift_mhz_s",
     "avg_drift_err_mhz_s",
+    "initial_shock_speed_err_km_s",
+    "avg_shock_speed_err_km_s",
 ];
 
-fn input_fields(i: &mut TypeIIInputs) -> [&mut Option<f64>; 7] {
+fn input_fields(i: &mut TypeIIInputs) -> [&mut Option<f64>; 9] {
     [
         &mut i.initial_shock_speed_km_s,
         &mut i.avg_shock_speed_km_s,
@@ -210,10 +221,12 @@ fn input_fields(i: &mut TypeIIInputs) -> [&mut Option<f64>; 7] {
         &mut i.start_freq_mhz,
         &mut i.avg_drift_mhz_s,
         &mut i.avg_drift_err_mhz_s,
+        &mut i.initial_shock_speed_err_km_s,
+        &mut i.avg_shock_speed_err_km_s,
     ]
 }
 
-fn shock_input_values(s: &ShockSummary) -> [Option<f64>; 7] {
+fn shock_input_values(s: &ShockSummary) -> [Option<f64>; 9] {
     [
         s.initial_shock_speed_km_s,
         s.avg_shock_speed_km_s,
@@ -222,6 +235,8 @@ fn shock_input_values(s: &ShockSummary) -> [Option<f64>; 7] {
         s.start_freq_mhz,
         s.avg_drift_mhz_s,
         s.avg_drift_err_mhz_s,
+        s.initial_shock_speed_err_km_s,
+        s.avg_shock_speed_err_km_s,
     ]
 }
 
@@ -233,8 +248,13 @@ fn average_speed(v: Option<&Json>) -> bool {
 
 /// `_normalize_type_ii_analysis_inputs` of typed inputs: the shock
 /// summary's numbers first, then the saved ones; the shock summary's fold
-/// when it has numbers, the saved fold otherwise.
-pub fn normalize_type_ii_inputs(saved: &TypeIIInputs, shock: &ShockSummary) -> TypeIIInputs {
+/// when it has numbers, the saved fold otherwise. The density model, the
+/// harmonic number and t0 go with the numbers.
+pub fn normalize_type_ii_inputs(saved: &TypeIIInputs, analyzer: &AnalyzerBlock) -> TypeIIInputs {
+    if saved.other_session.is_some() {
+        return saved.clone();
+    }
+    let shock = &analyzer.shock_summary;
     let mut out = TypeIIInputs { average_speed: saved.average_speed, ..Default::default() };
     let shock_values = shock_input_values(shock);
     let mut saved_copy = saved.clone();
@@ -242,13 +262,22 @@ pub fn normalize_type_ii_inputs(saved: &TypeIIInputs, shock: &ShockSummary) -> T
     for ((field, s), v) in input_fields(&mut out).into_iter().zip(shock_values).zip(saved_values) {
         *field = s.or(v);
     }
-    let fold = if shock_values.iter().any(Option::is_some) { shock.fold } else { saved.fold };
+    let from_shock = shock_values.iter().any(Option::is_some);
+    let fold = if from_shock { shock.fold } else { saved.fold };
+    let harmonic;
+    (out.density_model, harmonic, out.t0_s) = if from_shock {
+        (analyzer.density_model, shock.harmonic_number, analyzer.t0_s)
+    } else {
+        (saved.density_model, saved.harmonic_number, saved.t0_s)
+    };
+    out.harmonic_number = if harmonic == 2 { 2 } else { 1 };
     // `max(1, min(4, int(fold_value or 1)))`.
     out.fold = if fold == 0 { 1 } else { fold.clamp(1, 4) };
     out
 }
 
-fn inputs_from_json(raw: Option<&Json>, analyzer_fold: i64, shock: &ShockSummary, legacy_fold: &Json) -> TypeIIInputs {
+pub(super) fn inputs_from_json(raw: Option<&Json>, analyzer: &AnalyzerBlock, legacy_fold: &Json) -> TypeIIInputs {
+    let (analyzer_fold, shock) = (analyzer.fold, &analyzer.shock_summary);
     let src = obj(raw);
     let mut saved = TypeIIInputs::default();
     for (key, field) in INPUT_FLOATS.iter().zip(input_fields(&mut saved)) {
@@ -263,7 +292,10 @@ fn inputs_from_json(raw: Option<&Json>, analyzer_fold: i64, shock: &ShockSummary
         let source = src.get("fold").cloned().unwrap_or_else(|| legacy_fold.clone());
         safe_int(Some(&source), default)
     };
-    normalize_type_ii_inputs(&saved, shock)
+    saved.density_model = DensityModel::parse(&src.get("density_model").map(Json::py_str).unwrap_or_default());
+    saved.harmonic_number = safe_int(src.get("harmonic_number"), 1);
+    saved.t0_s = safe_float(src.get("t0_s")).filter(|v| v.is_finite()).unwrap_or(0.0);
+    normalize_type_ii_inputs(&saved, analyzer)
 }
 
 fn inputs_json(i: &TypeIIInputs) -> Object {
@@ -271,6 +303,9 @@ fn inputs_json(i: &TypeIIInputs) -> Object {
     let mut o = Object::new();
     o.insert("fold".into(), Json::Int(i.fold));
     o.insert("speed_mode".into(), Json::Str(if i.average_speed { "average" } else { "initial" }.into()));
+    o.insert("density_model".into(), i.density_model.key().into());
+    o.insert("harmonic_number".into(), Json::Int(i.harmonic_number));
+    o.insert("t0_s".into(), Json::Float(i.t0_s));
     for (key, field) in INPUT_FLOATS.iter().zip(input_fields(&mut i)) {
         o.insert((*key).into(), opt(*field));
     }
@@ -309,6 +344,24 @@ fn result_fields(r: &mut TypeIIResults) -> [&mut f64; 12] {
     ]
 }
 
+const RESULT_OPTIONS: [&str; 5] = [
+    "compression_ratio_err",
+    "alfven_mach_number_err",
+    "alfven_speed_err_km_s",
+    "magnetic_field_err_g",
+    "density_freq_mhz",
+];
+
+fn result_options(r: &mut TypeIIResults) -> [&mut Option<f64>; 5] {
+    [
+        &mut r.compression_ratio_err,
+        &mut r.alfven_mach_number_err,
+        &mut r.alfven_speed_err_km_s,
+        &mut r.magnetic_field_err_g,
+        &mut r.density_freq_mhz,
+    ]
+}
+
 fn empty_results() -> TypeIIResults {
     TypeIIResults {
         start_time_s: f64::NAN,
@@ -323,9 +376,21 @@ fn empty_results() -> TypeIIResults {
         alfven_mach_number: f64::NAN,
         alfven_speed_km_s: f64::NAN,
         magnetic_field_g: f64::NAN,
+        compression_ratio_err: None,
+        alfven_mach_number_err: None,
+        alfven_speed_err_km_s: None,
+        magnetic_field_err_g: None,
+        density_freq_mhz: None,
+        density_band: DensityBand::default(),
+        method_version: 0,
         lower_extrapolated: false,
         warning: String::new(),
     }
+}
+
+/// `normalize_type_ii_density_band`.
+fn density_band(v: Option<&Json>) -> DensityBand {
+    DensityBand::parse(&v.map(Json::py_str).unwrap_or_default())
 }
 
 /// `_normalize_type_ii_results`; None for the all-`None` record.
@@ -339,6 +404,12 @@ fn results(raw: Option<&Json>) -> Option<TypeIIResults> {
             any = true;
         }
     }
+    for (key, field) in RESULT_OPTIONS.iter().zip(result_options(&mut r)) {
+        *field = safe_float(src.get(key));
+    }
+    r.density_band = density_band(src.get("density_band"));
+    // Missing in results made before 3.4.0.
+    r.method_version = safe_int(src.get("method_version"), 0).max(0);
     r.lower_extrapolated = safe_bool(src.get("lower_extrapolated"), false);
     r.warning = src.get("warning").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_default().trim().to_owned();
     (any || !r.warning.is_empty()).then_some(r)
@@ -349,6 +420,12 @@ fn results_json(r: Option<&TypeIIResults>) -> Object {
     let mut o = Object::new();
     o.insert("lower_extrapolated".into(), Json::Bool(r.lower_extrapolated));
     o.insert("warning".into(), Json::Str(r.warning.clone()));
+    let current = r.method_version > 0;
+    o.insert("method_version".into(), if current { Json::Int(r.method_version) } else { Json::Null });
+    o.insert("density_band".into(), if current { r.density_band.key() } else { "" }.into());
+    for (key, field) in RESULT_OPTIONS.iter().zip(result_options(&mut r)) {
+        o.insert((*key).into(), opt(*field));
+    }
     for (key, field) in RESULT_FLOATS.iter().zip(result_fields(&mut r)) {
         // The record keeps `None` for what was never computed.
         o.insert((*key).into(), if field.is_nan() { Json::Null } else { Json::Float(*field) });
@@ -436,6 +513,23 @@ fn plot_style_json(s: &TypeIIPlotStyle) -> Object {
 
 // ------------------------------------------------------------ the session
 
+/// `normalize_session`'s Analyzer block.
+pub(super) fn analyzer_from_json(session: Option<&Json>) -> AnalyzerBlock {
+    let part = |key: &str| obj(session.and_then(|s| s.get(key)));
+    let (raw, max) = (part("analyzer"), part("max_intensity"));
+    let fundamental = safe_bool(max.get("fundamental"), true);
+    let harmonic = safe_bool(max.get("harmonic"), false);
+    let fold = safe_int(raw.get("fold").or(Some(&Json::Int(1))), 1).clamp(1, 4);
+    AnalyzerBlock {
+        fit_params: fit_params(raw.get("fit_params")),
+        fold,
+        shock_summary: shock_summary(raw.get("shock_summary"), fold, fundamental, harmonic),
+        density_model: DensityModel::parse(&raw.get("density_model").map(Json::py_str).unwrap_or_default()),
+        t0_mode: T0Mode::parse(&raw.get("t0_mode").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_default()),
+        t0_s: safe_float(raw.get("t0_s")).filter(|v| v.is_finite()).unwrap_or(0.0),
+    }
+}
+
 /// `normalize_session` of a project's `analysis_session` with its vectors
 /// (`analysis_*` and `type_ii_*` arrays). None when there is nothing to restore.
 pub fn normalize(session: &Json, arrays: &Arrays) -> Option<AnalysisSession> {
@@ -458,15 +552,12 @@ pub fn normalize(session: &Json, arrays: &Arrays) -> Option<AnalysisSession> {
     let fundamental = safe_bool(max_raw.get("fundamental").or(Some(&Json::Bool(true))), true);
     let harmonic = safe_bool(max_raw.get("harmonic").or(Some(&Json::Bool(false))), false);
 
-    let analyzer_raw = obj(get(session, "analyzer"));
-    let fit = fit_params(analyzer_raw.get("fit_params"));
-    let fold = safe_int(analyzer_raw.get("fold").or(Some(&Json::Int(1))), 1).clamp(1, 4);
-    let shock = shock_summary(analyzer_raw.get("shock_summary"), fold, fundamental, harmonic);
+    let analyzer = analyzer_from_json(Some(session));
 
     let t2 = obj(get(session, "type_ii"));
     let t2_fold = safe_int(t2.get("fold").or(Some(&Json::Int(1))), 1).clamp(1, 4);
     let legacy_fold = t2.get("fold").cloned().unwrap_or(Json::Int(t2_fold));
-    let inputs = inputs_from_json(t2.get("analysis_inputs"), fold, &shock, &legacy_fold);
+    let inputs = inputs_from_json(t2.get("analysis_inputs"), &analyzer, &legacy_fold);
     let type_ii = TypeIIBlock {
         upper: band_points(vector(arrays.get("type_ii_upper_time_seconds")), vector(arrays.get("type_ii_upper_freqs"))),
         lower: band_points(vector(arrays.get("type_ii_lower_time_seconds")), vector(arrays.get("type_ii_lower_freqs"))),
@@ -475,11 +566,12 @@ pub fn normalize(session: &Json, arrays: &Arrays) -> Option<AnalysisSession> {
         fold: inputs.fold,
         analysis_inputs: inputs,
         results: results(t2.get("results")),
+        density_band: density_band(t2.get("density_band")),
         plot_style: plot_style(t2.get("plot_style")),
     };
 
     let has_max = matches!((&time_channels, &freqs), (Some(t), Some(f)) if !t.is_empty() && t.len() == f.len());
-    let has_analyzer = fit.is_some() || shock.has_values();
+    let has_analyzer = analyzer.has_content();
     let has_type_ii = type_ii_has_payload(&type_ii);
     if !has_max && !has_analyzer && !has_type_ii {
         return None;
@@ -491,16 +583,6 @@ pub fn normalize(session: &Json, arrays: &Arrays) -> Option<AnalysisSession> {
         _ => None,
     };
     let ui = obj(get(session, "ui"));
-    let analyzer = AnalyzerBlock {
-        fit_params: fit,
-        fold,
-        shock_summary: shock,
-        density_model: DensityModel::parse(&analyzer_raw.get("density_model").map(Json::py_str).unwrap_or_default()),
-        t0_mode: T0Mode::parse(
-            &analyzer_raw.get("t0_mode").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_default(),
-        ),
-        t0_s: safe_float(analyzer_raw.get("t0_s")).filter(|v| v.is_finite()).unwrap_or(0.0),
-    };
     Some(AnalysisSession {
         source: SessionSource {
             filename: source.get("filename").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_default(),
@@ -603,15 +685,19 @@ pub fn to_project_payload(s: &AnalysisSession) -> (Json, Arrays) {
         f.map_or(Json::Null, |f| {
             let mut o = fit_params_json(&f.fit);
             o.insert("point_count".into(), f.point_count.map_or(Json::Null, Json::from));
+            let row = |r: [f64; 2]| Json::Array(r.map(Json::Float).to_vec());
+            o.insert("cov".into(), f.cov.map_or(Json::Null, |c| Json::Array(c.map(row).to_vec())));
+            o.insert("t0_s".into(), Json::Float(f.t0_s));
             Json::Object(o)
         })
     };
     t2.insert("upper_fit".into(), band_fit_json(&t.upper_fit));
     t2.insert("lower_fit".into(), band_fit_json(&t.lower_fit));
-    let inputs = normalize_type_ii_inputs(&t.analysis_inputs, &s.analyzer.shock_summary);
+    let inputs = normalize_type_ii_inputs(&t.analysis_inputs, &s.analyzer);
     t2.insert("fold".into(), Json::Int(inputs.fold));
     t2.insert("analysis_inputs".into(), Json::Object(inputs_json(&inputs)));
     t2.insert("results".into(), Json::Object(results_json(t.results.as_ref())));
+    t2.insert("density_band".into(), t.density_band.key().into());
     t2.insert("plot_style".into(), Json::Object(plot_style_json(&t.plot_style)));
     m.insert("type_ii".into(), Json::Object(t2));
 

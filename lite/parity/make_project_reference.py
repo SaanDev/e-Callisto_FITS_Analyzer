@@ -295,20 +295,9 @@ t2 = win._open_or_focus_type_ii_dialog()
 pump(0.5)
 
 
-def t2_click(x, y):
-    pos = t2.plot_item.vb.mapViewToScene(QPointF(float(x), float(y)))
-    t2._on_plot_clicked(_Click(pos, LEFT))
-    pump(0.05)
-
-
-t2.add_points_button.setChecked(True)
-for x, y in [(300.0, 80.0), (340.0, 70.0), (380.0, 62.0), (420.0, 56.0)]:
-    t2_click(x, y)
-t2.band_combo.setCurrentIndex(1)
-for x, y in [(300.0, 60.0), (340.0, 52.0), (380.0, 46.0), (420.0, 42.0)]:
-    t2_click(x, y)
-t2._fit_both_bands()
-t2._calculate_parameters()
+t2.upper_run_combo.setCurrentIndex(t2.upper_run_combo.count() - 1)  # the Analyzer's session
+t2._set_points("upper", [(300.0, 80.0), (340.0, 70.0), (380.0, 62.0), (420.0, 56.0)])
+t2._set_points("lower", [(300.0, 60.0), (340.0, 52.0), (380.0, 46.0), (420.0, 42.0)])
 pump(0.5)
 save("analysis")
 win._close_analysis_windows()

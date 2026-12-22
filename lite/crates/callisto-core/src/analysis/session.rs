@@ -5,6 +5,7 @@
 
 use super::analyzer::{ShockSummary, T0Mode};
 use super::density::DensityModel;
+use super::type_ii::{DensityBand, ShockInputs};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SessionSource {
@@ -73,6 +74,9 @@ pub struct BandPoints {
 pub struct BandFitState {
     pub fit: FitParams,
     pub point_count: Option<usize>,
+    /// The covariance of (a, b) and the time origin; a fit from before 3.4.0 has neither.
+    pub cov: Option<[[f64; 2]; 2]>,
+    pub t0_s: f64,
 }
 
 /// `type_ii.analysis_inputs`.
@@ -85,12 +89,40 @@ pub struct TypeIIInputs {
     pub start_freq_mhz: Option<f64>,
     pub avg_drift_mhz_s: Option<f64>,
     pub avg_drift_err_mhz_s: Option<f64>,
+    pub initial_shock_speed_err_km_s: Option<f64>,
+    pub avg_shock_speed_err_km_s: Option<f64>,
     pub fold: i64,
     /// "initial" or "average".
     pub average_speed: bool,
+    /// How the Analyzer read the emission: its density model, 2 for harmonic
+    /// emission (0 is read as 1) and the time origin of its fit.
+    pub density_model: DensityModel,
+    pub harmonic_number: i64,
+    pub t0_s: f64,
+    /// The name of the session these came from, when the event chose another
+    /// one than the session on show: they then stay as they are when the
+    /// Analyzer changes. Not saved; see `workspace`.
+    pub other_session: Option<String>,
 }
 
 impl TypeIIInputs {
+    /// `type_ii_events.shock_inputs`: as the calculation takes them, at the chosen speed.
+    pub fn shock_inputs(&self) -> ShockInputs {
+        let (speed_km_s, speed_err_km_s) = if self.average_speed {
+            (self.avg_shock_speed_km_s, self.avg_shock_speed_err_km_s)
+        } else {
+            (self.initial_shock_speed_km_s, self.initial_shock_speed_err_km_s)
+        };
+        ShockInputs {
+            speed_km_s,
+            speed_err_km_s: speed_err_km_s.filter(|v| v.is_finite()),
+            fold: self.fold.clamp(1, 4),
+            density_model: self.density_model,
+            harmonic_number: if self.harmonic_number == 2 { 2 } else { 1 },
+            t0_s: self.t0_s,
+        }
+    }
+
     pub fn has_values(&self) -> bool {
         [
             self.initial_shock_speed_km_s,
@@ -171,6 +203,8 @@ pub struct TypeIIBlock {
     pub analysis_inputs: TypeIIInputs,
     pub fold: i64,
     pub results: Option<super::type_ii::TypeIIResults>,
+    /// The band whose density gives B.
+    pub density_band: DensityBand,
     pub plot_style: TypeIIPlotStyle,
 }
 
@@ -243,6 +277,17 @@ impl AnalysisSession {
             || self.type_ii.has_content()
     }
 
+    /// Clears the Type II results when the shock speed, fold, density model,
+    /// harmonic number or t0 they came from is no longer the Analyzer's.
+    pub fn clear_outdated_type_ii_results(&mut self, previous: &AnalysisSession) {
+        let used = |s: &AnalysisSession| {
+            super::session_json::normalize_type_ii_inputs(&s.type_ii.analysis_inputs, &s.analyzer).shock_inputs()
+        };
+        if self.type_ii.results.is_some() && used(self) != used(previous) {
+            self.type_ii.results = None;
+        }
+    }
+
     /// `_merge_seed_with_existing_analysis`: the seed's points with the
     /// existing analyzer, Type II state and window flags.
     pub fn merged_with(seed: AnalysisSession, existing: Option<&AnalysisSession>) -> AnalysisSession {
@@ -285,8 +330,13 @@ impl AnalysisSession {
         if let Some(r) = &self.type_ii.results {
             lines.push(format!("Type II X: {:.4}", r.compression_ratio));
             lines.push(format!("Type II M_A: {:.4}", r.alfven_mach_number));
-            lines.push(format!("Type II V_A: {:.2} km/s", r.alfven_speed_km_s));
-            lines.push(format!("Type II B: {:.4} G", r.magnetic_field_g));
+            // Without a shock speed the full app gives X and M_A only.
+            if r.alfven_speed_km_s.is_finite() {
+                lines.push(format!("Type II V_A: {:.2} km/s", r.alfven_speed_km_s));
+            }
+            if r.magnetic_field_g.is_finite() {
+                lines.push(format!("Type II B: {:.4} G", r.magnetic_field_g));
+            }
         }
         lines.join("\n")
     }

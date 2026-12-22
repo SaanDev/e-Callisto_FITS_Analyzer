@@ -245,22 +245,53 @@ fn analysis_pairs(r: &ReportInput) -> Vec<(String, Val)> {
     ]
 }
 
-/// `_type_ii_pairs`.
+/// `_type_ii_pairs`. Results from before 3.4.0 (without a `method_version`)
+/// read as they always did.
 fn type_ii_pairs(session: &Val) -> Vec<(String, Val)> {
     let results = session.get("type_ii").get("results");
-    [
-        ("Start time (s)", "start_time_s"),
-        ("End time (s)", "end_time_s"),
-        ("Bandwidth (MHz)", "bandwidth_mhz"),
-        ("Compression ratio", "compression_ratio"),
-        ("Alfven Mach number", "alfven_mach_number"),
-        ("Alfven speed (km/s)", "alfven_speed_km_s"),
-        ("Magnetic field (G)", "magnetic_field_g"),
-        ("Warning", "warning"),
-    ]
-    .into_iter()
-    .map(|(label, key)| (label.to_owned(), results.get(key).clone()))
-    .collect()
+    let plain = |label: &str, key: &str| (label.to_owned(), results.get(key).clone());
+    // `_with_error`: `1.274 \u{b1} 0.0038`, or the value alone when its error is not known.
+    let with_error = |label: &str, key: &str, error_key: &str| {
+        let value = match (results.get(key).as_f64(), results.get(error_key).as_f64()) {
+            (Some(v), Some(e)) if v.is_finite() && e.is_finite() && e > 0.0 => {
+                let d = (1.0 - e.log10().floor()).clamp(0.0, 6.0) as usize;
+                Val::Str(format!("{v:.d$} \u{b1} {e:.d$}"))
+            }
+            _ => results.get(key).clone(),
+        };
+        (label.to_owned(), value)
+    };
+    let mut pairs = vec![
+        plain("Start time (s)", "start_time_s"),
+        plain("End time (s)", "end_time_s"),
+        plain("Bandwidth (MHz)", "bandwidth_mhz"),
+        with_error("Compression ratio", "compression_ratio", "compression_ratio_err"),
+        with_error("Alfven Mach number", "alfven_mach_number", "alfven_mach_number_err"),
+        with_error("Alfven speed (km/s)", "alfven_speed_km_s", "alfven_speed_err_km_s"),
+        with_error("Magnetic field (G)", "magnetic_field_g", "magnetic_field_err_g"),
+    ];
+    if let Some(method) = type_ii_method(session) {
+        pairs.push(("Method".to_owned(), Val::Str(method)));
+    }
+    pairs.push(plain("Warning", "warning"));
+    pairs
+}
+
+/// `type_ii_events.method_text` of results made with the present method.
+fn type_ii_method(session: &Val) -> Option<String> {
+    let block = session.get("type_ii");
+    let (results, inputs) = (block.get("results"), block.get("analysis_inputs"));
+    results.get("method_version").as_f64().filter(|v| *v > 0.0)?;
+    results.get("magnetic_field_g").as_f64()?;
+    let is = |v: &Val, text: &str| matches!(v, Val::Str(s) if s == text);
+    let band = if is(results.get("density_band"), "upper") { "upper" } else { "lower" };
+    let lane = if inputs.get("harmonic_number").as_f64() == Some(2.0) { "harmonic" } else { "fundamental" };
+    let speed = if is(inputs.get("speed_mode"), "average") { "average" } else { "initial" };
+    let mut text = format!("B uses the density of the {band} band ({lane} emission) and the {speed} shock speed.");
+    if results.get("magnetic_field_err_g").as_f64().is_some() {
+        text += " Errors come from the fits and the shock speed, not from the density model.";
+    }
+    Some(text)
 }
 
 /// `_fit_image`: the PNG at its pixel size in points, scaled down to fit.

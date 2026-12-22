@@ -11,6 +11,7 @@ use callisto_core::analysis::annotations::{
 };
 use callisto_core::analysis::light_curve::LightCurveSettings;
 use callisto_core::analysis::session_json;
+use callisto_core::analysis::workspace::{ARRAY_PREFIX, Workspace};
 use callisto_core::project::Npy;
 use callisto_core::pyjson::{Json, Object};
 use callisto_core::radio::combine::{GapFill, Overlap};
@@ -30,6 +31,9 @@ pub struct RadioExtras {
     /// one a project held stays as it was, as the full app keeps it across
     /// new data until Reset All.
     pub swaves: Option<(Json, BTreeMap<String, Npy>)>,
+    /// `analysis_workspace` and the `ws_*` arrays: every named session and
+    /// band-splitting event. Lite shows one of each.
+    pub workspace: Option<Workspace>,
 }
 
 /// `_pending_analysis_restore`.
@@ -63,6 +67,7 @@ pub fn is_radio_array(key: &str) -> bool {
             | "max_time_seconds"
             | "max_freqs"
     ) || key.starts_with("swaves_")
+        || key.starts_with(ARRAY_PREFIX)
 }
 
 fn f(v: f64) -> Json {
@@ -492,6 +497,14 @@ impl Session {
                 }
             }
         }
+        // Every named session and band-splitting event the project had.
+        if let Some(ws) = &self.project_extras.workspace {
+            let (block, vectors) = ws.payload(self.analysis.as_ref());
+            meta.insert("analysis_workspace".into(), block);
+            for (k, v) in vectors {
+                arrays.insert(k, Npy::from_f64(&[v.len()], &v));
+            }
+        }
         Some((meta, arrays))
     }
 
@@ -655,7 +668,7 @@ impl Session {
         self.analysis = None;
         let vectors: session_json::Arrays = arrays
             .iter()
-            .filter(|(k, _)| k.starts_with("analysis_") || k.starts_with("type_ii_") || k.starts_with("max_"))
+            .filter(|(k, _)| ["analysis_", "type_ii_", "max_", ARRAY_PREFIX].iter().any(|p| k.starts_with(p)))
             .filter_map(|(k, v)| Some((k.clone(), v.to_f64()?)))
             .collect();
         let mut loaded = get("analysis_session")
@@ -664,11 +677,15 @@ impl Session {
         if loaded.is_none() {
             loaded = session_json::from_legacy(meta, &vectors);
         }
+        let mut workspace = Workspace::read(meta, &vectors);
         let mut pending = PendingAnalysisRestore::default();
         if let Some(session) = loaded {
             let shape = self.data.as_ref().map(|d| [d.raw.shape().0, d.raw.shape().1]);
             let check = session_json::validate_for_source(&session, shape);
             self.analysis = self.with_analysis_context(Some(&session));
+            if let (Some(ws), Some(session)) = (&mut workspace, &mut self.analysis) {
+                ws.attach(session);
+            }
             match check {
                 Ok(()) => {
                     let ui = self.analysis.as_ref().map(|s| s.ui.clone()).unwrap_or_default();
@@ -679,6 +696,8 @@ impl Session {
                 Err(reason) => pending.warning = format!("Analysis restore loaded with warning: {reason}"),
             }
         }
+
+        self.project_extras.workspace = workspace;
 
         if self.data.is_some() {
             let title = self.current_plot_type.clone();

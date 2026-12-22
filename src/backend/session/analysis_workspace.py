@@ -18,7 +18,8 @@ from __future__ import annotations
 # The band-splitting block (``type_ii``) is shared by the workspace. Its events
 # each choose a named session for the upper and lower band; the sessions are
 # offered to it as summaries (``type_ii["sessions"]``) rebuilt here whenever a
-# session changes, so they are never stale.
+# session changes, so they are never stale. The results of every event, not only
+# the one on show, are brought up to date at the same time.
 #
 # The windows still exchange flat sessions: flat_session_for() gives the active
 # session with the shared band-splitting block, and absorb_flat_session() takes
@@ -32,6 +33,7 @@ import uuid
 import numpy as np
 
 from src.backend.session.analysis_session import (
+    TYPE_II_EVENT_FIELDS,
     TYPE_II_SESSION_LIMIT,
     clean_name,
     event_color,
@@ -43,6 +45,7 @@ from src.backend.session.analysis_session import (
     type_ii_session_summary,
     unique_name,
 )
+from src.backend.session.type_ii_events import refresh_event
 
 WORKSPACE_SCHEMA_VERSION = 1
 #: Array names of the workspace in a project file start with this.
@@ -91,7 +94,8 @@ def _fallback_analyzer(entry: Mapping[str, Any] | None) -> tuple[dict[str, Any],
         fold = max(1, min(4, int(fold)))
     except (TypeError, ValueError):
         fold = 1
-    return dict(analyzer.get("shock_summary") or {}), fold
+    shock = dict(analyzer.get("shock_summary") or {})
+    return dict(shock, density_model=analyzer.get("density_model"), t0_s=analyzer.get("t0_s")), fold
 
 
 def session_summaries(ws: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -114,7 +118,13 @@ def _refresh_type_ii(ws: dict[str, Any], raw_type_ii: Mapping[str, Any] | None =
     block["sessions"] = session_summaries(ws)
     block["active_session_id"] = str(ws.get("active_session_id") or "")
     shock, fold = _fallback_analyzer(active_entry(ws))
-    ws["type_ii"] = normalize_type_ii_block(block, fallback_shock=shock, fallback_fold=fold)
+    type_ii = normalize_type_ii_block(block, fallback_shock=shock, fallback_fold=fold)
+    type_ii["events"] = [refresh_event(event, type_ii["sessions"]) for event in type_ii["events"]]
+    for event in type_ii["events"]:
+        if event["id"] == type_ii["active_event_id"]:
+            # The block repeats the active event's fields for readers from before events.
+            type_ii.update({key: deepcopy(event[key]) for key in TYPE_II_EVENT_FIELDS})
+    ws["type_ii"] = type_ii
     return ws
 
 
@@ -297,7 +307,7 @@ def events_using(ws: Mapping[str, Any], session_id: str) -> list[str]:
 
 
 def delete_session(ws: Mapping[str, Any], session_id: str) -> dict[str, Any]:
-    """Remove a named session; events that used it lose that band's choice and their results."""
+    """Remove a named session; events that used it lose that band's choice, and their results follow."""
     out = deepcopy(dict(ws or {}))
     sessions = list(out.get("sessions") or [])
     index = next((i for i, entry in enumerate(sessions) if entry.get("id") == session_id), None)
@@ -314,7 +324,6 @@ def delete_session(ws: Mapping[str, Any], session_id: str) -> dict[str, Any]:
         assignment = dict(event.get("analyzer_assignment") or {})
         if session_id in assignment.values():
             event["analyzer_assignment"] = {band: (None if value == session_id else value) for band, value in assignment.items()}
-            event["results"] = {}
         events.append(event)
     block["events"] = events
     return _refresh_type_ii(out, block)

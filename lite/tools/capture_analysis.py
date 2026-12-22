@@ -493,34 +493,10 @@ an.extra_plot_combo.setCurrentIndex(0)
 an.plot_extra()
 capture_window("window_analyzer_extra", an)
 
-# Type II band-splitting: points on both lanes, the fits, the results, BvR.
-UPPER = [(300.0, 80.0), (340.0, 70.0), (380.0, 62.0), (420.0, 56.0)]
-LOWER = [(300.0, 60.0), (340.0, 52.0), (380.0, 46.0), (420.0, 42.0)]
+# Type II band-splitting: the graph settings only. The full app's window was
+# redesigned in 3.4.0 (results as you pick); Lite keeps the earlier one, so its
+# captures (window_type_ii*) are the last from before and cannot be made again.
 t2 = win._open_or_focus_type_ii_dialog()
-views = (t2.plot_widget,)
-capture_window("window_type_ii", t2, views)
-
-
-def t2_click(x, y):
-    pos = t2.plot_item.vb.mapViewToScene(QPointF(float(x), float(y)))
-    t2._on_plot_clicked(_Click(pos, LEFT))
-    pump(0.05)
-
-
-t2.add_points_button.setChecked(True)
-for x, y in UPPER:
-    t2_click(x, y)
-t2.band_combo.setCurrentIndex(1)
-for x, y in LOWER:
-    t2_click(x, y)
-capture_window("window_type_ii_points", t2, views)
-t2._fit_both_bands()
-capture_window("window_type_ii_fits", t2, views)
-t2._calculate_parameters()
-capture_window("window_type_ii_results", t2, views)
-t2.bvr_button.setChecked(True)
-capture_window("window_type_ii_bvr", t2, views)
-t2.bvr_button.setChecked(False)
 settings = t2._open_or_focus_settings_dialog()
 capture_dialog("dialog_type_ii_settings", settings)
 settings.close()

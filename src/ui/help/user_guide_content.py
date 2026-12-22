@@ -274,21 +274,26 @@ column of its data export, which <b>Save Data</b> writes as Excel, CSV, TXT or J
 File</b> adds a row to a file saved earlier). <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
 the plot on show as an OriginPro-style graph, while the windows keep their own look.</li>
 <li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>: pick points along the upper and lower
-bands, fit both, and derive shock speed, height, bandwidth, compression ratio, Alfven Mach number, Alfven speed,
-and magnetic field. Zoom in with the wheel or <b>Zoom Box</b> (drag a rectangle), move with <b>Pan</b>, and
-go back with <b>Reset View</b>; the zoom stays put while you add points. The time axis reads in UT
-(<b>Time Axis</b> switches to seconds). The window always shows the whole spectrum, even after a lasso.
-Several band-splitting <b>events</b> can be analysed on one spectrum: the <b>Events</b> box adds, renames and
-deletes them, and each keeps its own points, fits and results. For each event choose the named session of its
-<b>upper</b> and <b>lower band</b>, and which one supplies the shock speed for <b>Calculate</b> (with a single
-session it is used without asking). The other events are drawn faded in their colours. <b>Colormap</b> sets this
-window's own colormap. <b>Settings &#8594; Labels</b> sets your own title and axis labels, and
+bands, and the compression ratio X, Alfven Mach number, Alfven speed and magnetic field follow by themselves.
+Zoom in with the wheel or <b>Zoom Box</b> (drag a rectangle), move with <b>Pan</b>, and go back with
+<b>Reset</b>; the zoom stays put while you add points. Press <b>Points</b> and click along a band; drag a point
+to move it, right-click it to delete it, and use <b>Undo</b> (Ctrl+Z) to take back a change. <b>Snap to peak</b>
+moves each click to the intensity maximum near it. The window always shows the whole spectrum, even after a lasso.
+Several band-splitting <b>events</b> can be analysed on one spectrum: the <b>Event</b> box adds, renames and
+deletes them, and each keeps its own points, fits and results; the other events are drawn faded in their colours.
+In the <b>Sessions</b> box choose the named session of the <b>upper</b> and <b>lower band</b>; it is chosen for
+you when exactly one session follows the picked points. X and the Mach number need no session; the Alfven speed
+and the magnetic field use the shock speed, density model, harmonic setting and t&#8320; of its Analyzer fit.
+<b>Options</b> sets the shock speed (initial or average), the band whose density gives B (the lower band, ahead of
+the shock, by default), the time axis (UT or seconds) and this window's own colormap. The &#177; errors come from
+the picked points and the shock speed, not from the density model. Results of earlier versions are shown as
+saved until you press <b>Update</b>. <b>Settings &#8594; Labels</b> sets your own title and axis labels, and
 <b>Settings &#8594; Annotations</b> chooses what is drawn over the spectrum: lane names, points and fit lines, a
 results box (X, M<sub>A</sub>, V<sub>A</sub>, B) and the averaging intervals; switch them all off for a clean
 spectrum. <b>Save Plot</b> asks whether to save the active event or all events on one graph, and writes an
-OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export Results</b> writes
+OriginPro-style graph with the zoom, labels, colours and annotations on screen. <b>Export</b> writes
 Excel, CSV (the points and B-versus-R tables go to files beside it), tab-separated text or JSON, with one
-summary row per event (X, M<sub>A</sub>, V<sub>A</sub>, B, the sessions used and both fits), with the picked
+summary row per event (X, M<sub>A</sub>, V<sub>A</sub>, B and their errors, the sessions used and both fits), with the picked
 points and B-versus-R profiles; it can export the active event only.
 Validate results against known events.</li>
 <li><b>Plot Light Curves</b>: overlay intensity-versus-time curves. Enter a frequency, or switch on

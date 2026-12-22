@@ -252,7 +252,13 @@ fn reference_detail_labels(name: &str) -> Vec<String> {
 const UPPER: [(f64, f64); 4] = [(300.0, 80.0), (340.0, 70.0), (380.0, 62.0), (420.0, 56.0)];
 const LOWER: [(f64, f64); 4] = [(300.0, 60.0), (340.0, 52.0), (380.0, 46.0), (420.0, 42.0)];
 
-/// Type II band-splitting as the capture drives it: opened from the main
+/// The labels the results come after: the Analyzer reference, the fits, the
+/// interval and the starting frequencies.
+const LABELS_BEFORE_AVERAGES: usize = 15;
+
+/// Type II band-splitting as the capture drives it (from the full app before
+/// 3.4.0, whose window Lite keeps; the results are those of 3.4.0, which
+/// `analysis_parity` compares): opened from the main
 /// window once the Analyzer has fitted the maxima, the points on both
 /// lanes, the fits, the results, B versus R; then its graph settings.
 #[test]
@@ -317,8 +323,15 @@ fn type_ii_window_matches_full_app() {
             }
             let shot_name = format!("{state}_{name}");
             // The labels below the fold, which the screenshot cannot see.
-            let expected = reference_detail_labels(&shot_name);
-            assert_eq!(t2.borrow().detail_html(), expected, "{shot_name}: detail labels");
+            let (labels, expected) = (t2.borrow().detail_html(), reference_detail_labels(&shot_name));
+            if matches!(state, "window_type_ii_results" | "window_type_ii_bvr") {
+                assert_eq!(labels.len(), expected.len(), "{shot_name}: detail labels");
+                let n = LABELS_BEFORE_AVERAGES;
+                assert_eq!(labels[..n], expected[..n], "{shot_name}: detail labels");
+                assert!(labels[labels.len() - 4..].iter().all(|t| t.contains(" \u{b1} ")), "{shot_name}: errors");
+            } else {
+                assert_eq!(labels, expected, "{shot_name}: detail labels");
+            }
             let img = harness.render().expect("render");
             results.push((shot_name.clone(), compare(&shot_name, &img)));
         }

@@ -51,8 +51,13 @@ TYPE_II_ANALYSIS_INPUT_FIELDS = (
     "start_freq_mhz",
     "avg_drift_mhz_s",
     "avg_drift_err_mhz_s",
+    "initial_shock_speed_err_km_s",
+    "avg_shock_speed_err_km_s",
     "fold",
     "speed_mode",
+    "density_model",
+    "harmonic_number",
+    "t0_s",
 )
 TYPE_II_ANALYSIS_INPUT_NUMERIC_FIELDS = (
     "initial_shock_speed_km_s",
@@ -62,6 +67,8 @@ TYPE_II_ANALYSIS_INPUT_NUMERIC_FIELDS = (
     "start_freq_mhz",
     "avg_drift_mhz_s",
     "avg_drift_err_mhz_s",
+    "initial_shock_speed_err_km_s",
+    "avg_shock_speed_err_km_s",
 )
 TYPE_II_RESULT_FIELDS = (
     "start_time_s",
@@ -76,6 +83,13 @@ TYPE_II_RESULT_FIELDS = (
     "alfven_mach_number",
     "alfven_speed_km_s",
     "magnetic_field_g",
+    "compression_ratio_err",
+    "alfven_mach_number_err",
+    "alfven_speed_err_km_s",
+    "magnetic_field_err_g",
+    "density_freq_mhz",
+    "density_band",
+    "method_version",
     "lower_extrapolated",
     "warning",
 )
@@ -92,6 +106,11 @@ TYPE_II_RESULT_NUMERIC_FIELDS = (
     "alfven_mach_number",
     "alfven_speed_km_s",
     "magnetic_field_g",
+    "compression_ratio_err",
+    "alfven_mach_number_err",
+    "alfven_speed_err_km_s",
+    "magnetic_field_err_g",
+    "density_freq_mhz",
 )
 TYPE_II_LEGACY_RESULT_NUMERIC_FIELDS = (
     "upper_drift_mhz_s",
@@ -367,7 +386,22 @@ def _normalize_type_ii_fit(raw: Mapping[str, Any] | None) -> dict[str, Any] | No
         return None
     point_count = max(0, _safe_int((raw or {}).get("point_count", 0), 0))
     fit["point_count"] = point_count or None
+    # The covariance of (a, b) and the time origin; a fit from before 3.4.0 has neither.
+    cov = None
+    try:
+        matrix = np.asarray((raw or {}).get("cov"), dtype=float)
+        if matrix.shape == (2, 2) and np.all(np.isfinite(matrix)):
+            cov = matrix.tolist()
+    except (TypeError, ValueError):
+        pass
+    fit["cov"] = cov
+    fit["t0_s"] = _normalize_t0_seconds((raw or {}).get("t0_s"))
     return fit
+
+
+def normalize_type_ii_density_band(value: Any) -> str:
+    """The band whose plasma density gives B: the lower one unless the upper is chosen."""
+    return "upper" if str(value or "").strip().lower() == "upper" else "lower"
 
 
 def _normalize_type_ii_speed_mode(value: Any) -> str:
@@ -402,6 +436,12 @@ def _normalize_type_ii_analysis_inputs(
     fold_value = _safe_int(fold_source, fold_default)
     out["fold"] = max(1, min(4, int(fold_value or 1)))
     out["speed_mode"] = _normalize_type_ii_speed_mode(src.get("speed_mode"))
+    # How the Analyzer read the emission; it goes with the numbers above.
+    reading = shock if shock_has_numeric_inputs else src
+    out["density_model"] = normalize_density_model(reading.get("density_model"))
+    harmonic_default = 2 if _safe_bool(reading.get("harmonic", False), False) else 1
+    out["harmonic_number"] = 2 if _safe_int(reading.get("harmonic_number"), harmonic_default) == 2 else 1
+    out["t0_s"] = _normalize_t0_seconds(reading.get("t0_s"))
     return out
 
 
@@ -417,11 +457,20 @@ def _normalize_type_ii_results(raw: Mapping[str, Any] | None, *, fold: int) -> d
     out["source_session_id"] = str(src.get("source_session_id") or "").strip()
     out["source_session_name"] = clean_name(src.get("source_session_name"))
     out["inputs_key"] = str(src.get("inputs_key") or "").strip()
+    # Missing in results made before 3.4.0: see type_ii_events.results_state().
+    version = _safe_int(src.get("method_version"), 0)
+    out["method_version"] = version if version > 0 else None
+    out["density_band"] = normalize_type_ii_density_band(src.get("density_band")) if version > 0 else ""
     return out
 
 
-def type_ii_inputs_key(inputs: Mapping[str, Any] | None) -> str:
-    """A key of the Analyzer inputs a band-splitting calculation used."""
+def type_ii_inputs_key(inputs: Mapping[str, Any] | None, *, density_band: str | None = None) -> str:
+    """A key of the Analyzer inputs a band-splitting calculation used.
+
+    With ``density_band`` it covers everything the calculation depends on
+    besides the picked points; without, it is the key results from before
+    3.4.0 were saved with.
+    """
     src = dict(inputs or {})
 
     def _tag(value: Any) -> str:
@@ -440,6 +489,12 @@ def type_ii_inputs_key(inputs: Mapping[str, Any] | None) -> str:
     ]
     parts.append(str(_safe_int(src.get("fold", 1), 1)))
     parts.append(_normalize_type_ii_speed_mode(src.get("speed_mode")))
+    if density_band is not None:
+        parts += [_tag(src.get("initial_shock_speed_err_km_s")), _tag(src.get("avg_shock_speed_err_km_s"))]
+        parts.append(normalize_density_model(src.get("density_model")))
+        parts.append(f"h{_safe_int(src.get('harmonic_number', 1), 1)}")
+        parts.append(f"t0={_normalize_t0_seconds(src.get('t0_s')):.6g}")
+        parts.append(normalize_type_ii_density_band(density_band))
     return "|".join(parts)
 
 
@@ -622,7 +677,9 @@ def _source_summary(
     assignment: Mapping[str, Any],
     source_band: str,
 ) -> dict[str, Any] | None:
-    session_id = str((assignment or {}).get(source_band) or "")
+    # The band asked for; when it has no session, the other band's is used.
+    other = "lower" if source_band == "upper" else "upper"
+    session_id = str((assignment or {}).get(source_band) or (assignment or {}).get(other) or "")
     for item in sessions:
         if str(item.get("id")) == session_id:
             return dict(item)
@@ -654,6 +711,7 @@ TYPE_II_EVENT_FIELDS = (
     "results",
     "analyzer_assignment",
     "analyzer_source_band",
+    "density_band",
 )
 
 
@@ -683,26 +741,9 @@ def _normalize_type_ii_event(
     index: int,
 ) -> dict[str, Any]:
     src = dict(raw or {})
-    assignment = _normalize_type_ii_assignment(src.get("analyzer_assignment"))
-    source_band = _normalize_type_ii_band(src.get("analyzer_source_band"))
-    source = _source_summary(sessions, assignment, source_band)
-    # With a chosen named session the inputs come from its Analyzer result.
-    # A project without named sessions takes the Analyzer result on show (as
-    # before 3.4.0); with named sessions, an event without one has no inputs.
-    raw_inputs = dict(src.get("analysis_inputs") or {})
-    if source is not None:
-        inputs_shock, inputs_fold = source["shock_summary"], int(source["fold"])
-    elif sessions:
-        inputs_shock, inputs_fold = {}, fallback_fold
-        raw_inputs = {key: raw_inputs.get(key) for key in ("fold", "speed_mode") if key in raw_inputs}
-    else:
-        inputs_shock, inputs_fold = fallback_shock, fallback_fold
     event_fold = max(1, min(4, _safe_int(src.get("fold", 1), 1)))
-    analysis_inputs = _normalize_type_ii_analysis_inputs(
-        raw_inputs,
-        analyzer_fold=inputs_fold,
-        shock_summary=inputs_shock,
-        legacy_fold=src.get("fold", event_fold),
+    analysis_inputs = type_ii_event_inputs(
+        src, sessions=sessions, fallback_shock=fallback_shock, fallback_fold=fallback_fold
     )
     fold = int(analysis_inputs.get("fold", event_fold) or event_fold)
     return {
@@ -716,9 +757,48 @@ def _normalize_type_ii_event(
         "analysis_inputs": analysis_inputs,
         "fold": fold,
         "results": _normalize_type_ii_results(src.get("results"), fold=fold),
-        "analyzer_assignment": assignment,
-        "analyzer_source_band": source_band,
+        "analyzer_assignment": _normalize_type_ii_assignment(src.get("analyzer_assignment")),
+        "analyzer_source_band": _normalize_type_ii_band(src.get("analyzer_source_band")),
+        "density_band": normalize_type_ii_density_band(src.get("density_band")),
     }
+
+
+def type_ii_event_inputs(
+    event: Mapping[str, Any],
+    *,
+    sessions: Sequence[Mapping[str, Any]],
+    fallback_shock: Mapping[str, Any],
+    fallback_fold: int,
+) -> dict[str, Any]:
+    """The Analyzer inputs of an event: its chosen named session's result.
+
+    ``fallback_shock`` is the Analyzer result on show, for an event of a
+    project without named sessions.
+    """
+    src = dict(event or {})
+    source = _source_summary(
+        sessions,
+        _normalize_type_ii_assignment(src.get("analyzer_assignment")),
+        _normalize_type_ii_band(src.get("analyzer_source_band")),
+    )
+    # With a chosen named session the inputs come from its Analyzer result.
+    # A project without named sessions takes the Analyzer result on show (as
+    # before 3.4.0); with named sessions, an event without one has no inputs.
+    raw_inputs = dict(src.get("analysis_inputs") or {})
+    if source is not None:
+        inputs_shock = dict(source["shock_summary"], density_model=source["density_model"], t0_s=source["t0_s"])
+        inputs_fold = int(source["fold"])
+    elif sessions:
+        inputs_shock, inputs_fold = {}, fallback_fold
+        raw_inputs = {key: raw_inputs.get(key) for key in ("fold", "speed_mode") if key in raw_inputs}
+    else:
+        inputs_shock, inputs_fold = fallback_shock, fallback_fold
+    return _normalize_type_ii_analysis_inputs(
+        raw_inputs,
+        analyzer_fold=inputs_fold,
+        shock_summary=inputs_shock,
+        legacy_fold=max(1, min(4, _safe_int(src.get("fold", 1), 1))),
+    )
 
 
 def _normalize_type_ii_events(
@@ -877,7 +957,11 @@ def normalize_session(session: Mapping[str, Any] | None) -> dict[str, Any] | Non
 
     type_ii = normalize_type_ii_block(
         session.get("type_ii"),
-        fallback_shock=shock_summary,
+        fallback_shock=dict(
+            shock_summary,
+            density_model=normalize_density_model(analyzer_raw.get("density_model")),
+            t0_s=_normalize_t0_seconds(analyzer_raw.get("t0_s")),
+        ),
         fallback_fold=fold,
     )
 

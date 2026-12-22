@@ -18,6 +18,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from src.backend.radio.density_models import density_model_label
+from src.backend.session.type_ii_events import method_text, value_with_error
 
 
 ProgressCallback = Callable[[int, str], None]
@@ -431,19 +432,33 @@ def _session_pairs(session: Mapping[str, Any] | None, row: Mapping[str, Any] | N
 
 def _type_ii_pairs(session: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
     type_ii = _as_mapping(_as_mapping(session).get("type_ii"))
-    return _type_ii_result_pairs(type_ii.get("results"))
+    method = method_text(type_ii, type_ii.get("sessions") or ())
+    return _type_ii_result_pairs(type_ii.get("results"), method=method)
 
 
-def _type_ii_result_pairs(results: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
+def _with_error(results: Mapping[str, Any], key: str, error_key: str) -> Any:
+    """``1.274 ± 0.0038``, or the value alone when its error is not known."""
+    text = value_with_error(results.get(key), results.get(error_key))
+    return text if "±" in text else results.get(key)
+
+
+#: Label, value and error of the four band-splitting results.
+_TYPE_II_RESULTS = (
+    ("Compression ratio", "compression_ratio", "compression_ratio_err"),
+    ("Alfven Mach number", "alfven_mach_number", "alfven_mach_number_err"),
+    ("Alfven speed (km/s)", "alfven_speed_km_s", "alfven_speed_err_km_s"),
+    ("Magnetic field (G)", "magnetic_field_g", "magnetic_field_err_g"),
+)
+
+
+def _type_ii_result_pairs(results: Mapping[str, Any] | None, *, method: str = "") -> list[tuple[str, Any]]:
     results = _as_mapping(results)
     return [
         ("Start time (s)", results.get("start_time_s")),
         ("End time (s)", results.get("end_time_s")),
         ("Bandwidth (MHz)", results.get("bandwidth_mhz")),
-        ("Compression ratio", results.get("compression_ratio")),
-        ("Alfven Mach number", results.get("alfven_mach_number")),
-        ("Alfven speed (km/s)", results.get("alfven_speed_km_s")),
-        ("Magnetic field (G)", results.get("magnetic_field_g")),
+        *((label, _with_error(results, key, error_key)) for label, key, error_key in _TYPE_II_RESULTS),
+        *([("Method", method)] if method else []),
         ("Warning", results.get("warning")),
     ]
 
@@ -472,19 +487,14 @@ def _event_overview_rows(events: Sequence[Mapping[str, Any]]) -> list[list[Any]]
     for entry in events:
         event = _as_mapping(entry)
         results = _as_mapping(event.get("results"))
-
-        def _num(key: str, digits: int = 4) -> str:
-            value = results.get(key)
-            return _fmt_number(value, digits) if value is not None else ""
-
         rows.append([
             event.get("name") or "",
             event.get("upper_session") or "",
             event.get("lower_session") or "",
-            _num("compression_ratio"),
-            _num("alfven_mach_number"),
-            _num("alfven_speed_km_s", 5),
-            _num("magnetic_field_g"),
+            *(
+                _fmt_number(results[key], 4) if results.get(key) is not None else ""
+                for _label, key, _error_key in _TYPE_II_RESULTS
+            ),
         ])
     return rows
 
@@ -528,7 +538,7 @@ def _add_named_analysis(story: list[Any], rl, styles, report: ProjectReportInput
             ("Upper band session", entry.get("upper_session")),
             ("Lower band session", entry.get("lower_session")),
             ("Analyzer inputs from", entry.get("source_session")),
-        ] + _type_ii_result_pairs(entry.get("results"))
+        ] + _type_ii_result_pairs(entry.get("results"), method=str(entry.get("method") or ""))
         block = [Paragraph(f"Type II event {escape(str(entry.get('name') or ''))}", styles["Heading3"])]
         block.append(_pair_table(rl, styles, pairs, width))
         block.append(Spacer(1, 0.1 * inch))

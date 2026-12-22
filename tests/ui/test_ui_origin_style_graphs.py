@@ -142,9 +142,8 @@ def _type_ii_dialog(**kwargs) -> TypeIIBandSplittingDialog:
     freqs = np.array([120.0, 110.0, 100.0, 90.0], dtype=float)
     times = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=float)
     dlg = TypeIIBandSplittingDialog(data, freqs, times, "demo.fit", **kwargs)
-    dlg._upper_points = [(1.0, 118.0), (2.0, 110.0), (3.0, 104.0)]
-    dlg._lower_points = [(1.0, 108.0), (2.0, 100.0), (3.0, 95.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", [(1.0, 118.0), (2.0, 110.0), (3.0, 104.0)])
+    dlg._set_points("lower", [(1.0, 108.0), (2.0, 100.0), (3.0, 95.0)])
     return dlg
 
 

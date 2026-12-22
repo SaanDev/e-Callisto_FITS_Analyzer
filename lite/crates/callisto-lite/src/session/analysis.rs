@@ -145,9 +145,14 @@ impl Session {
 
     /// `_refresh_analysis_summary_panel`.
     pub fn analysis_summary_text(&self) -> String {
-        match self.analysis.as_ref().filter(|s| s.is_meaningful()) {
+        let summary = match self.analysis.as_ref().filter(|s| s.is_meaningful()) {
             Some(s) => s.summary_text(),
             None => "No analysis session loaded.".into(),
+        };
+        // Which of the project's sessions and events this is, when it has several.
+        match self.project_extras.workspace.as_ref().map(|ws| ws.on_show_text()).filter(|t| !t.is_empty()) {
+            Some(on_show) => format!("{on_show}\n{summary}"),
+            None => summary,
         }
     }
 
@@ -168,6 +173,7 @@ impl Session {
     /// close on the next frame.
     pub(super) fn clear_analysis_session(&mut self) {
         self.analysis = None;
+        self.project_extras.workspace = None;
         self.analysis_windows_close_due = true;
     }
 }

@@ -5,8 +5,8 @@ Sahan S Liyanage (sahanslst@gmail.com)
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 
 The Type II band-splitting window: zoom modes, the UT time axis, custom titles
-and axis labels, the named session used for each band, several events,
-the colormap, annotations and the Excel export.
+and axis labels, the named session used for each band, several events, results
+that follow the picked points, the colormap, annotations and the Excel export.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+import pyqtgraph as pg
 from PySide6.QtWidgets import QApplication
 
 from src.backend.session import analysis_workspace as W
@@ -39,11 +40,16 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
-def _session(shock, *, fit_a=120.0, freqs=(118.0, 104.0)):
+# The lanes _pick_and_fit() picks, as the Analyzer would fit them.
+UPPER_LANE = {"a": 118.0, "b": 0.11}
+LOWER_LANE = {"a": 108.0, "b": 0.115}
+
+
+def _session(shock, *, lane=UPPER_LANE, freqs=(118.0, 104.0)):
     return {
         "source": {"filename": "GAURI_20141105_combined_time", "shape": [4, 5]},
         "max_intensity": {"time_channels": [0.0, 2.0], "time_seconds": [1.0, 3.0], "freqs": list(freqs)},
-        "analyzer": {"fold": 2, "fit_params": {"a": fit_a, "b": 0.3}, "shock_summary": dict(shock)},
+        "analyzer": {"fold": 2, "fit_params": dict(lane), "shock_summary": dict(shock)},
     }
 
 
@@ -54,27 +60,31 @@ def _dialog(session=None, **kwargs):
     return TypeIIBandSplittingDialog(data, freqs, times, "GAURI_20141105_combined_time", session=session, **kwargs)
 
 
+UPPER = [(1.0, 118.0), (2.0, 110.0), (3.0, 104.0)]
+LOWER = [(1.0, 108.0), (2.0, 100.0), (3.0, 95.0)]
+
+
 def _pick_and_fit(dlg):
-    dlg._upper_points = [(1.0, 118.0), (2.0, 110.0), (3.0, 104.0)]
-    dlg._lower_points = [(1.0, 108.0), (2.0, 100.0), (3.0, 95.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", UPPER)
+    dlg._set_points("lower", LOWER)
 
 
 class _Click:
-    def __init__(self, pos):
+    def __init__(self, pos, right=False):
         self._pos = pos
+        self._right = right
 
     def button(self):
         from PySide6.QtCore import Qt
 
-        return Qt.MouseButton.LeftButton
+        return Qt.MouseButton.RightButton if self._right else Qt.MouseButton.LeftButton
 
     def scenePos(self):
         return self._pos
 
 
-def _click_at(dlg, x, y):
-    dlg._on_plot_clicked(_Click(dlg.plot_item.vb.mapViewToScene(__import__("pyqtgraph").Point(x, y))))
+def _click_at(dlg, x, y, *, right=False):
+    dlg._on_plot_clicked(_Click(dlg.plot_item.vb.mapViewToScene(pg.Point(x, y)), right))
 
 
 # --- Zoom ----------------------------------------------------------------------
@@ -103,7 +113,7 @@ def test_zoom_is_kept_while_points_are_added_on_both_bands():
     dlg.add_points_button.setChecked(True)
 
     _click_at(dlg, 2.0, 110.0)
-    dlg.band_combo.setCurrentIndex(1)
+    dlg._set_active_band("lower")
     _click_at(dlg, 2.0, 100.0)
 
     (x0, x1), (y0, y1) = dlg.plot_item.vb.viewRange()
@@ -119,7 +129,7 @@ def test_zoom_is_kept_while_points_are_added_on_both_bands():
 
 def test_view_survives_a_trip_to_b_vs_r_and_the_session():
     _app()
-    dlg = _dialog(_session(B1))
+    dlg = _dialog(_session(B1), ut_start_sec=UT_START)
     _pick_and_fit(dlg)
     dlg.plot_item.vb.setRange(xRange=(1.5, 3.5), yRange=(95.0, 115.0), padding=0.0)
     dlg._on_view_changed_manually()
@@ -127,6 +137,8 @@ def test_view_survives_a_trip_to_b_vs_r_and_the_session():
     dlg.bvr_button.setChecked(True)
     assert dlg._plot_mode == "bvr"
     assert not dlg.zoom_box_button.isEnabled()
+    # Heights are plain numbers, not clock times.
+    assert dlg.plot_item.getAxis("bottom").tickStrings([1.5], 1.0, 0.1) == ["1.5"]
     dlg.bvr_button.setChecked(False)
     assert dlg.plot_item.vb.viewRange()[0] == pytest.approx([1.5, 3.5], abs=1e-6)
 
@@ -167,7 +179,6 @@ def test_results_and_default_title_carry_ut_times():
     _app()
     dlg = _dialog(_session(B1), ut_start_sec=UT_START)
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
     assert "09:29:59 UT" in dlg.interval_label.text()
     assert "09:30:01 UT" in dlg.interval_label.text()
     assert dlg._resolved_labels("spectrum")[0] == "GAURI_20141105_combined_time Type II band-splitting 09:29:59–09:30:01 UT"
@@ -223,7 +234,7 @@ def _workspace(*shocks):
     ws = W.empty_workspace()
     ids = []
     for index, (name, shock) in enumerate(shocks):
-        ws, session_id = W.add_session(ws, _session(shock, fit_a=120.0 - 20.0 * index), name=name)
+        ws, session_id = W.add_session(ws, _session(shock, lane=(UPPER_LANE, LOWER_LANE)[index]), name=name)
         ids.append(session_id)
     return ws, ids
 
@@ -241,16 +252,13 @@ def test_each_band_uses_its_named_session_and_the_source_is_chosen():
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
     dlg.lower_run_combo.setCurrentIndex(dlg.lower_run_combo.findData(b2))
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
     upper_result = dict(dlg._results)
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(121.39)
     assert upper_result["source_session_name"] == "B1"
     assert "B1" in dlg.analyzer_source_label.text()
 
     dlg.source_band_combo.setCurrentIndex(1)
-    assert dlg._results == {}
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(99.27)
-    dlg._calculate_parameters()
     assert dlg._results["source_session_name"] == "B2"
     assert dlg._results["compression_ratio"] == pytest.approx(upper_result["compression_ratio"])
     assert dlg._results["alfven_speed_km_s"] != pytest.approx(upper_result["alfven_speed_km_s"])
@@ -262,12 +270,190 @@ def test_each_band_uses_its_named_session_and_the_source_is_chosen():
     dlg.close()
 
 
-def test_a_single_session_feeds_calculate_without_choosing():
+def test_the_session_that_fits_the_points_is_chosen_and_the_window_says_so():
     _app()
-    ws, (a1,) = _workspace(("A1f", B1))
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
     dlg = _dialog(W.flat_session_for(ws))
-    assert dlg.upper_run_combo.currentData() == a1
-    assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(121.39)
+    assert dlg.upper_run_combo.currentData() == ""
+    # "Shock speed from" is a question only when both bands have a session.
+    assert dlg.source_band_combo.isHidden()
+
+    dlg._set_points("upper", UPPER)
+    assert dlg.upper_run_combo.currentData() == b1
+    assert "B1" in dlg.status.currentMessage()
+    dlg._set_points("lower", LOWER)
+    assert dlg.lower_run_combo.currentData() == b2
+    assert not dlg.source_band_combo.isHidden()
+
+    # A session taken off by hand stays off.
+    dlg.lower_run_combo.setCurrentIndex(0)
+    dlg._set_points("lower", LOWER[:2])
+    assert dlg.lower_run_combo.currentData() == ""
+    dlg.close()
+
+
+def test_a_session_of_another_lane_is_not_chosen():
+    _app()
+    ws = W.empty_workspace()
+    ws, _id = W.add_session(ws, _session(B1, lane={"a": 60.0, "b": 0.1}), name="C1")
+    dlg = _dialog(W.flat_session_for(ws))
+    _pick_and_fit(dlg)
+    assert dlg.upper_run_combo.currentData() == "" and dlg.lower_run_combo.currentData() == ""
+    assert dlg._results["compression_ratio"] > 1.0
+    assert dlg._results.get("magnetic_field_g") is None
+    assert "session" in dlg.message_label.text().lower()
+    dlg.close()
+
+
+# --- Live results ------------------------------------------------------------------
+
+
+def _shown(dlg):
+    dlg.resize(1200, 800)
+    dlg.show()
+    QApplication.processEvents()
+    dlg.add_points_button.setChecked(True)
+    return dlg
+
+
+def test_results_follow_the_clicks_without_a_button():
+    _app()
+    ws, _ids = _workspace(("B1", B1))
+    dlg = _shown(_dialog(W.flat_session_for(ws)))
+    _click_at(dlg, *UPPER[0])
+    assert dlg._upper_fit is None and dlg.message_label.text()
+    _click_at(dlg, *UPPER[2])
+    assert dlg._upper_fit is not None
+    dlg._set_active_band("lower")
+    _click_at(dlg, *LOWER[0])
+    assert dlg._results == {}
+    _click_at(dlg, *LOWER[2])
+    assert dlg._results["magnetic_field_g"] > 0.0
+    # Two points a band leave no scatter, so no error is claimed.
+    assert "±" not in dlg.compression_label.text()
+    _click_at(dlg, *LOWER[1])
+    dlg._set_active_band("upper")
+    _click_at(dlg, *UPPER[1])
+    assert "±" in dlg.compression_label.text()
+    assert dlg.upper_band_button.text() == "Upper band (3)"
+    dlg.close()
+
+
+def test_a_point_can_be_dragged_deleted_and_brought_back():
+    _app()
+    dlg = _shown(_dialog(_session(B1)))
+    _pick_and_fit(dlg)
+    before = dlg._results["compression_ratio"]
+    heard = []
+    dlg.sessionChanged.connect(heard.append)
+
+    dlg.upper_scatter_item.dragStarted.emit()
+    dlg.upper_scatter_item.pointDragged.emit(1, 2.0, 112.0)
+    dlg.upper_scatter_item.pointDragged.emit(1, 2.1, 113.0)
+    assert dlg._upper_points[1] == (2.1, 113.0)
+    assert dlg._results["compression_ratio"] != before
+    assert heard == []  # the main window hears once, on release
+    dlg.upper_scatter_item.dragFinished.emit()
+    assert len(heard) == 1
+    dlg._undo_last_point()
+    assert dlg._upper_points == UPPER
+    assert dlg._results["compression_ratio"] == pytest.approx(before)
+
+    # Right-click deletes a point of either band, not only the chosen one.
+    _click_at(dlg, *LOWER[1], right=True)
+    assert dlg._lower_points == [LOWER[0], LOWER[2]]
+    _click_at(dlg, 4.8, 92.0, right=True)
+    assert len(dlg._upper_points) == 3 and len(dlg._lower_points) == 2
+    dlg._undo_last_point()
+    assert dlg._lower_points == LOWER
+
+    dlg._clear_active_band()
+    assert dlg._upper_points == [] and dlg._results == {}
+    dlg._undo_last_point()
+    assert dlg._upper_points == UPPER and dlg._results
+    dlg.close()
+
+
+def test_points_move_only_in_points_mode():
+    _app()
+    dlg = _dialog()
+    assert not dlg.upper_scatter_item.movable
+    dlg.add_points_button.setChecked(True)
+    assert dlg.upper_scatter_item.movable and dlg.lower_scatter_item.movable
+    dlg.zoom_box_button.setChecked(True)
+    assert not dlg.upper_scatter_item.movable
+    dlg.close()
+
+
+def test_snap_moves_a_click_to_the_peak_only_when_asked():
+    _app()
+    data = np.zeros((40, 5))
+    data[20, :] = 10.0
+    freqs = np.linspace(120.0, 81.0, 40)
+    dlg = _shown(TypeIIBandSplittingDialog(data, freqs, np.arange(1.0, 6.0), "demo.fit"))
+    _click_at(dlg, 3.0, 102.0)
+    assert dlg._upper_points[-1][1] == pytest.approx(102.0, abs=0.2)
+    dlg.snap_check.setChecked(True)
+    _click_at(dlg, 3.0, 102.0)
+    assert dlg._upper_points[-1][1] == pytest.approx(100.0, abs=0.2)
+    dlg.close()
+
+
+def test_the_density_band_is_the_users_choice_and_kept_with_the_event():
+    _app()
+    dlg = _dialog(_session(B1))
+    _pick_and_fit(dlg)
+    lower = dict(dlg._results)
+    assert lower["density_band"] == "lower"
+    dlg.density_band_combo.setCurrentIndex(1)
+    upper = dict(dlg._results)
+    assert upper["compression_ratio"] == pytest.approx(lower["compression_ratio"])
+    assert upper["magnetic_field_g"] > lower["magnetic_field_g"]
+    state = dlg.session_state()
+    dlg.close()
+    again = _dialog(state)
+    assert again.density_band_combo.currentData() == "upper"
+    assert again._results["magnetic_field_g"] == pytest.approx(upper["magnetic_field_g"])
+    again.close()
+
+
+def test_results_of_an_earlier_version_stay_until_updated():
+    _app()
+    ws, _ids = _workspace(("B1", B1))
+    dlg = _dialog(W.flat_session_for(ws))
+    _pick_and_fit(dlg)
+    state = dlg.session_state()
+    dlg.close()
+    for block in (state["type_ii"], state["type_ii"]["events"][0]):
+        block["results"] = {
+            key: value
+            for key, value in dict(block["results"], magnetic_field_g=9.9).items()
+            if key in ("compression_ratio", "alfven_mach_number", "alfven_speed_km_s", "magnetic_field_g")
+        }
+
+    old = _dialog(state)
+    assert old._results["magnetic_field_g"] == pytest.approx(9.9)
+    assert "earlier method" in old.method_label.text()
+    assert not old.update_button.isHidden()
+    assert old.session_state()["type_ii"]["results"]["magnetic_field_g"] == pytest.approx(9.9)
+    old.update_button.click()
+    assert old._results["magnetic_field_g"] < 9.0
+    assert old.update_button.isHidden()
+    old.close()
+
+
+def test_a_click_does_not_redraw_the_image(monkeypatch):
+    _app()
+    dlg = _shown(_dialog(_session(B1)))
+    drawn = []
+    original = dlg.image_item.setImage
+    # pyqtgraph calls it again, without an image, for new levels or colours.
+    monkeypatch.setattr(dlg.image_item, "setImage", lambda *a, **k: (drawn.extend([1] if a else []), original(*a, **k)))
+    _click_at(dlg, *UPPER[0])
+    _pick_and_fit(dlg)
+    assert drawn == []
+    dlg.cmap_combo.setCurrentIndex(dlg.cmap_combo.findData("inferno"))
+    assert drawn == [1]
     dlg.close()
 
 
@@ -277,7 +463,6 @@ def test_events_keep_their_own_points_sessions_and_results():
     dlg = _dialog(W.flat_session_for(ws))
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
     first_id = dlg._active_event_id
     first_x = dlg._results["compression_ratio"]
 
@@ -286,10 +471,8 @@ def test_events_keep_their_own_points_sessions_and_results():
     assert dlg._upper_points == [] and dlg._results == {}
     assert dlg.upper_run_combo.currentData() == ""
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
-    dlg._upper_points = [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)]
-    dlg._lower_points = [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)]
-    dlg._fit_both_bands()
-    dlg._calculate_parameters()
+    dlg._set_points("upper", [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)])
+    dlg._set_points("lower", [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)])
     assert dlg._results["source_session_name"] == "B2"
     # The first event's lanes are drawn faded while the second is worked on.
     assert dlg._overlay_items
@@ -303,6 +486,14 @@ def test_events_keep_their_own_points_sessions_and_results():
     events = dlg.session_state()["type_ii"]["events"]
     assert [event["name"] for event in events] == ["Event 1", "A1f/A1h"]
     assert len(dlg._events_with_results()) == 2
+
+    # Refitting a session changes the results of every event that uses it.
+    faster = dict(B2, initial_shock_speed_km_s=2 * B2["initial_shock_speed_km_s"])
+    old_speed = events[1]["results"]["alfven_speed_km_s"]
+    ws = W.absorb_flat_session(ws, dlg.session_state(), source="type_ii")
+    ws = W.absorb_flat_session(W.set_active_session(ws, b2), _session(faster, lane=LOWER_LANE), source="analyzer")
+    other = ws["type_ii"]["events"][1]
+    assert other["results"]["alfven_speed_km_s"] == pytest.approx(2 * old_speed)
 
     assert dlg._rename_event("B1/B2") is True
     assert dlg.event_combo.currentText() == "B1/B2"
@@ -332,9 +523,8 @@ def test_saved_figure_has_every_event_or_only_the_active_one():
     _pick_and_fit(dlg)
     dlg._new_event("A1f/A1h")
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
-    dlg._upper_points = [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)]
-    dlg._lower_points = [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", [(2.0, 112.0), (3.0, 105.0), (4.0, 98.0)])
+    dlg._set_points("lower", [(2.0, 100.0), (3.0, 96.0), (4.0, 91.0)])
 
     style = dict(dlg._plot_style, annotate_names=True)
     dlg._apply_plot_style(style, persist=True)
@@ -363,7 +553,6 @@ def test_export_button_follows_results_and_writes_the_workbook(tmp_path):
     dlg = _dialog(W.flat_session_for(ws), ut_start_sec=UT_START)
     assert not dlg.export_button.isEnabled()
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
     assert dlg.export_button.isEnabled()
 
     path = tmp_path / "split.xlsx"
@@ -390,11 +579,9 @@ def test_export_writes_one_row_per_event_with_results(tmp_path):
     dlg = _dialog(W.flat_session_for(ws), ut_start_sec=UT_START)
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
     dlg._new_event("A1f/A1h")
     dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
 
     path = tmp_path / "events.xlsx"
     assert dlg._export_results(str(path), scope="all") is True
@@ -416,6 +603,58 @@ def test_export_writes_one_row_per_event_with_results(tmp_path):
     rows = list(openpyxl.load_workbook(only)["Summary"].iter_rows(values_only=True))
     assert [dict(zip(rows[0], row))["event_name"] for row in rows[1:]] == ["A1f/A1h"]
     dlg.close()
+
+
+def test_the_export_agrees_with_the_window_after_a_session_is_refitted(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    _app()
+    win = _main_window()
+    ws, (b1, b2) = _workspace(("B1", B1), ("B2", B2))
+    win._set_analysis_workspace(ws, mark_dirty=False)
+    dlg = win._open_or_focus_type_ii_dialog()
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b1))
+    _pick_and_fit(dlg)
+    dlg.source_band_combo.setCurrentIndex(0)
+    first = dlg._active_event_id
+    dlg._new_event("Second")
+    dlg.upper_run_combo.setCurrentIndex(dlg.upper_run_combo.findData(b2))
+    _pick_and_fit(dlg)
+    QApplication.processEvents()
+
+    # Refit B1 while the other event is on show.
+    faster = dict(B1, initial_shock_speed_km_s=3000.0)
+    win._set_analysis_workspace(W.set_active_session(win._workspace(), b1))
+    win._on_analysis_session_changed(_session(faster), source="analyzer", log_message=False, mark_dirty=False)
+    QApplication.processEvents()
+
+    path = tmp_path / "all.xlsx"
+    assert dlg._export_results(str(path), scope="all") is True
+    rows = list(openpyxl.load_workbook(path)["Summary"].iter_rows(values_only=True))
+    row = next(r for r in (dict(zip(rows[0], line)) for line in rows[1:]) if r["event_name"] == "Event 1")
+    assert row["shock_speed_used"] == pytest.approx(3000.0)
+    assert row["alfven_speed_VA"] == pytest.approx(3000.0 / row["alfven_mach_number_MA"])
+
+    dlg.event_combo.setCurrentIndex(dlg.event_combo.findData(first))
+    assert dlg._results["alfven_speed_km_s"] == pytest.approx(row["alfven_speed_VA"])
+    assert dlg._results["magnetic_field_g"] == pytest.approx(row["magnetic_field_B"])
+    _sessions, events = win._report_named_analysis(win._analysis_session)
+    told = next(event for event in events if event["name"] == "Event 1")
+    assert told["results"]["magnetic_field_g"] == pytest.approx(row["magnetic_field_B"])
+    assert "lower band" in told["method"]
+    dlg.close()
+    win.close()
+
+
+def test_export_asks_once_for_scope_and_file():
+    from src.ui.radio.dialogs.type_ii_export_dialog import TypeIIExportDialog
+
+    _app()
+    dialog = TypeIIExportDialog(None, event_count=2, active_name="B1/B2", active_ready=True, note="")
+    assert dialog.scope() == "all" and dialog.append() is False
+    dialog.close()
+    only = TypeIIExportDialog(None, event_count=1, active_name="B1/B2", active_ready=False, note="Left out: A")
+    assert only.scope() == "all"
+    only.close()
 
 
 # --- Main window -------------------------------------------------------------------
@@ -458,22 +697,23 @@ def test_main_window_keeps_picked_points_when_the_analyzer_reruns():
     win._on_analysis_session_changed(_session(B1), source="analyzer", log_message=False, mark_dirty=False)
     assert W.session_names(win._workspace()) == ["Session 1"]
     dlg = win._open_or_focus_type_ii_dialog()
-    # One session: it feeds Calculate without being chosen.
-    assert dlg._selected_run_id() == win._workspace()["sessions"][0]["id"]
+    # The only session fits the upper lane: it is chosen from the points.
     _pick_and_fit(dlg)
-    dlg._calculate_parameters()
+    assert dlg._selected_run_id() == win._workspace()["sessions"][0]["id"]
     QApplication.processEvents()
-    assert dlg._results
+    before = dict(dlg._results)
 
     # An Analyzer window holding an older band-splitting copy reruns the fit of A1.
-    stale = dict(_session(B2, fit_a=100.0), type_ii={})
+    stale = dict(_session(B2, lane=dict(UPPER_LANE, a=118.5)), type_ii={})
     win._on_analysis_session_changed(stale, source="analyzer", log_message=False, mark_dirty=False)
 
     assert len(dlg._upper_points) == 3 and len(dlg._lower_points) == 3
     assert dlg._upper_fit is not None and dlg._lower_fit is not None
     assert W.session_names(win._workspace()) == ["Session 1"]
-    # The inputs changed under the result, so it has to be calculated again.
-    assert dlg._results == {}
+    # The results follow the new shock speed.
+    assert dlg._results["alfven_speed_km_s"] == pytest.approx(
+        before["alfven_speed_km_s"] * B2["initial_shock_speed_km_s"] / B1["initial_shock_speed_km_s"]
+    )
     assert dlg._analysis_inputs_from_context()["start_freq_mhz"] == pytest.approx(99.27)
     dlg.close()
     win.close()

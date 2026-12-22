@@ -368,69 +368,114 @@ upper_t = tt + rng.normal(0.0, 0.05, tt.size)
 upper_f = 120.0 * upper_t ** -0.5 + rng.normal(0.0, 0.3, tt.size)
 lower_t = tt[2:-1] + rng.normal(0.0, 0.05, tt.size - 3)
 lower_f = 100.0 * lower_t ** -0.5 + rng.normal(0.0, 0.3, lower_t.size)
-upper_fit = t2.fit_power_law(upper_t, upper_f)
-lower_fit = t2.fit_power_law(lower_t, lower_f)
-available = np.arange(0, 140) * 0.25
-type_ii_runs = []
-for speed, start_freq, fold in ((850.0, 45.0, 1), (1200.0, 60.0, 2)):
-    entry = {"speed": speed, "start_freq": start_freq, "fold": fold}
-    try:
-        entry["params"] = {
-            k: scalar(v)
-            for k, v in t2.calculate_type_ii_parameters(
-                upper_time_seconds=upper_t,
-                upper_freqs_mhz=upper_f,
-                lower_time_seconds=lower_t,
-                lower_freqs_mhz=lower_f,
-                upper_fit=upper_fit,
-                lower_fit=lower_fit,
-                analysis_start_freq_mhz=start_freq,
-                analysis_shock_speed_km_s=speed,
-                available_time_seconds=available,
-            ).items()
-        }
-    except ValueError as exc:
-        entry["params_error"] = str(exc)
-    try:
-        prof = t2.calculate_b_vs_r_profile(
-            upper_time_seconds=upper_t,
-            upper_freqs_mhz=upper_f,
-            lower_time_seconds=lower_t,
-            lower_freqs_mhz=lower_f,
-            upper_fit=upper_fit,
-            lower_fit=lower_fit,
-            analysis_shock_speed_km_s=speed,
-            fold=fold,
-            available_time_seconds=available,
-        )
-        entry["bvr"] = {
-            "heights": floats(prof["heights_rs"]),
-            "field": floats(prof["magnetic_field_g"]),
-            "fit_a": prof["fit"]["a"],
-            "fit_b": prof["fit"]["b"],
-            "fit_r2": prof["fit"]["r2"],
-        }
-    except ValueError as exc:
-        entry["bvr_error"] = str(exc)
-    type_ii_runs.append(entry)
+
+RESULT_KEYS = (
+    "start_time_s",
+    "end_time_s",
+    "upper_start_freq_mhz",
+    "lower_start_freq_mhz",
+    "avg_upper_freq_mhz",
+    "avg_lower_freq_mhz",
+    "bandwidth_mhz",
+    "upper_avg_drift_mhz_s",
+    "compression_ratio",
+    "alfven_mach_number",
+    "alfven_speed_km_s",
+    "magnetic_field_g",
+    "compression_ratio_err",
+    "alfven_mach_number_err",
+    "alfven_speed_err_km_s",
+    "magnetic_field_err_g",
+    "density_freq_mhz",
+)
+
+
+def optional(value):
+    return None if value is None else scalar(value)
 
 
 def fit_dict(fit):
-    return {"a": fit["a"], "b": fit["b"], "std_errs": floats(fit["std_errs"]), "r2": fit["r2"], "rmse": fit["rmse"], "n": fit["point_count"]}
+    if fit is None:
+        return None
+    return {
+        "a": fit["a"],
+        "b": fit["b"],
+        "std_errs": floats(fit["std_errs"]),
+        "cov": None if fit["cov"] is None else [floats(row) for row in fit["cov"]],
+        "t0_s": fit["t0_s"],
+        "r2": fit["r2"],
+        "rmse": fit["rmse"],
+        "n": fit["point_count"],
+    }
 
 
-case(
-    "type ii",
-    "type_ii",
-    upper_t=floats(upper_t),
-    upper_f=floats(upper_f),
-    lower_t=floats(lower_t),
-    lower_f=floats(lower_f),
-    available=floats(available),
-    upper_fit=fit_dict(upper_fit),
-    lower_fit=fit_dict(lower_fit),
-    runs=type_ii_runs,
-)
+def type_ii_run(tag, inputs, *, band="lower", upper=(upper_t, upper_f), lower=(lower_t, lower_f)):
+    """One evaluate_bands() call with everything it was given and returned."""
+    done = t2.evaluate_bands(upper, lower, t2.ShockInputs(**inputs), density_band=band)
+    results, profile = done["results"], done["profile"]
+    return {
+        "tag": tag,
+        "inputs": inputs,
+        "density_band": band,
+        "upper_t": floats(upper[0]),
+        "upper_f": floats(upper[1]),
+        "lower_t": floats(lower[0]),
+        "lower_f": floats(lower[1]),
+        "upper_fit": fit_dict(done["upper_fit"]),
+        "lower_fit": fit_dict(done["lower_fit"]),
+        "message": done["message"],
+        "results": {
+            **{key: optional(results[key]) for key in RESULT_KEYS},
+            "density_band": results["density_band"],
+            "lower_extrapolated": results["lower_extrapolated"],
+            "warning": results["warning"],
+            "method_version": results["method_version"],
+        }
+        if results
+        else None,
+        "profile": {
+            "times": floats(profile["sample_times_s"]),
+            "heights": floats(profile["heights_rs"]),
+            "field": floats(profile["magnetic_field_g"]),
+            "mach": floats(profile["alfven_mach_number"]),
+            "fit_a": profile["fit"]["a"],
+            "fit_b": profile["fit"]["b"],
+            "fit_r2": profile["fit"]["r2"],
+        }
+        if profile
+        else None,
+    }
+
+
+speed = {"speed_km_s": 850.0, "speed_err_km_s": 40.0}
+type_ii_runs = [
+    type_ii_run("no speed", {}),
+    type_ii_run("no speed error", {"speed_km_s": 850.0}),
+    type_ii_run("bad speed", {"speed_km_s": -5.0, "speed_err_km_s": 1.0}),
+    type_ii_run("t0 after points", {**speed, "t0_s": 28.5}),
+    type_ii_run("bands swapped", speed, upper=(lower_t, lower_f), lower=(upper_t, upper_f)),
+    type_ii_run("X too large", speed, lower=(lower_t, lower_f * 0.5)),
+    type_ii_run("no overlap", speed, upper=(upper_t[:7], upper_f[:7]), lower=(lower_t[7:], lower_f[7:])),
+    type_ii_run("part overlap", speed, upper=(upper_t[:9], upper_f[:9])),
+    type_ii_run("two points", speed, upper=(upper_t[[0, -1]], upper_f[[0, -1]])),
+    type_ii_run("one point", speed, lower=(lower_t[:1], lower_f[:1])),
+    type_ii_run("no points", speed, upper=(upper_t[:0], upper_f[:0]), lower=(lower_t[:0], lower_f[:0])),
+    type_ii_run("same time", speed, lower=(np.array([5.0, 5.0]), np.array([40.0, 41.0]))),
+    # Low frequencies: some or all of the interval has no height in the model.
+    type_ii_run("no heights", speed, upper=(upper_t, upper_f / 60.0), lower=(lower_t, lower_f / 60.0)),
+    type_ii_run("some heights", speed, upper=(upper_t, upper_f / 12.0), lower=(lower_t, lower_f / 12.0)),
+]
+for key in dm.DENSITY_MODEL_ORDER:
+    for band in t2.DENSITY_BANDS:
+        for harmonic, fold, t0 in ((1, 1, 0.0), (2, 4, -20.0), (2, 1, 1.5)):
+            type_ii_runs.append(
+                type_ii_run(
+                    f"{key} {band} h{harmonic} x{fold} t0={t0}",
+                    {**speed, "fold": fold, "density_model": key, "harmonic_number": harmonic, "t0_s": t0},
+                    band=band,
+                )
+            )
+case("type ii", "type_ii", runs=type_ii_runs)
 
 (OUT / "analysis.json").write_text(json.dumps(CASES, indent=1), encoding="utf-8")
 print(f"{len(CASES)} analysis cases written to {OUT / 'analysis.json'}")

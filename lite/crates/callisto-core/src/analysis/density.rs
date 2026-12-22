@@ -16,8 +16,9 @@ const MANN_NS: f64 = 5.14e9;
 const MANN_A: f64 = 13.83;
 const BISECTION_STEPS: usize = 80;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum DensityModel {
+    #[default]
     Newkirk,
     Saito,
     Leblanc,

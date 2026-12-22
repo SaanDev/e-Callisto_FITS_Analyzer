@@ -29,6 +29,7 @@ from src.backend.session.analysis_session import (
     type_ii_inputs_key,
     unique_name,
 )
+from src.backend.session.type_ii_events import evaluate_event, matching_session, results_state
 
 B1 = {
     "start_freq_mhz": 121.39,
@@ -65,6 +66,11 @@ def _event(name, index, *, upper=None, lower=None, source="upper", points=True, 
         event["lower"] = {"time_seconds": [950.0, 1000.0, 1040.0], "freqs": [210.0, 170.0, 145.0]}
     event["results"] = dict(results or {})
     return event
+
+
+def _speed_behind(event):
+    """The shock speed the results were made with (V_A times M_A)."""
+    return event["results"]["alfven_speed_km_s"] * event["results"]["alfven_mach_number"]
 
 
 def _with_events(ws, events, **extra):
@@ -127,13 +133,16 @@ def test_each_event_takes_its_inputs_from_its_chosen_session():
 
 def test_deleting_a_session_clears_the_events_that_used_it():
     ws, b1, b2 = _two_sessions()
-    ws = _with_events(ws, [_event("B1/B2", 0, upper=b1, lower=b2, results={"compression_ratio": 1.5})])
+    ws = _with_events(ws, [_event("B1/B2", 0, upper=b1, lower=b2)])
     assert W.events_using(ws, b1) == ["B1/B2"]
+    assert ws["type_ii"]["events"][0]["results"]["source_session_name"] == "B1"
     ws = W.delete_session(ws, b1)
     event = ws["type_ii"]["events"][0]
     assert event["analyzer_assignment"]["upper"] is None
     assert event["analyzer_assignment"]["lower"] == b2
-    assert not event["results"].get("compression_ratio")
+    # The other band's session takes over, and the results say so.
+    assert event["results"]["source_session_name"] == "B2"
+    assert _speed_behind(event) == pytest.approx(B2["initial_shock_speed_km_s"])
     assert W.session_names(ws) == ["B2"]
     assert ws["active_session_id"] == b2
 
@@ -231,6 +240,104 @@ def test_inputs_key_changes_with_the_analyzer_inputs():
     assert type_ii_inputs_key(a) == type_ii_inputs_key(dict(a))
     assert type_ii_inputs_key(a) != type_ii_inputs_key(dict(a, start_freq_mhz=99.27))
     assert type_ii_inputs_key(a) != type_ii_inputs_key(dict(a, speed_mode="average"))
+
+
+def test_refitting_a_session_updates_every_event_that_uses_it():
+    ws, b1, b2 = _two_sessions()
+    # The first event is on show; the second one is not.
+    ws = _with_events(ws, [_event("On show", 0, upper=b1), _event("Other", 1, upper=b2)])
+    assert _speed_behind(ws["type_ii"]["events"][1]) == pytest.approx(1170.20)
+    ws = W.set_active_session(ws, b2)
+    ws = W.absorb_flat_session(ws, _session(dict(B2, initial_shock_speed_km_s=3000.0)), source="analyzer")
+    first, second = ws["type_ii"]["events"]
+    assert _speed_behind(first) == pytest.approx(1012.47)
+    assert second["analysis_inputs"]["initial_shock_speed_km_s"] == pytest.approx(3000.0)
+    assert _speed_behind(second) == pytest.approx(3000.0)
+    assert results_state(second, ws["type_ii"]["sessions"]) == "current"
+
+
+def test_density_model_harmonic_and_t0_reach_the_event():
+    ws, b1, _b2 = _two_sessions()
+    ws = _with_events(ws, [_event("E", 0, upper=b1)])
+    before = ws["type_ii"]["events"][0]
+    ws = W.set_active_session(ws, b1)
+    flat = _session(dict(B1, harmonic=True, harmonic_number=2))
+    flat["analyzer"].update(density_model="saito", t0_mode="custom", t0_s=900.0)
+    flat["max_intensity"]["harmonic"] = True
+    ws = W.absorb_flat_session(ws, flat, source="analyzer")
+    after = ws["type_ii"]["events"][0]
+    inputs = after["analysis_inputs"]
+    assert (inputs["density_model"], inputs["harmonic_number"], inputs["t0_s"]) == ("saito", 2, 900.0)
+    assert after["upper_fit"]["t0_s"] == 900.0
+    assert after["results"]["density_freq_mhz"] == pytest.approx(before["results"]["density_freq_mhz"] / 2.0, rel=0.03)
+
+
+def _legacy_project(**results):
+    saved = {"compression_ratio": 1.4, "alfven_speed_km_s": 700.0, "alfven_mach_number": 1.3, "magnetic_field_g": 4.2}
+    old = _session(
+        B1,
+        type_ii={
+            "upper": {"time_seconds": [950.0, 1000.0, 1040.0], "freqs": [250.0, 200.0, 170.0]},
+            "lower": {"time_seconds": [950.0, 1000.0, 1040.0], "freqs": [210.0, 170.0, 145.0]},
+            "upper_fit": {"a": 1.0e14, "b": 3.9},
+            "lower_fit": {"a": 9.0e13, "b": 3.95},
+            "results": dict(saved, **results),
+        },
+    )
+    return W.workspace_from_flat_session(old), saved
+
+
+def test_results_from_an_earlier_version_are_never_recalculated_silently():
+    ws, saved = _legacy_project()
+    meta, arrays = W.workspace_to_project_payload(ws)
+    ws = W.workspace_from_project_payload(json.loads(json.dumps(meta)), arrays)
+    event = ws["type_ii"]["events"][0]
+    assert {key: event["results"][key] for key in saved} == saved
+    assert event["upper_fit"]["a"] == 1.0e14
+    assert results_state(event, ws["type_ii"]["sessions"]) == "earlier"
+    # Updating is a request: evaluate_event gives the new results.
+    assert evaluate_event(event, ws["type_ii"]["sessions"])["results"]["method_version"]
+
+
+def test_earlier_results_are_out_of_date_once_their_session_changes():
+    key = type_ii_inputs_key(dict(B1, fold=2, speed_mode="initial"))
+    ws, saved = _legacy_project(inputs_key=key)
+    assert results_state(ws["type_ii"]["events"][0], ws["type_ii"]["sessions"]) == "earlier"
+    ws = W.absorb_flat_session(ws, _session(B2), source="analyzer")
+    event = ws["type_ii"]["events"][0]
+    assert event["results"]["magnetic_field_g"] == saved["magnetic_field_g"]
+    assert results_state(event, ws["type_ii"]["sessions"]) == "outdated"
+
+
+def test_new_results_and_the_density_choice_survive_a_project_file():
+    ws, b1, _b2 = _two_sessions()
+    ws = _with_events(ws, [dict(_event("E", 0, upper=b1), density_band="upper")])
+    meta, arrays = W.workspace_to_project_payload(ws)
+    event = W.workspace_from_project_payload(json.loads(json.dumps(meta)), arrays)["type_ii"]["events"][0]
+    before = ws["type_ii"]["events"][0]
+    assert event["density_band"] == event["results"]["density_band"] == "upper"
+    assert event["results"] == before["results"]
+    assert event["upper_fit"]["cov"] == before["upper_fit"]["cov"] and event["upper_fit"]["cov"]
+
+
+def test_a_session_is_matched_to_points_only_when_it_is_the_only_one():
+    times = np.linspace(950.0, 1050.0, 6)
+    lane = {"upper": {"time_seconds": times, "freqs": 1.06e17 * times**-4.91}}
+    sessions = W.session_summaries(_two_sessions()[0])
+    assert matching_session(lane, "upper", sessions) == sessions[0]["id"]
+    assert matching_session(lane, "lower", sessions) == ""
+    twice = sessions + [dict(sessions[0], id="again")]
+    assert matching_session(lane, "upper", twice) == ""
+    far = {"upper": {"time_seconds": times + 5000.0, "freqs": lane["upper"]["freqs"]}}
+    assert matching_session(far, "upper", sessions) == ""
+
+
+def test_bands_read_as_fundamental_and_harmonic_are_warned_about():
+    ws = W.empty_workspace()
+    ws, f = W.add_session(ws, _session(B1), name="F")
+    ws, h = W.add_session(ws, _session(dict(B2, harmonic=True, harmonic_number=2)), name="H")
+    ws = _with_events(ws, [_event("E", 0, upper=f, lower=h)])
+    assert "harmonic" in ws["type_ii"]["events"][0]["results"]["warning"]
 
 
 # --- Figures ---------------------------------------------------------------------

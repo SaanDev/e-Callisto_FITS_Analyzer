@@ -92,8 +92,7 @@ def test_type_ii_dialog_uses_pyqtgraph_plot_widget():
     assert dlg.add_points_button.icon().isNull() is False
     assert dlg.undo_button.icon().isNull() is False
     assert dlg.clear_button.icon().isNull() is False
-    assert dlg.fit_active_button.icon().isNull() is False
-    assert dlg.fit_both_button.icon().isNull() is False
+    assert dlg.export_button.text() == "Export"
     assert dlg.save_plot_button.icon().isNull() is False
     assert dlg.bvr_button.icon().isNull() is False
     assert dlg.settings_button.icon().isNull() is False
@@ -253,9 +252,8 @@ def test_type_ii_dialog_bvr_button_switches_plot_mode():
             },
         },
     )
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
 
     dlg.bvr_button.setChecked(True)
     QApplication.processEvents()
@@ -332,9 +330,8 @@ def test_type_ii_settings_dialog_apply_persists_style_for_spectrum_and_bvr():
             },
         },
     )
-    dlg._upper_points = [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)]
-    dlg._lower_points = [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)]
-    dlg._fit_both_bands()
+    dlg._set_points("upper", [(1.0, 100.0), (2.0, 76.0), (3.0, 64.0)])
+    dlg._set_points("lower", [(1.0, 82.0), (2.0, 68.0), (3.0, 57.0)])
 
     settings = dlg._open_or_focus_settings_dialog()
     settings.upper_line_width_spin.setValue(4)

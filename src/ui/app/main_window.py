@@ -199,6 +199,7 @@ from src.backend.session.project_report import (
     ProjectReportInput,
 )
 from src.backend.session.provenance import build_provenance_payload, write_provenance_files
+from src.backend.session.type_ii_events import method_text
 from src.backend.radio.swaves import (
     DEFAULT_PAD_SECONDS as SWAVES_DEFAULT_PAD_SECONDS,
     SwavesPayload,
@@ -4387,7 +4388,7 @@ class MainWindow(QMainWindow):
             return False
         if confirm:
             used = analysis_workspace.events_using(ws, entry["id"])
-            extra = f"\n\nBand-splitting events using it lose that band's session and their results: {', '.join(used)}." if used else ""
+            extra = f"\n\nBand-splitting events using it lose that session, and V_A and B with it unless the other band has one: {', '.join(used)}." if used else ""
             answer = QMessageBox.question(
                 self,
                 "Delete Analysis Session",
@@ -14322,11 +14323,9 @@ class MainWindow(QMainWindow):
         dialog = getattr(self, "_type_ii_dialog", None) if self._dialog_alive(getattr(self, "_type_ii_dialog", None)) else None
         created_dialog = False
         if dialog is None:
-            spectrum = (
-                self.noise_reduced_original
-                if getattr(self, "noise_reduced_original", None) is not None
-                else (self.noise_reduced_data if self.noise_reduced_data is not None else self.raw_data)
-            )
+            spectrum = self._type_ii_spectrum_source()
+            if spectrum is None:
+                spectrum = self.raw_data
             if spectrum is None or self.freqs is None or self.time is None:
                 return _unavailable("Type II band-splitting plot data is not available.")
             try:
@@ -14347,11 +14346,18 @@ class MainWindow(QMainWindow):
                 created_dialog = True
             except Exception:
                 dialog = None
+        # Results from an earlier method have no B-versus-R curve until they are updated.
+        earlier = {
+            str(event.get("id"))
+            for event in type_ii.get("events") or []
+            if not dict(event.get("results") or {}).get("method_version")
+        }
         figures = []
         try:
             for title, scope, event_id, mode in specs:
                 png = b""
-                if dialog is not None:
+                skip = mode == "bvr" and event_id in earlier
+                if dialog is not None and not skip:
                     try:
                         png = figure_png_bytes(
                             dialog.origin_figure(scope, event_id=event_id, mode=mode),
@@ -14372,7 +14378,12 @@ class MainWindow(QMainWindow):
                         title,
                         png,
                         caption=caption,
-                        unavailable="Type II band-splitting plot could not be drawn.",
+                        unavailable=(
+                            "This event's results were made with an earlier method. Press Update in the "
+                            "Type II band-splitting window to draw its curve."
+                            if skip
+                            else "Type II band-splitting plot could not be drawn."
+                        ),
                     )
                 )
         finally:
@@ -14612,6 +14623,7 @@ class MainWindow(QMainWindow):
                     "lower_session": names.get(str(assignment.get("lower") or ""), ""),
                     "source_session": str(results.get("source_session_name") or names.get(str(assignment.get(band) or ""), "")),
                     "results": results,
+                    "method": method_text(event, type_ii.get("sessions") or ()),
                 }
             )
         if len(sessions) <= 1 and len(events) <= 1:

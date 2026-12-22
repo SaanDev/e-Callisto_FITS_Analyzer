@@ -316,8 +316,8 @@ def test_type_ii_window_shows_the_noise_reduced_spectrum(window):
     dlg = window._open_or_focus_type_ii_dialog()
     assert dlg is not None
     try:
-        assert np.array_equal(dlg.spectrum_data, window.noise_reduced_data)
-        assert not np.allclose(dlg.spectrum_data, window.raw_data)
+        assert np.array_equal(dlg.display_data, window.noise_reduced_data)
+        assert not np.allclose(dlg.display_data, window.raw_data)
         # The thresholds are the main plot's color limits; the window must use
         # them too, or the subtracted data show at full range and look raw.
         assert tuple(dlg.image_item.getLevels()) == pytest.approx((-2.0, 10.0))
@@ -338,7 +338,7 @@ def test_type_ii_window_fits_the_data_without_thresholds(window):
         _close_dialog(dlg)
 
 
-def test_reopening_type_ii_window_loads_the_isolated_burst(window):
+def test_type_ii_window_keeps_every_lane_after_a_lasso(window):
     _subtract(window, "median")
     window._set_noise_clip_state(-2.0, 10.0, scale=window.NOISE_CLIP_SCALE_LINEAR, sync_widgets=True)
     dlg = window._open_or_focus_type_ii_dialog()
@@ -353,8 +353,9 @@ def test_reopening_type_ii_window_loads_the_isolated_burst(window):
         QApplication.processEvents()
 
         assert window._open_or_focus_type_ii_dialog() is dlg
-        np.testing.assert_array_equal(dlg.spectrum_data, window.noise_reduced_data)
-        assert np.all(dlg.spectrum_data[~mask] == 0.0)
+        # The main plot shows the isolated burst; band-splitting needs both lanes.
+        assert np.all(window.noise_reduced_data[~mask] == 0.0)
+        np.testing.assert_array_equal(dlg.display_data, window.noise_reduced_original)
         assert tuple(dlg.image_item.getLevels()) == pytest.approx((0.0, 30.0))
         assert dlg._upper_points == [(12.0, 70.0), (13.0, 65.0)]
     finally:

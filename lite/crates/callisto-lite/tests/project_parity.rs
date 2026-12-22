@@ -54,6 +54,31 @@ fn short(v: &Json) -> String {
     if t.len() > 160 { format!("{}…", &t[..160]) } else { t }
 }
 
+/// What 3.4.0 added to the Type II block. The reference projects were saved by
+/// an earlier full app, whose files have none of it.
+const TYPE_II_ADDED: [&str; 13] = [
+    "avg_shock_speed_err_km_s",
+    "initial_shock_speed_err_km_s",
+    "density_model",
+    "harmonic_number",
+    "t0_s",
+    "density_band",
+    "cov",
+    "alfven_mach_number_err",
+    "alfven_speed_err_km_s",
+    "compression_ratio_err",
+    "magnetic_field_err_g",
+    "density_freq_mhz",
+    "method_version",
+];
+
+fn added_since_the_reference(difference: &str) -> bool {
+    let Some((path, values)) = difference.split_once(": ") else { return false };
+    path.starts_with("/analysis_session/type_ii/")
+        && path.rsplit('/').next().is_some_and(|k| TYPE_II_ADDED.contains(&k))
+        && values.ends_with(" vs None")
+}
+
 /// Drops what may differ: the save time, Lite's version, the log's times.
 fn comparable(mut meta: Object, new_run_id: bool) -> Object {
     meta.remove("created_at");
@@ -139,6 +164,7 @@ fn projects_round_trip_like_the_full_app() {
             "",
             &mut d,
         );
+        d.retain(|x| !added_since_the_reference(x));
         array_diffs(&lite.arrays, &full.arrays, &mut d);
         if !d.is_empty() {
             failures.extend(d.into_iter().map(|x| format!("{name}: {x}")));

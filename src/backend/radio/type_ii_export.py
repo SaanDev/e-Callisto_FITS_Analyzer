@@ -38,14 +38,22 @@ SUMMARY_HEADERS: tuple[str, ...] = (
     "bandwidth",
     "upper_avg_drift",
     "compression_ratio_X",
+    "compression_ratio_X_err",
     "alfven_mach_number_MA",
+    "alfven_mach_number_MA_err",
     "alfven_speed_VA",
+    "alfven_speed_VA_err",
     "magnetic_field_B",
+    "magnetic_field_B_err",
     "shock_speed_used",
     "shock_speed_mode",
     "analyzer_start_freq",
     "fold",
     "density_model",
+    "density_band",
+    "harmonic_number",
+    "t0_s",
+    "method",
     "source_session",
     "upper_fit_a",
     "upper_fit_b",
@@ -132,6 +140,7 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
     speed_mode = str(inputs.get("speed_mode") or "initial")
     speed_key = "avg_shock_speed_km_s" if speed_mode == "average" else "initial_shock_speed_km_s"
     density = payload.get("density_model")
+    method = int(_finite_or_none(results.get("method_version")) or 0)
     upper = _fit_values(payload.get("upper_fit"))
     lower = _fit_values(payload.get("lower_fit"))
     return [
@@ -151,14 +160,23 @@ def summary_row(payload: Mapping[str, Any]) -> list[Any]:
         _finite_or_none(results.get("bandwidth_mhz")),
         _finite_or_none(results.get("upper_avg_drift_mhz_s")),
         _finite_or_none(results.get("compression_ratio")),
+        _finite_or_none(results.get("compression_ratio_err")),
         _finite_or_none(results.get("alfven_mach_number")),
+        _finite_or_none(results.get("alfven_mach_number_err")),
         _finite_or_none(results.get("alfven_speed_km_s")),
+        _finite_or_none(results.get("alfven_speed_err_km_s")),
         _finite_or_none(results.get("magnetic_field_g")),
+        _finite_or_none(results.get("magnetic_field_err_g")),
         _finite_or_none(inputs.get(speed_key)),
         speed_mode,
         _finite_or_none(inputs.get("start_freq_mhz")),
         int(inputs.get("fold") or 1),
         density_model_label(normalize_density_model(density)) if density else "",
+        # Results from before 3.4.0 (method 1) took the density at the Analyzer's start frequency.
+        str(results.get("density_band") or "") if method else "",
+        int(_finite_or_none(inputs.get("harmonic_number")) or 1),
+        _finite_or_none(dict(payload.get("upper_fit") or {}).get("t0_s")) or 0.0,
+        method or 1,
         str(payload.get("source_session") or ""),
         *upper,
         *lower,

@@ -57,6 +57,33 @@ def drop_row(text: str, start: str) -> str:
     return text[:i] + text[j:]
 
 
+def swap_item(text: str, start: str, new: str) -> str:
+    """Replaces the list item beginning with `start`."""
+    i = text.find(start)
+    if i < 0 or text.count(start) != 1:
+        raise SystemExit(f"item no longer in the full guide: {start!r}")
+    j = text.index("</li>", i) + len("</li>")
+    return text[:i] + new + text[j:]
+
+
+# Lite has one analysis session and one band-splitting event, and keeps the
+# Type II window with its Fit and Calculate buttons; the formulas are the same.
+# The other sessions and events of a full-app project are kept, not shown.
+ANALYSIS_SUMMARY = "<li><b>Analysis Summary</b>: a read-only summary of the current analysis session.</li>"
+MAXIMA = """<li><b>Maximum Intensities &#8594; Open Maximum Intensities</b>: trace the peak frequency for each time channel
+after noise reduction or burst isolation. Inside that window you can lasso-select outliers and remove them.
+In the Analyzer, the <b>Best Fit</b> graph is drawn in the OriginPro style (black squares, red fitted curve, boxed
+legend). <b>Save Graph</b> in the Analyzer and <b>File &#8594; Export As</b> in the Maximum Intensities window save
+the plot on show as an OriginPro-style graph, while the windows keep their own look.</li>"""
+TYPE_II = """<li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>: pick points along the upper and lower
+bands, fit both, and calculate the compression ratio, Alfven Mach number, Alfven speed and magnetic field from the
+Analyzer's shock speed, density model, harmonic setting and t&#8320;. The density for the magnetic field comes from
+the lower band, ahead of the shock, unless the project was saved with the upper band. The &#177; errors come from the
+picked points and the shock speed, not from the density model. Results of earlier versions are shown as saved until
+you calculate again. <b>Save Plot</b> writes the lanes (or the B-versus-R fit) as an OriginPro-style graph with
+your lane colours. Validate results against known events.</li>"""
+
+
 def sections(body: str) -> list[tuple[str, str]]:
     """The body cut at each `<a name>` anchor: (anchor, text)."""
     parts = re.split(r'(?=<a name="[^"]+"></a>)', body)
@@ -119,6 +146,11 @@ cache are kept.</li>""")
     for old, new in RENUMBER.items():
         b = once(b, f"<h2>{old}</h2>", f"<h2>{new}</h2>")
 
+    # The analysis windows.
+    b = swap_item(b, "<li><b>Maximum Intensities &#8594; Open Maximum Intensities</b>", MAXIMA)
+    b = swap_item(b, "<li><b>Type II Band-splitting &#8594; Open Type II Band-splitting</b>", TYPE_II)
+    b = swap_item(b, "<li><b>Analysis Sessions</b>", ANALYSIS_SUMMARY)
+
     # Appendix.
     b = once(b, "<td>Save Project (in the main, Solar Image Analysis and GCS windows)</td>", "<td>Save Project</td>")
     b = drop_row(b, "<tr><td>{kbd}</td><td>Cancel a pick (Solar Image Analysis)</td></tr>".format(kbd=guide._kbd('Esc')))
@@ -126,7 +158,7 @@ cache are kept.</li>""")
     b = once(b, "<td>Radio spectra loaded by the analyzer, and solar images in the imaging workspace. Upper-case suffixes",
              "<td>Radio spectra loaded by the analyzer. Upper-case suffixes")
     b = once(b, "<td>The one project file: radio analysis, Solar Image Analysis and GCS fitting, with the solar and GCS images linked or embedded. Projects saved by v3.2 cannot be opened by v3.1.</td>",
-             "<td>The project file, shared with the full e-CALLISTO FITS Analyzer: Lite opens its projects and keeps the parts it does not show.</td>")
+             "<td>The project file, shared with the full e-CALLISTO FITS Analyzer: Lite opens its projects and keeps the parts it does not show. Of several named analysis sessions and band-splitting events, Lite shows the ones that were on show in the full app, and keeps the others.</td>")
     b = drop_row(b, "<tr><td><code>.ecsolar</code></td>")
     b = drop_row(b, "<li><b>GCS panel says it has no data?</b>")
 

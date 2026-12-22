@@ -16,3 +16,4 @@ pub mod ridge;
 pub mod session;
 pub mod session_json;
 pub mod type_ii;
+pub mod workspace;

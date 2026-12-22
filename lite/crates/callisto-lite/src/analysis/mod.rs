@@ -205,7 +205,12 @@ impl AnalysisWindows {
         if self.sync_guard {
             return;
         }
-        let Some(session) = s.with_analysis_context(Some(&payload)) else { return };
+        let Some(mut session) = s.with_analysis_context(Some(&payload)) else { return };
+        if source != Source::TypeII
+            && let Some(previous) = &s.analysis
+        {
+            session.clear_outdated_type_ii_results(previous);
+        }
         self.sync_guard = true;
         s.analysis = Some(session.clone());
         if source != Source::Max

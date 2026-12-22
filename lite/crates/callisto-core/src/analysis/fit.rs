@@ -42,9 +42,8 @@ pub fn initial_guess(x: &[f64], y: &[f64]) -> (f64, f64) {
 }
 
 /// `curve_fit(power_law, x, y, p0=initial_guess, bounds=([1e-12, 1e-9],
-/// [inf, inf]), maxfev=10000)` on already-masked data: `(a, b)` and the
-/// standard errors `sqrt(diag(pcov))`.
-pub fn curve_fit_power_law(x: &[f64], y: &[f64]) -> Result<([f64; 2], [f64; 2]), String> {
+/// [inf, inf]), maxfev=10000)` on already-masked data: `(a, b)` and `pcov`.
+pub fn curve_fit_power_law_cov(x: &[f64], y: &[f64]) -> Result<([f64; 2], [[f64; 2]; 2]), String> {
     let p0 = initial_guess(x, y);
     let residuals = |p: &[f64]| -> Vec<f64> { x.iter().zip(y).map(|(&t, &f)| p[0] * t.powf(-p[1]) - f).collect() };
     let lb = [1e-12, 1e-9];
@@ -54,8 +53,14 @@ pub fn curve_fit_power_law(x: &[f64], y: &[f64]) -> Result<([f64; 2], [f64; 2]),
         return Err("Optimal parameters not found: The maximum number of function evaluations is exceeded.".into());
     }
     let pcov = covariance(&res);
-    let std = [pcov.at(0, 0).sqrt(), pcov.at(1, 1).sqrt()];
-    Ok(([res.x[0], res.x[1]], std))
+    let cov = [[pcov.at(0, 0), pcov.at(0, 1)], [pcov.at(1, 0), pcov.at(1, 1)]];
+    Ok(([res.x[0], res.x[1]], cov))
+}
+
+/// The same fit with the standard errors `sqrt(diag(pcov))`.
+pub fn curve_fit_power_law(x: &[f64], y: &[f64]) -> Result<([f64; 2], [f64; 2]), String> {
+    let (params, cov) = curve_fit_power_law_cov(x, y)?;
+    Ok((params, [cov[0][0].sqrt(), cov[1][1].sqrt()]))
 }
 
 /// `sklearn.metrics.r2_score` (single output, `force_finite=True`).
@@ -81,6 +86,10 @@ pub struct PowerLawFit {
     pub a: f64,
     pub b: f64,
     pub std_errs: [f64; 2],
+    /// The covariance of (a, b); `None` when it is undefined (two points fit exactly).
+    pub cov: Option<[[f64; 2]; 2]>,
+    /// The time origin: `f = a (t - t0)^-b`. `fit_time` is measured from it.
+    pub t0_s: f64,
     pub r2: f64,
     pub rmse: f64,
     pub point_count: usize,
@@ -88,15 +97,27 @@ pub struct PowerLawFit {
     pub fit_freq: Vec<f64>,
 }
 
-/// `type_ii_band_splitting.fit_power_law`.
+/// `type_ii_band_splitting.fit_power_law` with its default `t0_s`.
 pub fn fit_power_law(time: &[f64], freq: &[f64]) -> Result<PowerLawFit, String> {
-    let mask = fit_mask(time, freq);
+    fit_power_law_since(time, freq, 0.0)
+}
+
+/// `type_ii_band_splitting.fit_power_law`: the fit of `f = a (t - t0)^-b`.
+pub fn fit_power_law_since(time: &[f64], freq: &[f64], t0_s: f64) -> Result<PowerLawFit, String> {
+    let time: Vec<f64> = time.iter().map(|t| t - t0_s).collect();
+    let mask = fit_mask(&time, freq);
     if mask.iter().filter(|m| **m).count() < 2 {
-        return Err("Power-law fitting requires at least two points with time > 0 s and frequency > 0 MHz.".into());
+        let start = if t0_s == 0.0 { "time > 0 s".to_owned() } else { format!("time after t0 = {t0_s:.1} s") };
+        return Err(format!("Power-law fitting requires at least two points with {start} and frequency > 0 MHz."));
     }
     let fit_time: Vec<f64> = time.iter().zip(&mask).filter(|(_, m)| **m).map(|(v, _)| *v).collect();
     let fit_freq: Vec<f64> = freq.iter().zip(&mask).filter(|(_, m)| **m).map(|(v, _)| *v).collect();
-    let ([a, b], std_errs) = curve_fit_power_law(&fit_time, &fit_freq)?;
+    if fit_time.iter().all(|t| *t == fit_time[0]) {
+        return Err("Power-law fitting requires points at two different times.".into());
+    }
+    let ([a, b], cov) = curve_fit_power_law_cov(&fit_time, &fit_freq)?;
+    let std_errs = [cov[0][0].sqrt(), cov[1][1].sqrt()];
+    let cov = cov.iter().flatten().all(|v| v.is_finite()).then_some(cov);
     let b = b.abs();
     let predicted: Vec<f64> = fit_time.iter().map(|&t| power_law(t, a, b)).collect();
     let residuals: Vec<f64> = fit_freq.iter().zip(&predicted).map(|(f, p)| f - p).collect();
@@ -111,7 +132,7 @@ pub fn fit_power_law(time: &[f64], freq: &[f64]) -> Result<PowerLawFit, String> 
     } else {
         0.0
     };
-    Ok(PowerLawFit { a, b, std_errs, r2, rmse, point_count: fit_time.len(), fit_time, fit_freq })
+    Ok(PowerLawFit { a, b, std_errs, cov, t0_s, r2, rmse, point_count: fit_time.len(), fit_time, fit_freq })
 }
 
 /// `power_law_label(a, b, prefix=..., symbol=..., variable=...)`: the text

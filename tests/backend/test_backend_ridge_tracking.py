@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.backend.radio.ridge_tracking import RidgeSettings, track_ridge
+from src.backend.radio.ridge_tracking import RidgeSettings, nearest_peak, track_ridge
 
 FREQS = np.linspace(200.0, 45.0, 200)  # descending, as CALLISTO stores it
 TIME = np.arange(0.0, 120.0, 0.25)
@@ -92,3 +92,16 @@ def test_a_lone_noise_spike_past_a_gap_does_not_extend_the_ridge():
     result = track_ridge(data, FREQS, settings=RidgeSettings(max_gap=8))
 
     assert result.time_indices.max() == 400
+
+
+def test_nearest_peak_finds_the_lane_near_a_click():
+    data = _spectrum(rfi=False, dropout=False)
+    column = 200
+    time_s, freq = nearest_peak(data, FREQS, TIME, TIME[column] + 0.05, TRUE_FREQ[column] + 2.0)
+    assert time_s == TIME[column]
+    assert freq == pytest.approx(TRUE_FREQ[column], abs=0.8)
+
+
+def test_nearest_peak_leaves_a_click_on_missing_data_alone():
+    data = np.full((FREQS.size, TIME.size), np.nan)
+    assert nearest_peak(data, FREQS, TIME, 10.0, 100.0) == (10.0, 100.0)

@@ -22,6 +22,7 @@ from src.backend.radio.type_ii_export import (
     SUMMARY_HEADERS,
     date_from_filename,
     format_ut_clock,
+    summary_row,
     write_type_ii_export,
     write_type_ii_workbook,
 )
@@ -139,6 +140,9 @@ def test_workbook_has_summary_points_and_bvr_sheets_with_numbers(tmp_path):
     assert row["lower_points"] == 2
     assert row["lower_extrapolated"] is False
     assert isinstance(row["magnetic_field_B"], float)
+    # Results without a method_version are from before 3.4.0.
+    assert row["method"] == 1
+    assert row["density_band"] is None and row["magnetic_field_B_err"] is None
 
     points = _rows(wb["Points"])
     assert points[0] == POINTS_HEADERS
@@ -331,3 +335,36 @@ def test_export_picks_the_format_from_the_extension(tmp_path):
     assert export_format("a/B.JSON") == "json"
     assert path_with_extension("out", "CSV (*.csv)") == "out.csv"
     assert path_with_extension("out.txt", "CSV (*.csv)") == "out.txt"
+
+
+def test_summary_tells_the_errors_and_how_the_field_was_made():
+    payload = _payload(density_model="saito")
+    payload["results"] = dict(
+        payload["results"],
+        compression_ratio_err=0.012,
+        alfven_mach_number_err=0.009,
+        alfven_speed_err_km_s=41.0,
+        magnetic_field_err_g=0.07,
+        density_band="lower",
+        method_version=2,
+    )
+    payload["analysis_inputs"] = dict(payload["analysis_inputs"], harmonic_number=2)
+    payload["upper_fit"] = dict(payload["upper_fit"], t0_s=120.0)
+    row = dict(zip(SUMMARY_HEADERS, summary_row(payload)))
+    assert row["compression_ratio_X_err"] == pytest.approx(0.012)
+    assert row["alfven_mach_number_MA_err"] == pytest.approx(0.009)
+    assert row["alfven_speed_VA_err"] == pytest.approx(41.0)
+    assert row["magnetic_field_B_err"] == pytest.approx(0.07)
+    assert (row["density_band"], row["harmonic_number"], row["t0_s"], row["method"]) == ("lower", 2, 120.0, 2)
+
+
+def test_a_workbook_of_the_beta_is_not_appended_to(tmp_path):
+    path = tmp_path / "beta.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "Summary"
+    wb.active.append([name for name in SUMMARY_HEADERS if not name.endswith("_err") and name != "method"])
+    wb.save(path)
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="different columns"):
+        write_type_ii_workbook(str(path), _payload(), append=True)
+    assert path.read_bytes() == before

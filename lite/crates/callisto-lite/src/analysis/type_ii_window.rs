@@ -8,13 +8,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use callisto_core::analysis::fit::{fit_power_law, power_law};
+use callisto_core::analysis::fit::{PowerLawFit, fit_power_law_since, power_law};
 use callisto_core::analysis::session::{
     AnalysisSession, BandFitState, BandPoints, FitParams, TypeIIBlock, TypeIIInputs, TypeIIPlotStyle, UiBlock,
 };
-use callisto_core::analysis::type_ii::{
-    BandFit, BvrProfile, TypeIIResults, calculate_b_vs_r_profile, calculate_type_ii_parameters,
-};
+use callisto_core::analysis::session_json::normalize_type_ii_inputs;
+use callisto_core::analysis::type_ii::{BvrProfile, Evaluation, TypeIIResults, evaluate_bands};
 use callisto_core::plot::Colormap;
 use callisto_core::plot::qt_raster::{Pen, parse_color};
 use callisto_core::radio::array::Array2;
@@ -39,6 +38,8 @@ const SPEEDS: [&str; 2] = ["Initial Shock Speed", "Average Shock Speed"];
 const BUTTON: f32 = 52.0;
 const ICON: f32 = 40.0;
 const GRID_ALPHA: f64 = 0.25;
+/// Shown with results from before 3.4.0, which are kept as saved.
+const EARLIER_METHOD: &str = "Made with an earlier method. Calculate again to update them; B can change.";
 
 /// `_detail_block`.
 fn detail_block(title: &str, value_html: &str, muted: bool) -> String {
@@ -46,6 +47,11 @@ fn detail_block(title: &str, value_html: &str, muted: bool) -> String {
     format!(
         "<div style='margin-bottom:6px;'><span style='font-size:11px; color:{color};'><b>{title}</b></span><br><span style='font-size:13px;'><b>{value_html}</b></span></div>"
     )
+}
+
+/// A name the user typed, as text in a label.
+fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// `_format_value`: "" for no value.
@@ -291,18 +297,16 @@ impl TypeIIWindow {
     /// `_analysis_inputs_from_context`: the Analyzer's shock summary, else
     /// what the session kept for Type II.
     fn inputs(&self) -> TypeIIInputs {
-        let shock = &self.context.analyzer.shock_summary;
+        let analyzer = &self.context.analyzer;
         let saved = &self.context.type_ii.analysis_inputs;
+        if saved.other_session.is_some() {
+            // The event's own session is another than the one on show.
+            return TypeIIInputs { average_speed: self.speed == 1, ..saved.clone() };
+        }
         TypeIIInputs {
-            initial_shock_speed_km_s: shock.initial_shock_speed_km_s.or(saved.initial_shock_speed_km_s),
-            avg_shock_speed_km_s: shock.avg_shock_speed_km_s.or(saved.avg_shock_speed_km_s),
-            initial_shock_height_rs: shock.initial_shock_height_rs.or(saved.initial_shock_height_rs),
-            avg_shock_height_rs: shock.avg_shock_height_rs.or(saved.avg_shock_height_rs),
-            start_freq_mhz: shock.start_freq_mhz.or(saved.start_freq_mhz),
-            avg_drift_mhz_s: shock.avg_drift_mhz_s.or(saved.avg_drift_mhz_s),
-            avg_drift_err_mhz_s: shock.avg_drift_err_mhz_s.or(saved.avg_drift_err_mhz_s),
-            fold: self.context.analyzer.fold.clamp(1, 4),
+            fold: analyzer.fold.clamp(1, 4),
             average_speed: self.speed == 1,
+            ..normalize_type_ii_inputs(&self.context.type_ii.analysis_inputs, analyzer)
         }
     }
 
@@ -332,28 +336,7 @@ impl TypeIIWindow {
         if !normalized {
             return saved.clone();
         }
-        let shock = &s.analyzer.shock_summary;
-        let fields = [
-            shock.initial_shock_speed_km_s,
-            shock.avg_shock_speed_km_s,
-            shock.initial_shock_height_rs,
-            shock.avg_shock_height_rs,
-            shock.start_freq_mhz,
-            shock.avg_drift_mhz_s,
-            shock.avg_drift_err_mhz_s,
-        ];
-        let fold = if fields.iter().any(Option::is_some) { shock.fold } else { saved.fold };
-        TypeIIInputs {
-            initial_shock_speed_km_s: shock.initial_shock_speed_km_s.or(saved.initial_shock_speed_km_s),
-            avg_shock_speed_km_s: shock.avg_shock_speed_km_s.or(saved.avg_shock_speed_km_s),
-            initial_shock_height_rs: shock.initial_shock_height_rs.or(saved.initial_shock_height_rs),
-            avg_shock_height_rs: shock.avg_shock_height_rs.or(saved.avg_shock_height_rs),
-            start_freq_mhz: shock.start_freq_mhz.or(saved.start_freq_mhz),
-            avg_drift_mhz_s: shock.avg_drift_mhz_s.or(saved.avg_drift_mhz_s),
-            avg_drift_err_mhz_s: shock.avg_drift_err_mhz_s.or(saved.avg_drift_err_mhz_s),
-            fold: fold.clamp(1, 4),
-            average_speed: saved.average_speed,
-        }
+        normalize_type_ii_inputs(saved, &s.analyzer)
     }
 
     /// `_analysis_inputs_match_saved`.
@@ -390,6 +373,7 @@ impl TypeIIWindow {
                 fold: inputs.fold,
                 analysis_inputs: inputs,
                 results: self.results.clone(),
+                density_band: base.type_ii.density_band,
                 plot_style: self.plot_style.clone(),
             },
             ui: UiBlock { restore_type_ii_window: true, ..base.ui.clone() },
@@ -500,8 +484,14 @@ impl TypeIIWindow {
     /// `_fit_band`.
     fn fit_band(&mut self, band: usize) -> Result<(), String> {
         let (t, f) = arrays(self.band_points(band));
-        let fit = fit_power_law(&t, &f)?;
-        let state = BandFitState {
+        let fit = fit_power_law_since(&t, &f, self.inputs().t0_s)?;
+        self.set_band_fit(band, Some(Self::fit_state(&fit)));
+        self.invalidate_results();
+        Ok(())
+    }
+
+    fn fit_state(fit: &PowerLawFit) -> BandFitState {
+        BandFitState {
             fit: FitParams {
                 a: fit.a,
                 b: fit.b,
@@ -510,10 +500,9 @@ impl TypeIIWindow {
                 rmse: Some(fit.rmse),
             },
             point_count: (fit.point_count > 0).then_some(fit.point_count),
-        };
-        self.set_band_fit(band, Some(state));
-        self.invalidate_results();
-        Ok(())
+            cov: fit.cov,
+            t0_s: fit.t0_s,
+        }
     }
 
     pub fn fit_active(&mut self) {
@@ -545,43 +534,50 @@ impl TypeIIWindow {
         self.emit_session_changed();
     }
 
-    fn band_fit_params(&self, band: usize) -> Option<BandFit> {
-        self.band_fit(band).map(|f| BandFit { a: f.fit.a, b: f.fit.b })
+    /// `evaluate_event`: the results and the B-versus-R profile from the
+    /// picked points and the Analyzer's values.
+    fn evaluate(&self) -> Evaluation {
+        let (ut, uf) = arrays(&self.upper);
+        let (lt, lf) = arrays(&self.lower);
+        evaluate_bands((&ut, &uf), (&lt, &lf), self.inputs().shock_inputs(), self.context.type_ii.density_band)
+    }
+
+    fn fitted(&self) -> bool {
+        self.upper_fit.is_some() && self.lower_fit.is_some()
+    }
+
+    /// Whether the results on show were made before 3.4.0.
+    fn earlier_method(&self) -> bool {
+        self.results.as_ref().is_some_and(|r| r.method_version == 0)
     }
 
     /// `_calculate_parameters`.
     pub fn calculate(&mut self) {
-        let (Some(uf), Some(lf)) = (self.band_fit_params(0), self.band_fit_params(1)) else {
+        if !self.fitted() {
             return self.notice(NoticeKind::Information, "Fit both bands before calculating.");
-        };
+        }
         let inputs = self.inputs();
         if !Self::inputs_ready(&inputs) {
             let m = "Run the usual analysis window first so the initial/average shock speeds, shock heights, and starting frequency are available.";
             self.status.show(m, 5000);
             return self.notice(NoticeKind::Information, m);
         }
-        let Some(speed) = self.selected_speed(&inputs) else {
+        if self.selected_speed(&inputs).is_none() {
             let m = "The selected analyzer shock speed is unavailable.";
             self.status.show(m, 4000);
             return self.notice(NoticeKind::Information, m);
-        };
-        let (ut, uf_) = arrays(&self.upper);
-        let (lt, lf_) = arrays(&self.lower);
-        let time = self.spectrum.time.clone();
-        match calculate_type_ii_parameters(
-            (&ut, &uf_),
-            (&lt, &lf_),
-            uf,
-            lf,
-            inputs.start_freq_mhz.unwrap_or(f64::NAN),
-            speed,
-            Some(&time),
-        ) {
-            Ok(r) => {
+        }
+        let done = self.evaluate();
+        match done.results {
+            Some(r) => {
                 let warning = r.warning.clone();
                 self.results = Some(r);
                 self.blank_results = false;
-                self.labels_updated(false, true);
+                // The fits the results came from: with another t0 they differ from the ones on show.
+                self.upper_fit = done.upper_fit.as_ref().map(Self::fit_state);
+                self.lower_fit = done.lower_fit.as_ref().map(Self::fit_state);
+                self.refresh_due = true;
+                self.labels_updated(true, true);
                 if warning.is_empty() {
                     self.status.show("Calculated Type II band-splitting parameters.", 3000);
                 } else {
@@ -589,28 +585,35 @@ impl TypeIIWindow {
                 }
                 self.emit_session_changed();
             }
-            Err(e) => {
-                self.status.show(e.clone(), 3500);
-                self.notice(NoticeKind::Warning, e);
+            None => {
+                self.status.show(done.message.clone(), 3500);
+                self.notice(NoticeKind::Warning, done.message);
             }
         }
     }
 
     /// `_build_bvr_profile`.
     fn bvr_profile(&self) -> Result<BvrProfile, String> {
-        let (Some(uf), Some(lf)) = (self.band_fit_params(0), self.band_fit_params(1)) else {
+        if !self.fitted() {
             return Err("Fit both bands before plotting B versus R.".into());
-        };
+        }
+        if self.earlier_method() {
+            return Err(
+                "These results were made with an earlier method. Calculate again before plotting B versus R.".into()
+            );
+        }
         let inputs = self.inputs();
         if !Self::inputs_ready(&inputs) {
             return Err(
                 "Run the usual Analyzer window first so the shock-speed and height references are available.".into()
             );
         }
-        let speed = self.selected_speed(&inputs).ok_or("The selected analyzer shock speed is unavailable.")?;
-        let (ut, uf_) = arrays(&self.upper);
-        let (lt, lf_) = arrays(&self.lower);
-        calculate_b_vs_r_profile((&ut, &uf_), (&lt, &lf_), uf, lf, speed, inputs.fold, Some(&self.spectrum.time))
+        self.selected_speed(&inputs).ok_or("The selected analyzer shock speed is unavailable.")?;
+        let done = self.evaluate();
+        done.profile.ok_or(match done.results {
+            Some(r) => r.warning,
+            None => done.message,
+        })
     }
 
     /// `_on_bvr_toggled`.
@@ -685,14 +688,14 @@ impl TypeIIWindow {
 
     // --------------------------------------------------------------- plot
 
-    /// `_fit_curve_samples`: the fit over the band's positive times, 400 samples.
+    /// `_fit_curve_samples`: the fit over the band's times after its t0, 400 samples.
     fn fit_curve(&self, band: usize) -> Option<(Vec<f64>, Vec<f64>)> {
         let fit = self.band_fit(band)?;
         let points = self.band_points(band);
         if points.is_empty() {
             return None;
         }
-        let times: Vec<f64> = points.iter().map(|p| p.0).filter(|t| t.is_finite() && *t > 0.0).collect();
+        let times: Vec<f64> = points.iter().map(|p| p.0).filter(|t| t.is_finite() && *t > fit.t0_s).collect();
         if times.len() < 2 {
             return None;
         }
@@ -701,7 +704,7 @@ impl TypeIIWindow {
             times.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         );
         let xs = linspace(lo, hi, 400);
-        let ys = xs.iter().map(|&x| power_law(x, fit.fit.a, fit.fit.b)).collect();
+        let ys = xs.iter().map(|&x| power_law(x - fit.t0_s, fit.fit.a, fit.fit.b)).collect();
         Some((xs, ys))
     }
 
@@ -843,7 +846,12 @@ impl TypeIIWindow {
             Some(f) => (
                 detail_block(
                     name,
-                    &format!("f<sub>{symbol}</sub>(t) = {:.2} t<sup>-{:.2}</sup>", f.fit.a, f.fit.b),
+                    &format!(
+                        "f<sub>{symbol}</sub>(t) = {:.2} {}<sup>-{:.2}</sup>",
+                        f.fit.a,
+                        if f.t0_s == 0.0 { "t".to_owned() } else { format!("(t - {:.1})", f.t0_s) },
+                        f.fit.b
+                    ),
                     false,
                 ),
                 detail_block("R<sup>2</sup>", &or_dash(fmt(f.fit.r2, 4, "")), false)
@@ -856,7 +864,11 @@ impl TypeIIWindow {
     fn input_labels(&self) -> Vec<String> {
         let i = self.inputs();
         let status = if Self::inputs_ready(&i) {
-            "<span style='color:#2e7d32;'><b>Analyzer reference data loaded.</b></span>".to_owned()
+            let loaded = "<span style='color:#2e7d32;'><b>Analyzer reference data loaded.</b></span>";
+            match &i.other_session {
+                Some(name) => format!("{loaded}<br>From the session {}, which this event uses.", escape_html(name)),
+                None => loaded.to_owned(),
+            }
         } else {
             "<span style='color:#b26a00;'><b>Analyzer input missing.</b></span><br>Run the usual Analyzer window first to populate the shock speeds, shock heights, and starting frequency.".to_owned()
         };
@@ -906,7 +918,20 @@ impl TypeIIWindow {
             );
         };
         let s = |v: f64, d: usize, suffix: &str| or_dash(fmt(Some(v), d, suffix));
-        let warning = r.warning.trim();
+        // `value_with_error`: without an error (or in earlier results) the value as before.
+        let pm = |v: f64, err: Option<f64>, d: usize, suffix: &str| match err {
+            Some(e) if v.is_finite() && e.is_finite() && e > 0.0 => {
+                let d = (1.0 - e.log10().floor()).clamp(0.0, 6.0) as usize;
+                format!("{v:.d$} \u{b1} {e:.d$}{suffix}")
+            }
+            _ if v.is_nan() => dash(),
+            _ => s(v, d, suffix),
+        };
+        let warning = if self.earlier_method() {
+            [r.warning.trim(), EARLIER_METHOD].join(" ").trim().to_owned()
+        } else {
+            r.warning.trim().to_owned()
+        };
         (
             vec![
                 b(
@@ -932,11 +957,11 @@ impl TypeIIWindow {
             vec![
                 b(
                     "X = (\u{27e8}f<sub>u</sub>\u{27e9} / \u{27e8}f<sub>l</sub>\u{27e9})<sup>2</sup>",
-                    s(r.compression_ratio, 4, ""),
+                    pm(r.compression_ratio, r.compression_ratio_err, 4, ""),
                 ),
-                b("M<sub>A</sub>", s(r.alfven_mach_number, 4, "")),
-                b("V<sub>A</sub>", s(r.alfven_speed_km_s, 2, " km/s")),
-                b("B", s(r.magnetic_field_g, 4, " G")),
+                b("M<sub>A</sub>", pm(r.alfven_mach_number, r.alfven_mach_number_err, 4, "")),
+                b("V<sub>A</sub>", pm(r.alfven_speed_km_s, r.alfven_speed_err_km_s, 2, " km/s")),
+                b("B", pm(r.magnetic_field_g, r.magnetic_field_err_g, 4, " G")),
             ],
         )
     }
@@ -1384,6 +1409,7 @@ fn darker(c: Color32, factor: u32) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use callisto_core::analysis::type_ii::DensityBand;
 
     #[test]
     fn values_format_like_the_full_app() {
@@ -1393,6 +1419,114 @@ mod tests {
         assert_eq!(time_step(&[0.0, 0.25, 0.5, 0.75]), 0.25);
         assert_eq!(restore_points(&BandPoints::default(), true).len(), 1);
         assert!(restore_points(&BandPoints::default(), false).is_empty());
+    }
+
+    /// A window with both lanes picked and an Analyzer result.
+    fn picked(change: impl FnOnce(&mut AnalysisSession)) -> TypeIIWindow {
+        let spectrum = Spectrum {
+            display: Arc::new(Array2::filled(2, 2, 0.0)),
+            freqs: vec![90.0, 40.0],
+            time: vec![0.0, 900.0],
+            unit: "Digits".into(),
+            cmap: Colormap::by_name("inferno"),
+            frequency_step_mhz: None,
+            display_levels: None,
+        };
+        let lane = |f: [f64; 4]| BandPoints { time_seconds: vec![300.0, 340.0, 380.0, 420.0], freqs: f.to_vec() };
+        let mut session = AnalysisSession {
+            identity: Default::default(),
+            source: Default::default(),
+            max_intensity: None,
+            analyzer: Default::default(),
+            type_ii: TypeIIBlock {
+                upper: lane([80.0, 70.0, 62.0, 56.0]),
+                lower: lane([60.0, 52.0, 46.0, 42.0]),
+                ..Default::default()
+            },
+            ui: UiBlock::default(),
+        };
+        let shock = &mut session.analyzer.shock_summary;
+        shock.initial_shock_speed_km_s = Some(900.0);
+        shock.initial_shock_speed_err_km_s = Some(30.0);
+        shock.avg_shock_speed_km_s = Some(700.0);
+        shock.initial_shock_height_rs = Some(1.4);
+        shock.avg_shock_height_rs = Some(1.6);
+        shock.start_freq_mhz = Some(80.0);
+        change(&mut session);
+        TypeIIWindow::new(spectrum, "a.fit", &session, true, "Segoe UI", Vec::new())
+    }
+
+    fn calculated(change: impl FnOnce(&mut AnalysisSession)) -> TypeIIResults {
+        let mut w = picked(change);
+        w.fit_both();
+        w.calculate();
+        w.results.expect("results")
+    }
+
+    #[test]
+    fn b_uses_the_lower_band_unless_the_project_says_otherwise() {
+        let lower = calculated(|_| {});
+        let upper = calculated(|s| s.type_ii.density_band = DensityBand::Upper);
+        assert_eq!((lower.density_band, upper.density_band), (DensityBand::Lower, DensityBand::Upper));
+        assert_eq!(lower.compression_ratio, upper.compression_ratio);
+        let ratio = upper.upper_start_freq_mhz / lower.lower_start_freq_mhz;
+        assert!((upper.magnetic_field_g / lower.magnetic_field_g - ratio).abs() < 1e-9);
+        let harmonic = calculated(|s| s.analyzer.shock_summary.harmonic_number = 2);
+        assert!((harmonic.magnetic_field_g / lower.magnetic_field_g - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn results_and_profile_agree_and_are_saved_with_their_method() {
+        let mut w = picked(|s| s.analyzer.t0_s = 200.0);
+        w.fit_both();
+        w.calculate();
+        let r = w.results.clone().expect("results");
+        assert!(r.magnetic_field_err_g.is_some_and(|e| e > 0.0));
+        let p = w.bvr_profile().expect("the profile");
+        assert_eq!(p.sample_times_s[0], r.start_time_s);
+        assert!(w.detail_html().iter().any(|t| t.contains("<b>B</b>") && t.contains(" \u{b1} ")));
+        assert!(w.detail_html()[8].contains("(t - 200.0)"));
+        let state = w.session_state();
+        let (json, arrays) = callisto_core::analysis::session_json::to_project_payload(&state);
+        let back = callisto_core::analysis::session_json::normalize(&json, &arrays).expect("a session");
+        assert_eq!(back.type_ii.results, Some(r));
+        assert_eq!(back.type_ii.upper_fit, state.type_ii.upper_fit);
+        assert_eq!(back.type_ii.analysis_inputs, state.type_ii.analysis_inputs);
+    }
+
+    #[test]
+    fn earlier_results_stay_as_saved_until_calculated_again() {
+        let now = calculated(|_| {});
+        let saved = TypeIIResults { magnetic_field_g: 9.9, magnetic_field_err_g: None, method_version: 0, ..now };
+        let mut w = picked(|s| s.type_ii.results = Some(saved.clone()));
+        w.fit_both();
+        w.results = Some(saved);
+        let text = w.detail_html().concat();
+        assert!(text.contains("9.9000 G") && text.contains(EARLIER_METHOD), "{text}");
+        assert!(w.bvr_profile().is_err());
+        w.calculate();
+        assert!(!w.detail_html().concat().contains(EARLIER_METHOD));
+        assert!(w.bvr_profile().is_ok());
+    }
+
+    #[test]
+    fn a_new_analyzer_result_clears_the_results_made_from_the_old_one() {
+        let mut w = picked(|_| {});
+        w.fit_both();
+        w.calculate();
+        let before = w.session_state();
+        let mut same = before.clone();
+        same.clear_outdated_type_ii_results(&before);
+        assert!(same.type_ii.results.is_some());
+        let mut refitted = before.clone();
+        refitted.analyzer.shock_summary.initial_shock_speed_km_s = Some(1200.0);
+        refitted.clear_outdated_type_ii_results(&before);
+        assert!(refitted.type_ii.results.is_none());
+        // The average speed is not the one in use.
+        let mut other = before.clone();
+        other.analyzer.shock_summary.avg_shock_speed_km_s = Some(800.0);
+        other.clear_outdated_type_ii_results(&before);
+        assert!(other.type_ii.results.is_some());
     }
 
     #[test]
