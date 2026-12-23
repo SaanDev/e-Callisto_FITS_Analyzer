@@ -815,7 +815,7 @@ class AnalyzeDialog(QDialog):
     def _update_session_title(self) -> None:
         name = str(getattr(self, "_session_name", "") or "")
         base = tr(self._WINDOW_TITLE)
-        self.setWindowTitle(f"{base} — {name}" if name else base)
+        self.setWindowTitle(base + f" — {name}" if name else base)
 
     def restore_session(self, state: dict, *, emit_change: bool = True):
         self._suppress_emit = True

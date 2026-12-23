@@ -41,7 +41,7 @@ def _header_text(title: str) -> str:
     A button treats "&" as a mnemonic marker, so "Display & Crop" would render
     as "Display _Crop"; doubling it prints a literal ampersand.
     """
-    return "  " + str(title or "").replace("&", "&&")
+    return "  " + str.replace(title or "", "&", "&&")
 
 
 class _HeightOfItsWidth(QWidget):
@@ -140,6 +140,10 @@ class CollapsibleSection(_HeightOfItsWidth):
         text = str(title or "")
         self.setProperty(_BASE_TITLE_PROPERTY, text)
         self._header.setText(_header_text(text))
+
+    def live_texts(self):
+        """The title, for ``live_language.py``: the header shows it with extra spaces."""
+        yield self.title(), self.setTitle
 
     # ---- state
     def isExpanded(self) -> bool:

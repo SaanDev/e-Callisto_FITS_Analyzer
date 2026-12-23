@@ -59,7 +59,7 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 
 ## Spanish and German (beta)
 
-**View → Language** shows the windows in **Español** or **Deutsch** from the next start of the app. English stays the default.
+**View → Language** shows the windows in **Español** or **Deutsch**. Every open window changes at once, without a restart, and keeps its data, selections and unsaved work. The choice is also used at the next start. English stays the default.
 
 - **Translated:** the menus, buttons, tooltips, status messages and dialogs of every window.
 - **In English in every language:** plot titles and axis labels, exported files and saved figures, project reports, project files, this software's citation, the User Guide, and the technical detail under an error message. Lite is in English only.

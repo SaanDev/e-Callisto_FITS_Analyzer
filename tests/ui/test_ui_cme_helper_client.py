@@ -81,3 +81,23 @@ def test_helper_command_uses_ipc_name(monkeypatch):
     command = client._helper_command()
     assert "--ipc-name" in command
     assert "my_socket_name" in command
+
+
+def test_language_is_sent_to_a_running_helper(monkeypatch):
+    _qt_app()
+    client = CMEHelperClient()
+    calls = []
+
+    def fake_send_request(message_type, payload, expect_types, timeout_ms):
+        calls.append((message_type, payload, expect_types))
+        return True, {}, ""
+
+    monkeypatch.setattr(client, "_send_request", fake_send_request)
+
+    monkeypatch.setattr(client, "_is_connected", lambda: False)
+    assert client.apply_language("de")[0] is False  # nothing to change, and nothing is started for it
+    assert calls == []
+
+    monkeypatch.setattr(client, "_is_connected", lambda: True)
+    assert client.apply_language("de") == (True, "")
+    assert calls == [("apply_language", {"language": "de"}, {"ack"})]

@@ -92,7 +92,8 @@ from src.backend.radio.station_names import station_from_filename
 from src.backend.radio.ridge_tracking import nearest_peak
 from src.backend.radio.type_ii_band_splitting import fit_frequency, power_law
 from src.ui.common.backend_texts import backend_sentences, backend_text
-from src.ui.common.i18n import plural, tr
+from src.ui.common.i18n import filled, joined, made_again, plural, tr
+from src.ui.common.live_language import keep_text
 from src.ui.radio.dialogs.session_header import ask_name
 from src.version import APP_NAME, APP_ORG
 from src.backend.common.table_export import DATA_EXPORT_FILTERS, DATA_EXPORT_OPEN_FILTER, path_with_extension
@@ -512,6 +513,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.cmap_combo.currentIndexChanged.connect(self._on_cmap_changed)
 
         self.event_combo = QComboBox()
+        keep_text(self.event_combo)
         self.event_combo.setToolTip(tr("The band-splitting event being picked and calculated; the others are drawn faintly."))
         self.event_combo.currentIndexChanged.connect(self._on_event_combo_changed)
         self.new_event_button = QPushButton(tr("New", "event"))
@@ -657,7 +659,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 ("M<sub>A</sub>", self.mach_label, tr("Alfvén Mach number, for a perpendicular shock in a low-beta plasma.")),
                 *(
                     (
-                        f"V<sub>A</sub></b> ({speed_mode_text(mode)})<b>",
+                        filled("V<sub>A</sub></b> ({mode})<b>", mode=speed_mode_text(mode)),
                         self.alfven_speed_labels[mode],
                         tr("Alfvén speed, the {mode} shock speed divided by the Mach number.").format(mode=speed_mode_text(mode)),
                     )
@@ -665,7 +667,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 ),
                 *(
                     (
-                        f"B</b> ({speed_mode_text(mode)})<b>",
+                        filled("B</b> ({mode})<b>", mode=speed_mode_text(mode)),
                         self.magnetic_field_labels[mode],
                         tr("Magnetic field at the start of the averaging interval, with the {mode} shock speed.").format(mode=speed_mode_text(mode)),
                     )
@@ -673,7 +675,7 @@ class TypeIIBandSplittingDialog(QDialog):
                 ),
             )
         ):
-            name = QLabel(f"<b>{symbol}</b>")
+            name = QLabel(filled("<b>{symbol}</b>", symbol=symbol))
             for widget in (name, label):
                 widget.setToolTip(tip + error_note)
             results_layout.addWidget(name, row, 0)
@@ -1511,7 +1513,7 @@ class TypeIIBandSplittingDialog(QDialog):
         if speed is not None:
             parts.append(f"{speed:.0f} km/s")
         parts.append(tr("fold {fold}").format(fold=int(run.get("fold", 1) or 1)))
-        return " · ".join(parts)
+        return joined(" · ", parts)
 
     def _named_sessions(self) -> list[dict[str, Any]]:
         return [dict(item) for item in self._run_registry.get("sessions") or []]
@@ -2857,7 +2859,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self._follow_points()
         self._show_results()
         if chosen:
-            message = f"{message} {self._chosen_sessions_text(chosen)}".strip()
+            message = (message + " " + self._chosen_sessions_text(chosen)).strip()
         if message:
             self.status.showMessage(message, 6000 if chosen else 2500)
         self._emit_session_changed()
@@ -3212,6 +3214,11 @@ class TypeIIBandSplittingDialog(QDialog):
             "⟨df<sub>u</sub>/dt⟩",
             self._format_value(result.get('upper_avg_drift_mhz_s'), 4, ' MHz/s') or "—",
         ))
+    def language_changed(self) -> None:
+        """The labels made from the results; nothing is calculated again."""
+        self._message = made_again(self._message)
+        self._show_results()
+
     def _sync_controls(self) -> None:
         spectrum_mode = self._plot_mode == "spectrum"
         self.add_points_button.setEnabled(spectrum_mode)
@@ -3227,7 +3234,7 @@ class TypeIIBandSplittingDialog(QDialog):
         for band, button in (("upper", self.upper_band_button), ("lower", self.lower_band_button)):
             count = len(self._band_points(band))
             text = tr("Upper band") if band == "upper" else tr("Lower band")
-            button.setText(f"{text} ({count})" if count else text)
+            button.setText(text + f" ({count})" if count else text)
         # Only a question when both bands have a session.
         assignment = dict(self._run_registry.get("analyzer_assignment") or {})
         both = bool(assignment.get("upper") and assignment.get("lower"))

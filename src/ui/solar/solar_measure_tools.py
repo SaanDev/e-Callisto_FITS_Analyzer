@@ -68,7 +68,7 @@ from src.backend.solar.image_measure import (
     spherical_bubble_height_rsun,
 )
 from src.backend.solar.solar_data_analysis import frame_observation_time
-from src.ui.common.i18n import english, tr
+from src.ui.common.i18n import english, joined, recalled, tr
 from src.ui.solar.solar_surface_tools import SurfaceTool
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.widgets.responsive import scroll_page
@@ -536,9 +536,9 @@ class TrackingPanel(QWidget):
                 self._with_error(float(entry[3]), float(entry[12]), "+.1f") + " " + tr("lat"),
                 self._with_error(float(entry[1]), float(entry[13]), ".2f") + " R☉ " + tr("apex"),
             ]
-            tip_parts.append("  ·  ".join(errors))
+            tip_parts.append(joined("  ·  ", errors))
             tip_parts.append(tr("errors are formal only — α and κ carry model bias"))
-            tip = "  ·  ".join(tip_parts)
+            tip = joined("  ·  ", tip_parts)
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(Qt.AlignCenter)
@@ -603,14 +603,14 @@ class TrackingPanel(QWidget):
                     count=int(entry.n_viewpoints), angle=float(entry.separation_deg)),
                 tr("{count} clicked point(s)").format(count=int(entry.n_points)),
                 tr("refined") if bool(entry.refined) else tr("manual"),
-                "  ·  ".join([
+                joined("  ·  ", [
                     self._with_error(float(entry.lon_deg), float(entry.lon_err_deg), "+.1f") + " " + tr("lon"),
                     self._with_error(float(entry.lat_deg), float(entry.lat_err_deg), "+.1f") + " " + tr("lat"),
                     self._with_error(float(entry.apex_height_rsun), float(entry.height_err_rsun), ".2f") + " R☉ " + tr("apex"),
                 ]),
                 tr("errors are formal only — ε and tilt are weakly constrained"),
             ]
-            tip = "  ·  ".join(tip_parts)
+            tip = joined("  ·  ", tip_parts)
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(Qt.AlignCenter)
@@ -766,7 +766,7 @@ class TrackingPanel(QWidget):
                 + self._with_error(fit.jerk_km_s3 * 1000.0, fit.jerk_err_km_s3 * 1000.0, "+,.3f")
                 + " m/s³"
             )
-        return "  ·  ".join(parts)
+        return joined("  ·  ", parts)
 
     #: Series label, y-axis title and graph title of the exported graph, per tracking source.
     _GRAPH_LABELS = {
@@ -1457,7 +1457,7 @@ class MeasurementController(QObject):
         if result.distance_km is not None:
             parts.append(f"{result.distance_km / 1e3:,.0f} Mm")
         parts.append(tr("PA {angle:.1f}° (N→E)").format(angle=result.position_angle_deg))
-        text = "  ·  ".join([tr("Ruler"), *parts])
+        text = joined("  ·  ", [tr("Ruler"), *parts])
         self._status(text)
         self._append_analysis(text)
 
@@ -1954,8 +1954,8 @@ class MeasurementController(QObject):
         panel = getattr(self.window, "analysis_text", None)
         if panel is None:
             return
-        existing = panel.toPlainText().strip()
-        panel.setPlainText(f"{existing}\n{text}".strip() if existing else text)
+        existing = recalled(panel.toPlainText()).strip()
+        panel.setPlainText(joined("\n", [existing, text]).strip() if existing else text)
         # Newest result must be the visible one, not buried below the fold.
         scrollbar = panel.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())

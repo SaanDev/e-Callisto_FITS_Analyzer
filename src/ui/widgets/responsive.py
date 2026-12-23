@@ -184,9 +184,15 @@ class ResponsiveRow(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._arrange()
+
+    def language_changed(self) -> None:
+        self._arrange()
+
+    def _arrange(self) -> None:
         wanted = (
             QBoxLayout.Direction.TopToBottom
-            if event.size().width() < self._side_by_side_width()
+            if self.width() < self._side_by_side_width()
             else QBoxLayout.Direction.LeftToRight
         )
         if wanted != self._box.direction():
@@ -233,6 +239,10 @@ class ToolbarFitter(QObject):
         if event.type() == QEvent.Type.Resize:
             self.fit(toolbar, event.size().width())
         return False
+
+    def language_changed(self) -> None:
+        toolbar = self.parent()
+        self.fit(toolbar, toolbar.width())
 
     def fit(self, toolbar: QToolBar, width: int) -> None:
         current = toolbar.iconSize().width()

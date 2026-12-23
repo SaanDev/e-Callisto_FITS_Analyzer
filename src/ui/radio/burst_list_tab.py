@@ -18,7 +18,7 @@ from src.backend.radio.burst_list import (
 )
 from src.backend.radio.callisto_archive import DEFAULT_SOURCE_ID, archive_source, source_label
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 from src.ui.downloads.archive_stations import ArchiveStationLoader
 from src.ui.radio.burst_fits import BurstFitsWorker
 from src.ui.radio.burst_preview import BurstPreviewWorker
@@ -534,11 +534,11 @@ class BurstListTab(QWidget):
         if not self._events:
             status = tr("No burst events were available for this date range.")
         if self._warnings:
-            status += " " + " ".join(self._warnings[:2])
+            status += " " + joined(" ", self._warnings[:2])
             if len(self._warnings) > 2:
                 status += " " + tr("(+{count} more; hover for details.)").format(count=len(self._warnings) - 2)
         self.catalog_status.setText(status)
-        self.catalog_status.setToolTip("\n".join(self._warnings))
+        self.catalog_status.setToolTip(joined("\n", self._warnings))
         self._event_selected()
 
     def selected_event(self):
@@ -572,7 +572,7 @@ class BurstListTab(QWidget):
         else:
             burst_type = event.burst_type or tr("Unknown type")
             self.selection_label.setText(
-                f"{burst_type} · {event.start_utc:%Y-%m-%d %H:%M:%S} – "
+                burst_type + f" · {event.start_utc:%Y-%m-%d %H:%M:%S} – "
                 f"{event.end_utc:%Y-%m-%d %H:%M:%S} UTC"
             )
         self._clear_fits()
@@ -631,7 +631,7 @@ class BurstListTab(QWidget):
         if payload.get("error"):
             self._job_outcome = "error"
             self.fits_status.setText(tr("Could not find FITS files: {error}").format(error=payload["error"]))
-            self.fits_status.setToolTip("\n".join(backend_text(text) for text in payload.get("warnings") or []))
+            self.fits_status.setToolTip(joined("\n", map(backend_text, payload.get("warnings") or [])))
             if payload.get("server_error"):
                 self.server_failed.emit(payload["error"], self.find_fits)
             return
@@ -660,9 +660,9 @@ class BurstListTab(QWidget):
             )
         warnings = list(payload.get("warnings") or [])
         if warnings:
-            status += " " + " ".join(backend_text(text) for text in warnings[:2])
+            status += " " + joined(" ", map(backend_text, warnings[:2]))
         self.fits_status.setText(status)
-        self.fits_status.setToolTip("\n".join(map(backend_text, warnings)))
+        self.fits_status.setToolTip(joined("\n", map(backend_text, warnings)))
         self._sync_actions()
 
     def _check_files(self, state):
@@ -719,7 +719,7 @@ class BurstListTab(QWidget):
         if errors:
             status += " " + tr("{count} warning(s); hover for details.").format(count=len(errors))
         self.fits_status.setText(status)
-        self.fits_status.setToolTip("\n".join(errors))
+        self.fits_status.setToolTip(joined("\n", errors))
 
     def _forget_preview(self, preview):
         if preview in self._preview_windows:
@@ -797,7 +797,7 @@ class BurstListTab(QWidget):
             self.server_failed.emit(status, self.download_selected)
         self.activity_label.setText(status)
         self.fits_status.setText(status)
-        self.fits_status.setToolTip("\n".join(self._download_failures))
+        self.fits_status.setToolTip(joined("\n", self._download_failures))
         self._sync_actions()
         self.busy_changed.emit(False)
         self.cache_changed.emit()

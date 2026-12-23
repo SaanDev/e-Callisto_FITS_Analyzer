@@ -45,6 +45,7 @@ from src.backend.session.project_report import ProjectReportFigure
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
 from src.ui.common.backend_texts import backend_text
 from src.ui.common.i18n import tr
+from src.ui.common.live_language import keep_text
 from src.ui.space_weather.geomagnetic_response_window import screen_palette
 from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible
 from src.ui.widgets.responsive import flow_row, scroll_page
@@ -175,6 +176,7 @@ class ShockCMEWindow(QMainWindow):
         form = QFormLayout(compare)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.session_combo = QComboBox()
+        keep_text(self.session_combo)
         self.session_combo.setToolTip(tr("The Analyzer session whose fitted lane gives the shock's height."))
         self.front_combo = QComboBox()
         self.front_combo.setToolTip(tr("The recorded CME heights the result is told for. All of them are drawn."))
@@ -317,6 +319,10 @@ class ShockCMEWindow(QMainWindow):
         self.numbers_label.setText(numbers)
         self.notes_label.setText("<br><br>".join(notes))
         self._sync_controls()
+
+    def language_changed(self) -> None:
+        if self.result is not None:
+            self._show_result()
 
     def _sync_controls(self, *_args: Any) -> None:
         """Show what applies; opening a section shows every control in it."""

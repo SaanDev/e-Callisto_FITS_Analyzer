@@ -103,7 +103,7 @@ from src.backend.gcs.shock_model import (
     shock_wireframe_arcsec,
 )
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import plural, tr
+from src.ui.common.i18n import joined, plural, tr
 from src.ui.gcs.gcs_viewpoint_panel import (
     DEFAULT_DIFFERENCE_MODE,
     DIFFERENCE_MODES,
@@ -1702,7 +1702,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
             if started
             else tr("Nothing to load — every channel is busy, has an invalid range, or has no data then.")
         )
-        self._set_status(message + "".join(f" · {note}" for note in empty))
+        self._set_status(joined(" · ", [message, *empty]))
         self._sync_busy()
 
     def _sync_busy(self) -> None:
@@ -1869,7 +1869,7 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
 
     def _refine_scope(self, model: str, free: tuple[str, ...], upcoming: tuple[str, ...], points: int) -> str:
         names = REFINE_PARAMETER_NAMES[model]
-        text = " · " + tr("fitted {names}").format(names=", ".join(tr(names[name]) for name in free))
+        text = " · " + tr("fitted {names}").format(names=joined(", ", (tr(names[name]) for name in free)))
         if upcoming:
             needed = len(free) + len(upcoming) + 1 - points
             extra = tr(names[upcoming[0]])
@@ -2095,12 +2095,11 @@ class GCSFittingWindow(GCSWindowActions, GCSWindowExports, GCSWindowProject, QMa
         self.undo_point_btn.setEnabled(self._last_point_entry() is not None)
         synchronization = self._synchronization_summary()
         # Which recorded shells are drawn leads: they change with every step.
-        shown = {GCS_MODEL: tr("Shell"), SHOCK_MODEL: tr("Shock")}
-        notes = [f"{shown[key]}: {backend_text(self._recorded_notes[key])}"
+        notes = [(tr("Shell") if key == GCS_MODEL else tr("Shock")) + ": " + backend_text(self._recorded_notes[key])
                  for key in (GCS_MODEL, SHOCK_MODEL) if key in self._recorded_notes]
         playback = ""
         if notes:
-            playback = ("▶ " if self._play_timer.isActive() else "") + " · ".join(notes) + " · "
+            playback = ("▶ " if self._play_timer.isActive() else "") + joined(" · ", notes) + " · "
         point_text = (tr("{count} point(s) clicked") if self._editing == GCS_MODEL
                       else tr("{count} shock point(s) clicked")).format(count=clicks)
         if not active:

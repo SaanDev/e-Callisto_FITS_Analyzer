@@ -79,6 +79,15 @@ python tests/run_ui_tests.py
 
 Window text goes through `tr("...")` from `src/ui/common/i18n.py`, with values filled in afterwards: `tr("Saved {path}").format(path=path)`. An f-string inside `tr()` is never translated. Text from `src/backend` stays in English there and is translated where a window shows it, with `src/ui/common/backend_texts.py`. Saved files, exports and plots stay in English.
 
+Choosing a language calls `switch_language()` in `src/ui/common/live_language.py`, which changes every open window. The text that `tr()` returns remembers what it was made from, and so do `.format()`, `+` and `.upper()`. An f-string or `", ".join(...)` around it loses that, so the text would stay in the old language. Use `joined(", ", parts)` or `filled("<b>{name}</b>", name=...)` from `i18n.py` there. A new window needs nothing more unless it has:
+
+- **text that Qt does not hold**, such as a caption drawn on an image: give the widget a `live_texts()` method that yields each shown text with the function that sets it;
+- **a hint drawn in an empty matplotlib plot**: pass `gid=HINT` to `ax.text()`;
+- **text or sizes that are worked out from results**: give the widget a `language_changed()` method, which is called at the end;
+- **names that the user typed, or names that stay in English**: mark the widget with `keep_text()`, or a table column with `keep_column()`.
+
+Add the window to `WINDOWS` in `tests/helpers/ui_language.py`. The tests then compare it after a switch with a window opened in that language. The CME movie window is a process of its own and gets the choice as an `apply_language` message.
+
 After changing text, run `python scripts/update_translations.py --missing`, translate the listed text in `assets/translations/app_<language>.ts`, and run the script again. The terms to use are in the [glossary](translation_glossary.md).
 
 `.github/workflows/tests.yml` runs the same tests on Windows, macOS and Linux for

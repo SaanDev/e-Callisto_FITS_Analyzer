@@ -22,6 +22,7 @@ MESSAGE_TYPES = {
     "hello",
     "open_movie",
     "apply_theme",
+    "apply_language",
     "ping",
     "pong",
     "show",

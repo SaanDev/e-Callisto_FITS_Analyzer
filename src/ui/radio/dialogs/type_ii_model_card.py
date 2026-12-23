@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from src.backend.radio.density_models import DENSITY_MODEL_ORDER, density_model_label
 from src.backend.session.type_ii_events import SPEED_MODES, model_range_text, value_with_error
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 
 _COLUMNS = (
     ("shock_speed_km_s", "shock_speed_err_km_s", "Vₛ\nkm/s", QT_TRANSLATE_NOOP("", "Shock speed"), 0),
@@ -111,15 +111,15 @@ class ModelComparisonPanel(QWidget):
                         text = "—" if value is None else f"{value:.{digits}f}"
                         full = value_with_error(value, row[mode].get(err_key), digits=digits)
                         self._put(
-                            first + offset, column, text, bold=bold, tip=tr(_OUTSIDE) if value is None else f"{tr(name)}: {full}"
+                            first + offset, column, text, bold=bold, tip=tr(_OUTSIDE) if value is None else tr(name) + f": {full}"
                         )
             self.range_label.setText(
                 "<b>" + tr("Range between the models") + "</b><br>"
-                + "<br>".join(
-                    f"{speed_mode_text(mode).capitalize()}: {html.escape(text).replace('V_A', 'V<sub>A</sub>')}"
+                + joined("<br>", (
+                    speed_mode_text(mode).capitalize() + ": " + html.escape(text).replace("V_A", "V<sub>A</sub>")
                     for mode, text in ((mode, model_range_text(self._comparison, mode)) for mode in SPEED_MODES)
                     if text
-                )
+                ))
             )
             self._fit_height()
         self.sync()

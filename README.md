@@ -393,7 +393,7 @@ Features:
 - **View → Save/Apply Display Range Preset...:** reuse the same visible window on later files
 - **View → Export/Import View Config...:** share display range, units, thresholds, colormap, and graph styling as `.efaview.json`
 - **View → Multi-Station Comparison...:** compare several station spectra in vertically stacked panels with shared time/frequency axes, UT or seconds alignment, shared/per-station/manual color scaling, automatic time-only, frequency-only, and time + frequency combined views, Modern-mode hardware rendering, Classic-mode Matplotlib rendering, and visible-view export as PNG/PDF/EPS/SVG/TIFF
-- **View → Language:** show the windows in English, Español (beta) or Deutsch (beta) from the next start. Plots, exported files, reports and the User Guide stay in English. No fluent speaker has checked the Spanish and German wording yet; **Report Wrong Wording…** in the same menu opens a report
+- **View → Language:** show the windows in English, Español (beta) or Deutsch (beta). Every open window changes at once and keeps its data and unsaved work. Plots, exported files, reports and the User Guide stay in English. No fluent speaker has checked the Spanish and German wording yet; **Report Wrong Wording…** in the same menu opens a report
 - Navigation works alongside noise reduction and colormap changes
 
 This allows precise inspection of fine spectral structures.

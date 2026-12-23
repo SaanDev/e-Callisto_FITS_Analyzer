@@ -254,7 +254,8 @@ seconds from file start, with shared, per-station, or manual color scaling, then
 <li><b>Event Context Strip</b>: GOES flares, CDAW CMEs, NASA DONKI events and e-CALLISTO bursts as lanes above
 the spectrum; <b>Event Context Sources</b> chooses the lanes (see <a href="#event-context-strip">section 17b</a>).</li>
 <li><b>Theme</b>: System, Light, or Dark.</li>
-<li><b>Language</b>: English, Espa&#241;ol (beta), or Deutsch (beta), used from the next start of the app. Plots,
+<li><b>Language</b>: English, Espa&#241;ol (beta), or Deutsch (beta). Every open window changes at
+once and keeps its data and unsaved work; the choice is also used at the next start of the app. Plots,
 exported files, reports, and this guide stay in English. No fluent speaker has checked the Spanish and German
 wording yet; <b>Report Wrong Wording&#8230;</b> in the same menu opens a report.</li>
 <li><b>Mode</b>: Classic (Matplotlib rendering) or Modern (hardware-accelerated rendering).</li>

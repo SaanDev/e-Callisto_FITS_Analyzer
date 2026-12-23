@@ -49,7 +49,8 @@ from src.ui.common.gui_shared import (
     screen_for_widget,
 )
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import plural, tr
+from src.ui.common.i18n import joined, plural, tr
+from src.ui.common.live_language import HINT
 from src.ui.downloads.archive_stations import (
     ArchiveStationLoader,
     StationAvailabilityLabel,
@@ -784,7 +785,7 @@ def build_preview_panels(local_files: list[tuple[str, str]]) -> tuple[list[dict]
                 notes.append(tr("overlap resolved ({overlap_policy})").format(overlap_policy=overlap_policy))
             subtitle = tr("{count} files: {names}").format(count=len(sources), names=", ".join(sources))
             if notes:
-                subtitle += "  \u2014  " + "; ".join(notes) + " " + tr("(use Import for full control)")
+                subtitle += "  \u2014  " + joined("; ", notes) + " " + tr("(use Import for full control)")
             panels.append(
                 {
                     "title": tr(_COMBINE_TAB_LABELS.get(combine_type, QT_TRANSLATE_NOOP("", "Combined"))),
@@ -911,7 +912,7 @@ class PreviewWindow(QDialog):
     def __init__(self, panels: list[dict], title: str = "", parent=None, source_label: str = ""):
         super().__init__(parent)
         window_title = tr("FITS Preview: {title}").format(title=title) if title else tr("FITS Preview")
-        self.setWindowTitle(f"{window_title} ({source_label})" if source_label else window_title)
+        self.setWindowTitle(window_title + f" ({source_label})" if source_label else window_title)
         fit_window_to_screen(self, 900, 600, min_width=640, min_height=480)
 
         self._figures: list[Figure] = []
@@ -1787,6 +1788,7 @@ class CallistoDownloaderApp(QDialog):
             ha="center",
             va="center",
             color="#737b84",
+            gid=HINT,
         )
         self.overview_canvas = FigureCanvas(placeholder)
         self.overview_plot_scroll = SpectralOverviewScrollArea(self)
@@ -2103,7 +2105,7 @@ class CallistoDownloaderApp(QDialog):
         ]
         if total_warnings:
             status += " " + tr("{count} warning(s); hover for details.").format(count=total_warnings)
-            self.overview_status_label.setToolTip("\n".join(warning_details))
+            self.overview_status_label.setToolTip(joined("\n", warning_details))
         else:
             self.overview_status_label.setToolTip("")
         self.overview_status_label.setText(status)

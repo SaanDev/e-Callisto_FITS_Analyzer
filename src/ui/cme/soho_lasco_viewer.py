@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, recalled, tr
 from src.ui.widgets.responsive import flow_row, labelled
 from src.ui.cme.cme_launcher import LaunchResult, launch_cme_helper
 from src.ui.cme.cme_helper_client import CMEHelperClient, HelperOpenResult
@@ -530,18 +530,18 @@ class CMEViewer(QMainWindow):
         row_obj = self._rows[row]
 
         headers = [
-            self.table.horizontalHeaderItem(index).text()
+            recalled(self.table.horizontalHeaderItem(index).text())
             for index in range(self.table.columnCount())
         ]
         details = [
-            f"{headers[index]}: {row_obj.values[index]}"
+            headers[index] + f": {row_obj.values[index]}"
             for index in range(self.table.columnCount())
         ]
         details.append("")
         details.append(tr("Interactive Movie URL: {url}").format(url=row_obj.interactive_movie_url))
         details.append(tr("Catalog Raw Movie URL: {url}").format(url=row_obj.catalog_movie_url or tr("N/A")))
         details.append(tr("Generated Interactive URL: {url}").format(url=row_obj.fallback_movie_url))
-        self.details_text.setText("\n".join(details))
+        self.details_text.setText(joined("\n", details))
 
         self._set_action_buttons_enabled(bool(row_obj.interactive_movie_url))
         self._set_movie_status(

@@ -301,7 +301,7 @@ class SwavesDownloaderApp(QDialog):
         days = (end.date() - start.date()).days + 1
         note = tr("Spans {days} archive day files.").format(days=days) if days > 1 else tr("Single archive day file.")
         self.summary_label.setText(
-            f"{start:%Y-%m-%d %H:%M:%S} → {end:%Y-%m-%d %H:%M:%S} UTC  ({note})"
+            f"{start:%Y-%m-%d %H:%M:%S} → {end:%Y-%m-%d %H:%M:%S} UTC  (" + note + ")"
         )
 
     def _set_busy(self, busy: bool, *, indeterminate: bool = False):

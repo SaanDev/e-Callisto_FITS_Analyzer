@@ -28,7 +28,8 @@ from PySide6.QtWidgets import (
 
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.cme.cme_ipc_protocol import build_envelope, decode_envelope, encode_envelope
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import active_language, joined, made_again, tr
+from src.ui.common.live_language import switch_language
 from src.ui.common.url_opener import open_url_robust
 
 
@@ -140,7 +141,8 @@ class CMEMovieHelperWindow(QMainWindow):
         if len(self._status_lines) > 80:
             self._status_lines = self._status_lines[-80:]
 
-        self.status_details.setPlainText("\n".join(self._status_lines))
+        self._status_lines = [made_again(line) for line in self._status_lines]
+        self.status_details.setPlainText(joined("\n", self._status_lines))
         bar = self.status_details.verticalScrollBar()
         if bar is not None:
             bar.setValue(bar.maximum())
@@ -457,6 +459,14 @@ class CMEHelperIPCService(QObject):
                     mode=str(payload.get("mode") or ""),
                     view_mode=str(payload.get("view_mode") or ""),
                 )
+                self._send_message("ack", payload={"applied": True}, message_id=request_id)
+                return
+
+            if msg_type == "apply_language":
+                self._last_ping_monotonic = time.monotonic()
+                code = str(payload.get("language") or "")
+                if code != active_language():
+                    switch_language(QApplication.instance(), code)
                 self._send_message("ack", payload={"applied": True}, message_id=request_id)
                 return
 

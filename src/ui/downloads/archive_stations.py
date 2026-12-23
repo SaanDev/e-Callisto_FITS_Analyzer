@@ -27,7 +27,7 @@ from src.backend.radio.callisto_archive import (
     fetch_day_stations,
     source_label,
 )
-from src.ui.common.i18n import plural, tr
+from src.ui.common.i18n import filled, made_again, plural, tr
 
 # Coalesce the dateChanged bursts of typing or stepping through a date.
 LOOKUP_DELAY_MS = 400
@@ -338,6 +338,9 @@ class StationAvailabilityLabel(QLabel):
         self.setText(html)
         self.setToolTip(tooltip)
 
+    def language_changed(self) -> None:
+        self._summary = made_again(self._summary)
+
     def _server(self) -> str:
         return source_label(self._loader.source_id())
 
@@ -364,4 +367,4 @@ class StationAvailabilityLabel(QLabel):
     @Slot(str)
     def _show_failed(self, message: str):
         summary = tr("{server}: could not load the stations for {describe_days}.").format(server=self._server(), describe_days=describe_days(self._loader.days()))
-        self._set(summary, f'{escape(summary)} <a href="retry">{escape(tr("Retry"))}</a>', message)
+        self._set(summary, filled('{summary} <a href="retry">{retry}</a>', summary=escape(summary), retry=escape(tr("Retry"))), message)

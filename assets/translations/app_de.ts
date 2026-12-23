@@ -2250,14 +2250,6 @@ URL:
 {error}</translation>
     </message>
     <message>
-        <source>The language stays as it is now.</source>
-        <translation>Die Sprache bleibt, wie sie ist.</translation>
-    </message>
-    <message>
-        <source>{language} will be used the next time you start the app.</source>
-        <translation>{language} wird beim nächsten Start des Programms verwendet.</translation>
-    </message>
-    <message>
         <source>Window or menu:
 Wording now:
 Better wording:</source>
@@ -8468,7 +8460,7 @@ Klicken Sie auf den zweiten Punkt im selben Panel.</translation>
     </message>
     <message>
         <source>Width</source>
-        <translation>Breite</translation>
+        <translation>Strichstärke</translation>
     </message>
     <message>
         <source>Size</source>
@@ -9073,7 +9065,7 @@ die richtigen Stellen. Entspricht Norden oben in den Anzeigeoptionen.</translati
     </message>
     <message>
         <source>Use Analyzer Window</source>
-        <translation>Analysator-Zeitfenster verwenden</translation>
+        <translation>Zeitfenster des Analysators verwenden</translation>
     </message>
     <message>
         <source>Stop Download/Search</source>

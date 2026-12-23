@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
 from src.ui.common.backend_texts import backend_parts
 from src.ui.common.i18n import tr
+from src.ui.common.live_language import HINT
 
 WINDOW_TITLE = QT_TRANSLATE_NOOP("", "PFSS Diagnostics")
 
@@ -106,7 +107,7 @@ class PfssDiagnosticsWindow(QMainWindow):
         if self._solution is None:
             axes = self.figure.add_subplot(111)
             axes.axis("off")
-            axes.text(0.5, 0.5, tr("No PFSS solution."), ha="center", va="center")
+            axes.text(0.5, 0.5, tr("No PFSS solution."), ha="center", va="center", gid=HINT)
             self.canvas.draw_idle()
             return
 

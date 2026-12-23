@@ -12,6 +12,7 @@ pytest.importorskip("astropy")
 pytest.importorskip("matplotlib")
 
 from astropy.io import fits
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
 from src.backend.radio.frequency_axis import (
@@ -31,6 +32,13 @@ NCOLS = 40
 
 def _app():
     return QApplication.instance() or QApplication([])
+
+
+def _delete(widget):
+    """Delete it now: left to Python's garbage collector, it could crash the end of the test run."""
+    widget.close()
+    widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture
@@ -61,7 +69,7 @@ def window(spectrum):
     for _ in range(20):
         QApplication.processEvents()
     yield win
-    win.close()
+    _delete(win)
 
 
 # -----------------------------
@@ -123,7 +131,7 @@ def test_axis_section_sits_in_the_sidebar_with_two_choices():
         assert win.axis_linear_radio.isChecked() is True
         assert win.frequency_axis_scale() == FREQ_AXIS_LINEAR
     finally:
-        win.close()
+        _delete(win)
 
 
 def test_choosing_log_switches_the_matplotlib_axis(window):
@@ -168,14 +176,14 @@ def test_the_choice_is_remembered_across_a_restart(spectrum):
         first.axis_log_radio.setChecked(True)
         QApplication.processEvents()
     finally:
-        first.close()
+        _delete(first)
 
     second = MainWindow(theme=None)
     try:
         assert second.frequency_axis_scale() == FREQ_AXIS_LOG
         assert second.axis_log_radio.isChecked() is True
     finally:
-        second.close()
+        _delete(second)
 
 
 def test_log_is_refused_without_a_positive_frequency_range(window):
@@ -202,7 +210,8 @@ def accel():
     widget = AcceleratedPlotWidget()
     if not widget.is_available:
         pytest.skip("pyqtgraph renderer unavailable")
-    return widget
+    yield widget
+    _delete(widget)
 
 
 def _cmap():

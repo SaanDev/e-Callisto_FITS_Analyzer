@@ -163,7 +163,7 @@ class RepeatPicksPanel(QWidget):
         self.text_label.setText(text)
         self.table.setRowCount(len(rows))
         for index, row in enumerate(rows):
-            name = _SYMBOLS.get(row["name"], row["name"]) + (f" {tr(_SPEEDS[row['speed_mode']])}" if row["speed_mode"] else "")
+            name = _SYMBOLS.get(row["name"], row["name"]) + (" " + tr(_SPEEDS[row["speed_mode"]]) if row["speed_mode"] else "")
             name += f" ({row['unit']})" if row["unit"] else ""
             for column, cell in enumerate((name, *repeat_texts(row))):
                 item = QTableWidgetItem(cell)

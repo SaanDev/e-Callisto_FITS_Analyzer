@@ -201,7 +201,8 @@ from src.ui.downloads.download_queue_panel import DownloadProgressPanel
 from src.ui.common.font_utils import preferred_monospace_font_family
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path, screen_available_geometry
 from src.ui.common.backend_texts import backend_parts, backend_text
-from src.ui.common.i18n import add_values, select_value, tr
+from src.ui.common.i18n import add_values, joined, select_value, tr
+from src.ui.common.live_language import HINT
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas, _rgb_to_uint8
 from src.ui.solar.sunpy_solar_viewer import SunPyWorker, _default_cache_dir, _get_theme
 from src.ui.solar.solar_pfss_controls import PfssControlsMixin, PfssSolveWorker
@@ -604,7 +605,7 @@ class CompositeBuildWorker(QObject):
             "({first:%Y-%m-%d %H:%M} to {last:%H:%M} UT).\n"
             "Widen the time-match window, or pick an instrument that was observing then."
         ).format(label=spec.label, minutes=self._window_minutes, first=first, last=last)
-        return f"{message} {detail}".strip()
+        return (message + " " + detail).strip()
 
     @staticmethod
     def _header_time(path: str) -> datetime | None:
@@ -1986,7 +1987,7 @@ class RegionLightcurveDialog(QDialog):
         ]
         if not pairs:
             ax.text(0.5, 0.5, tr("No time-stamped frames to plot."), ha="center", va="center",
-                    transform=ax.transAxes)
+                    transform=ax.transAxes, gid=HINT)
             self.canvas.draw_idle()
             return
 
@@ -5612,7 +5613,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 "Note: the calibrated SOHO/LASCO FITS archive lags real time by many months. "
                 "For near-real-time coronagraph movies, use Solar Events → CMEs → SOHO/LASCO CME Catalog."
             ))
-        self.analysis_text.setPlainText("\n".join(lines))
+        self.analysis_text.setPlainText(joined("\n", lines))
         self.statusBar().showMessage(
             tr("Latest {target}: {latest:%Y-%m-%d %H:%M} UTC (~{age_days} day(s) behind).").format(target=target, latest=latest, age_days=age_days), 8000
         )
@@ -5975,7 +5976,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
             parts.append(tr("differences in DN/s"))
         if self._loaded_is_quicklook():
             parts.append(tr("JP2 quicklook (not calibrated)"))
-        self.load_summary_label.setText(" · ".join(parts))
+        self.load_summary_label.setText(joined(" · ", parts))
 
     def _loaded_instrument_label(self, frames: list[Any] | None = None) -> str:
         """Short instrument label for status text, e.g. 'AIA', 'HMI', 'LASCO C2',
@@ -6031,7 +6032,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         )
         return (
             heading.format(count=len(frames), loaded_instrument_label=tr(label))
-            + f"\n{self._frame_resolution_status(frames)}\n{tools}"
+            + "\n" + self._frame_resolution_status(frames) + "\n" + tools
         )
 
     def _frame_resolution_status(self, frames: list[Any]) -> str:
@@ -7907,7 +7908,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
         label = tr(option.label) if option else tr("Level {level}").format(level=result.level)
         message = tr("Applied {label} to {count} frame(s).").format(label=label, count=len(self._map_frames))
         if result.warnings:
-            message += "\n" + "\n".join(backend_text(warning) for warning in result.warnings)
+            message += "\n" + joined("\n", map(backend_text, result.warnings))
         self._after_frames_replaced(message, discarded=discarded)
 
     # ------------------------------------------------------------------
@@ -8038,7 +8039,7 @@ class SolarDataAnalysisWindow(PfssControlsMixin, QMainWindow):
                 count=len(result.frames), mode=mode_label, reference=result.reference_time or tr("frame 1"))
         )
         if result.warnings:
-            message += "\n" + "\n".join(backend_text(warning) for warning in result.warnings)
+            message += "\n" + joined("\n", map(backend_text, result.warnings))
         self._after_frames_replaced(message, discarded=False)
         self.derotation_status_label.setText(
             tr("Derotation: on — {mode_label}, {count} frame(s)").format(mode_label=mode_label, count=len(result.frames))

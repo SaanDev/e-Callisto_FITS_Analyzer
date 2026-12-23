@@ -39,6 +39,7 @@ from src.backend.session.view_config import parse_view_config_json
 from src.ui.app.gui_workers import BatchProcessWorker
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.common.i18n import tr
+from src.ui.common.live_language import keep_text
 
 
 class BatchProcessingDialog(QDialog):
@@ -137,6 +138,7 @@ class BatchProcessingDialog(QDialog):
         self.colormap_label = QLabel(tr("Colormap"))
         self.colormap_combo = QComboBox()
         self.colormap_combo.addItems(list(self._COLORMAP_OPTIONS))
+        keep_text(self.colormap_combo)
         default_cmap = self._current_cmap_name()
         if default_cmap in self._COLORMAP_OPTIONS:
             self.colormap_combo.setCurrentText(default_cmap)

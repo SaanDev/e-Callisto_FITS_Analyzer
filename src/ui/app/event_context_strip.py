@@ -49,7 +49,7 @@ from src.backend.space_weather.event_catalogs import (
     nearby_counts,
 )
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 from src.version import APP_NAME, APP_ORG
 
 ENABLED_KEY = "event_context/enabled"
@@ -375,10 +375,10 @@ class EventContextController(QObject):
         message = tr("Event context: {count} event(s).").format(count=count)
         if errors:
             # A source here failed outright or came back partly (a CDAW month not published yet).
-            sources = "; ".join(
-                f"{tr(SOURCE_LABELS.get(s, s))} ({backend_text((str(m).splitlines() or [''])[0]).rstrip('.')})"
+            sources = joined("; ", (
+                tr(SOURCE_LABELS.get(s, s)) + " (" + backend_text((str(m).splitlines() or [''])[0]).rstrip('.') + ")"
                 for s, m in errors.items()
-            )
+            ))
             message += " " + tr("Incomplete or unavailable: {sources}.").format(sources=sources)
         self.statusChanged.emit(message)
 

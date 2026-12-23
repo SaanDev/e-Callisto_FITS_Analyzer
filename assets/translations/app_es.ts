@@ -540,7 +540,7 @@
     </message>
     <message>
         <source>Axis labels</source>
-        <translation>Ejes</translation>
+        <translation>Rótulos</translation>
     </message>
     <message>
         <source>Tick labels</source>
@@ -2248,14 +2248,6 @@ URL:
 {app_sponsor_url}
 
 {error}</translation>
-    </message>
-    <message>
-        <source>The language stays as it is now.</source>
-        <translation>El idioma se queda como está.</translation>
-    </message>
-    <message>
-        <source>{language} will be used the next time you start the app.</source>
-        <translation>{language} se usará la próxima vez que inicie la aplicación.</translation>
     </message>
     <message>
         <source>Window or menu:
@@ -4344,7 +4336,7 @@ el Sol; los mapas plate-carrée se reproyectan solos a áreas iguales.</translat
     </message>
     <message>
         <source>Deselect All</source>
-        <translation>Quitar la selección</translation>
+        <translation>Deseleccionar todo</translation>
     </message>
     <message>
         <source>Download Selected</source>
@@ -4437,7 +4429,7 @@ el Sol; los mapas plate-carrée se reproyectan solos a áreas iguales.</translat
     </message>
     <message>
         <source>Overview Preview</source>
-        <translation>Vista previa</translation>
+        <translation>Vista previa general</translation>
     </message>
     <message>
         <source>Generated spectral overview will appear here.</source>
@@ -9073,7 +9065,7 @@ las coordenadas señalan el lugar correcto. Igual que Norte arriba en la visuali
     </message>
     <message>
         <source>Use Analyzer Window</source>
-        <translation>Usar el intervalo del analizador</translation>
+        <translation>Usar intervalo del analizador</translation>
     </message>
     <message>
         <source>Stop Download/Search</source>

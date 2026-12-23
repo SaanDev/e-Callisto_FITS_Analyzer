@@ -46,7 +46,7 @@ from src.backend.radio.frequency_axis import (
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import build_combined_header, extract_ut_start_sec, load_callisto_fits, preview_callisto_fits
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 from src.ui.common.mpl_style import style_axes
 
 
@@ -156,7 +156,7 @@ class FrequencyCombineOptionsDialog(QDialog):
         if overlaps:
             overlap_text = ", ".join(f"{float(o['low']):.3f}-{float(o['high']):.3f} MHz" for o in overlaps)
             lines.append(tr("Overlap detected: {overlap_text}.").format(overlap_text=overlap_text))
-        return "\n".join(lines)
+        return joined("\n", lines)
 
     def _low_overlap_label(self) -> str:
         overlaps = list(self.relation.get("overlaps") or [])

@@ -83,7 +83,7 @@ from src.backend.solar.pfss_model import (
     trace_field_lines,
 )
 from src.ui.common.backend_texts import backend_parts
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 
 
 # --------------------------------------------------------------------------- #
@@ -272,9 +272,7 @@ class PfssControlsMixin:
             self.pfss_source_combo.addItem(tr(SOURCE_LABELS[source]), source)
         self.pfss_source_combo.setToolTip(
             tr("Photospheric boundary condition for the extrapolation.") + "\n\n"
-            + "\n\n".join(
-                f"{tr(SOURCE_LABELS[s])}:\n{tr(SOURCE_DESCRIPTIONS[s])}" for s in MAGNETOGRAM_SOURCES
-            )
+            + joined("\n\n", (tr(SOURCE_LABELS[s]) + ":\n" + tr(SOURCE_DESCRIPTIONS[s]) for s in MAGNETOGRAM_SOURCES))
         )
         self.pfss_browse_btn = QPushButton(tr("Browse…"))
         self.pfss_browse_btn.setToolTip(tr("Choose a synoptic magnetogram FITS file from disk."))

@@ -25,6 +25,31 @@ def _english_windows(monkeypatch):
     yield
 
 
+@pytest.fixture
+def language(monkeypatch):
+    """Load a language as at the start of the program; back to English afterwards.
+
+    Message boxes answer themselves and the Helioviewer preview finds no network.
+    """
+    from src.ui.app.main_window import MainWindow
+    from src.ui.common import i18n
+    from src.ui.solar import helioviewer_preview_dialog
+    from tests.helpers.ui_language import qt_app
+
+    from PySide6.QtWidgets import QMessageBox
+
+    def no_network(*_args, **_kwargs):
+        raise OSError("no network in the tests")
+
+    monkeypatch.setattr(helioviewer_preview_dialog, "fetch_preview", no_network)
+    for name in ("information", "warning", "critical", "question"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Yes))
+    monkeypatch.setattr(MainWindow, "_prompt_recovery_if_needed", lambda self: None, raising=False)
+    app = qt_app()
+    yield lambda code: i18n.install_language(app, code)
+    i18n.install_language(app, "en")
+
+
 @pytest.fixture(autouse=True)
 def _offline_archive_stations(monkeypatch):
     """Keep the downloaders' automatic station lookups off the network.

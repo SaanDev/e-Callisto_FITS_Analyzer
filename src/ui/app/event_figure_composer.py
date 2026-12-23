@@ -71,7 +71,7 @@ from src.backend.common.event_figure import (
 )
 from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
 from src.ui.common.gui_shared import resolve_export_path
-from src.ui.common.i18n import add_values, select_value, tr
+from src.ui.common.i18n import add_values, joined, select_value, tr
 from src.ui.widgets.responsive import FlowLayout
 from src.backend.solar.helioviewer import THUMBNAIL_SOURCES, thumbnail_source
 from src.backend.space_weather.geomagnetic_figures import GEO_PANELS
@@ -784,7 +784,7 @@ class EventFigureComposer(QMainWindow):
             self.state.goes_for = (base_utc, start, end)
         self.state.thumbs.update(result.get("thumbs") or {})
         errors = result.get("errors") or []
-        self.status_label.setText(tr("Fetched.") if not errors else tr("Fetched, with problems: {errors}").format(errors="; ".join(errors)))
+        self.status_label.setText(tr("Fetched.") if not errors else tr("Fetched, with problems: {errors}").format(errors=joined("; ", errors)))
         self._refresh_thumb_status()
         self.render_preview()
 

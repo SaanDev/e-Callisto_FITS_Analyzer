@@ -28,6 +28,7 @@ from src.ui.cme.cme_ipc_protocol import (
     encode_envelope,
     new_message_id,
 )
+from src.ui.common.i18n import active_language
 
 
 LOGGER = logging.getLogger("callisto.cme_helper_client")
@@ -190,6 +191,17 @@ class CMEHelperClient(QObject):
         )
         return ok, error
 
+    def apply_language(self, code: str) -> tuple[bool, str]:
+        """Show the movie window, which is a process of its own, in another language."""
+        if not self._is_connected():
+            return False, "Helper is not connected."
+        ok, _resp, error = self._send_request(
+            "apply_language", payload={"language": str(code or "")}, expect_types={"ack"}, timeout_ms=1800
+        )
+        if not ok:
+            self._logger.warning("event=helper_apply_language_failed error=%s socket=%s", error, self._ipc_name)
+        return ok, error
+
     def show(self) -> tuple[bool, str]:
         if not self._is_connected():
             ok, error = self.ensure_started()
@@ -328,6 +340,7 @@ class CMEHelperClient(QObject):
         self._heartbeat_miss_count = 0
         self._heartbeat.start()
         self._push_theme_if_connected()
+        self.apply_language(active_language())
         self._logger.info(
             "event=helper_connected pid=%s socket=%s",
             self.helper_pid(),

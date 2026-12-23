@@ -75,7 +75,8 @@ from src.backend.radio.frequency_axis import masked_display_data
 from src.backend.session.measurements import MeasurementResult, calculate_two_point_measurement
 from src.backend.session.view_config import normalize_display_range, normalize_view_config, parse_view_config_json
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, recalled, tr
+from src.ui.common.live_language import HINT, keep_text
 from src.ui.widgets.accelerated_plot_widget import AcceleratedPlotWidget
 from src.ui.radio.dialogs.comparison_export_dialog import (
     EXPORT_LAYOUT_GRID,
@@ -215,6 +216,7 @@ class MultiStationComparisonDialog(QDialog):
         self.units_combo.currentIndexChanged.connect(self._on_units_changed)
 
         self.colormap_combo = QComboBox(self)
+        keep_text(self.colormap_combo)
         for name in _COLORMAP_NAMES:
             self.colormap_combo.addItem(name)
         self.colormap_combo.currentIndexChanged.connect(self._on_colormap_changed)
@@ -243,6 +245,7 @@ class MultiStationComparisonDialog(QDialog):
         self.noise_method_combo.currentIndexChanged.connect(self._on_noise_method_changed)
 
         self.noise_colormap_combo = QComboBox(self)
+        keep_text(self.noise_colormap_combo)
         for name in _COLORMAP_NAMES:
             self.noise_colormap_combo.addItem(name)
         self.noise_colormap_combo.currentIndexChanged.connect(self._on_noise_colormap_changed)
@@ -518,7 +521,7 @@ class MultiStationComparisonDialog(QDialog):
         for dataset in self._datasets:
             item = QListWidgetItem(f"{dataset.label}  -  {os.path.basename(dataset.path)}")
             item.setData(Qt.UserRole, dataset.path)
-            item.setToolTip("\n".join([item.text(), *map(backend_text, dataset.warnings)]))
+            item.setToolTip(joined("\n", [item.text(), *map(backend_text, dataset.warnings)]))
             self.file_list.addItem(item)
 
     def _refresh_display_datasets(self) -> None:
@@ -1627,10 +1630,10 @@ class MultiStationComparisonDialog(QDialog):
 
         self._sync_actions()
         if any(setting.method != NOISE_METHOD_NONE for setting in self._effective_noise_settings()):
-            text = self.status_label.text()
+            text = recalled(self.status_label.text())
             note = tr("Noise reduction active.")
             if note not in text:
-                self.status_label.setText(f"{text} {note}".strip())
+                self.status_label.setText((text + " " + note).strip())
         return True
 
     def _render_now(self) -> None:
@@ -1642,7 +1645,7 @@ class MultiStationComparisonDialog(QDialog):
             self._clear_hardware_canvases()
             ax = self.canvas.fig.add_subplot(111)
             ax.set_axis_off()
-            ax.text(0.5, 0.5, tr("Add FITS files to build a comparison."), ha="center", va="center")
+            ax.text(0.5, 0.5, tr("Add FITS files to build a comparison."), ha="center", va="center", gid=HINT)
             self.plot_stack.setCurrentWidget(self.canvas)
             self.canvas.draw_idle()
             self.status_label.setText(tr("Add FITS files to build a comparison."))
@@ -1665,7 +1668,7 @@ class MultiStationComparisonDialog(QDialog):
             ax = self.canvas.fig.add_subplot(111)
             ax.set_axis_off()
             message = tr("Could not render comparison: {error}").format(error=exc)
-            ax.text(0.5, 0.5, message, ha="center", va="center", wrap=True)
+            ax.text(0.5, 0.5, message, ha="center", va="center", wrap=True, gid=HINT)
             self.canvas.draw_idle()
             self.status_label.setText(message)
             return
@@ -1692,7 +1695,7 @@ class MultiStationComparisonDialog(QDialog):
             parts.append(tr("Seconds aligned."))
         if result.warnings:
             parts.append(tr("{count} warning(s).").format(count=len(result.warnings)))
-        self.status_label.setText(" ".join(parts))
+        self.status_label.setText(joined(" ", parts))
         self._sync_actions()
 
     def _current_full_extent(self) -> tuple[tuple[float, float], tuple[float, float], str] | None:

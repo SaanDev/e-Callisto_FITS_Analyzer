@@ -41,7 +41,7 @@ from src.backend.services.download_manager import (
     format_eta,
     format_speed,
 )
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 
 #: Bytes a transfer must have moved before its ETA is shown (unless a file has
 #: already finished).
@@ -249,4 +249,4 @@ def _format_stats_line(agg: Any) -> str:
             parts.append(f"{format_bytes(bytes_done)} / {format_bytes(bytes_total)}")
         else:
             parts.append(format_bytes(bytes_done))
-    return "   ·   ".join(parts)
+    return joined("   ·   ", parts)

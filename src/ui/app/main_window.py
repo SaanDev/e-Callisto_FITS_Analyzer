@@ -89,7 +89,17 @@ from src.backend.session.analysis_session import (
     validate_session_for_source,
 )
 from src.backend.session import analysis_workspace
-from src.ui.common.i18n import LANGUAGES, active_language, plural, save_language, saved_language, tr
+from src.ui.common.i18n import (
+    LANGUAGES,
+    active_language,
+    filled,
+    joined,
+    made_again,
+    plural,
+    save_language,
+    tr,
+)
+from src.ui.common.live_language import keep_text, switch_language
 from src.ui.radio.dialogs.type_ii_model_card import speed_mode_text
 from src.ui.radio.dialogs.session_header import ask_name, session_icon
 from src.backend.session.annotations import (
@@ -885,6 +895,7 @@ class MainWindow(QMainWindow):
             "Custom", "viridis", "plasma", "inferno", "magma",
             "cividis", "turbo", "RdYlBu", "jet", "cubehelix", "bone_r",
         ])
+        keep_text(self.cmap_combo)
         graph_layout.addWidget(QLabel(tr("Colormap")))
         graph_layout.addWidget(self.cmap_combo)
 
@@ -958,6 +969,7 @@ class MainWindow(QMainWindow):
         # One named session per Type II lane (A1f, A1h, B1 ...): its own maxima and
         # Analyzer fit. The Maximum-Intensity and Analyzer windows show the one selected.
         self.analysis_session_list = QListWidget()
+        keep_text(self.analysis_session_list)
         self.analysis_session_list.setMaximumHeight(110)
         self.analysis_session_list.setToolTip(
             tr("Named analysis sessions on this spectrum. Lasso a lane, then New makes a session from it. "
@@ -978,16 +990,8 @@ class MainWindow(QMainWindow):
         self.duplicate_analysis_session_btn.clicked.connect(lambda: self.duplicate_analysis_session())
         self.delete_analysis_session_btn = QPushButton(tr("Delete"))
         self.delete_analysis_session_btn.clicked.connect(lambda: self.delete_analysis_session())
-        buttons = (
-            self.new_analysis_session_btn,
-            self.rename_analysis_session_btn,
-            self.duplicate_analysis_session_btn,
-            self.delete_analysis_session_btn,
-        )
-        # The English names fit beside each other; longer ones take two rows.
-        columns = 4 if sum(len(button.text()) for button in buttons) <= 20 else 2
-        for index, button in enumerate(buttons):
-            session_buttons.addWidget(button, index // columns, index % columns)
+        self._session_buttons_layout = session_buttons
+        self._arrange_session_buttons()
         analysis_summary_layout.addLayout(session_buttons)
         self.analysis_summary_label = QLabel(tr("No analysis session loaded."))
         self.analysis_summary_label.setWordWrap(True)
@@ -1426,18 +1430,13 @@ class MainWindow(QMainWindow):
             view_mode_group.addAction(a)
             mode_menu.addAction(a)
 
-        # The English word stays beside the translated one, so that somebody who
-        # picked the wrong language can find the way back.
-        language_title = tr("Language")
-        self.language_menu = view_menu.addMenu(
-            language_title if active_language() == "en" else f"{language_title} (Language)"
-        )
+        self.language_menu = view_menu.addMenu(self._language_menu_title())
         self.language_actions = {}
         language_group = QActionGroup(self)
         language_group.setExclusive(True)
         for language in LANGUAGES:
             act = QAction(language.name, self, checkable=True)
-            act.setChecked(language.code == saved_language())
+            act.setChecked(language.code == active_language())
             act.setData(language.code)
             language_group.addAction(act)
             self.language_menu.addAction(act)
@@ -3814,11 +3813,11 @@ class MainWindow(QMainWindow):
         by_speed = speed_values(type_ii_results, type_ii.get("analysis_inputs"))
         for mode, values in by_speed.items():
             if values["alfven_speed_km_s"] is not None:
-                lines.append(f"Type II V_A ({speed_mode_text(mode)}): {values['alfven_speed_km_s']:.2f} km/s")
+                lines.append(filled("Type II V_A ({mode}): {value:.2f} km/s", mode=speed_mode_text(mode), value=values["alfven_speed_km_s"]))
         for mode, values in by_speed.items():
             if values["magnetic_field_g"] is not None:
-                lines.append(f"Type II B ({speed_mode_text(mode)}): {values['magnetic_field_g']:.4f} G")
-        lbl.setText("\n".join(lines))
+                lines.append(filled("Type II B ({mode}): {value:.4f} G", mode=speed_mode_text(mode), value=values["magnetic_field_g"]))
+        lbl.setText(joined("\n", lines))
 
     def _close_analysis_windows(self):
         if self._dialog_alive(getattr(self, "_type_ii_dialog", None)):
@@ -4331,6 +4330,22 @@ class MainWindow(QMainWindow):
                     dialog.set_session_choices(entries, active)
                 except Exception:
                     pass
+
+    def _arrange_session_buttons(self) -> None:
+        """The English names fit beside each other; longer ones take two rows."""
+        buttons = (
+            self.new_analysis_session_btn,
+            self.rename_analysis_session_btn,
+            self.duplicate_analysis_session_btn,
+            self.delete_analysis_session_btn,
+        )
+        columns = 4 if sum(len(button.text()) for button in buttons) <= 20 else 2
+        # Removed first: PySide 6.11 crashes later when a widget is added again to a
+        # grid that got it before the grid was part of a window.
+        for button in buttons:
+            self._session_buttons_layout.removeWidget(button)
+        for index, button in enumerate(buttons):
+            self._session_buttons_layout.addWidget(button, index // columns, index % columns)
 
     def _refresh_analysis_session_list(self) -> None:
         widget = getattr(self, "analysis_session_list", None)
@@ -6525,7 +6540,7 @@ class MainWindow(QMainWindow):
         count = len(state.segments)
         observations = plural(count, tr("{count} observation"), tr("{count} observations")).format(count=count)
         self.timeline_status_label.setText(
-            f"{state.station} · {state.start:%H:%M}–{state.stop:%H:%M} · {observations}"
+            f"{state.station} · {state.start:%H:%M}–{state.stop:%H:%M} · " + observations
         )
         self._set_timeline_controls_enabled(True)
         self.timeline_trim_start_btn.setEnabled(count > 1)
@@ -6952,7 +6967,7 @@ class MainWindow(QMainWindow):
         elif applied is not None and processed:
             text = tr("Applied: {method}").format(method=tr(self._background_method_label(applied)))
             if plot_type not in ("Raw", "Background Subtracted"):
-                text += f" · {self._plot_type_text(plot_type)}"
+                text += " · " + self._plot_type_text(plot_type)
         elif processed:
             text = tr("Not applied — showing {plot}.").format(plot=self._plot_type_text(plot_type))
         else:
@@ -10381,20 +10396,33 @@ class MainWindow(QMainWindow):
     def _on_user_guide_dialog_destroyed(self, *_):
         self._user_guide_dialog = None
 
+    @staticmethod
+    def _language_menu_title() -> str:
+        """The English word stays beside the translated one, to find the way back from a wrong choice."""
+        title = tr("Language")
+        return title if active_language() == "en" else title + " (Language)"
+
     def _on_language_chosen(self, action):
-        """Keep the chosen language; the windows are built in it at the next start."""
+        """Show every open window in the chosen language, now and at the next start."""
         code = str(action.data())
-        if code == saved_language():
-            return
         save_language(code)
         if code == active_language():
-            self.statusBar().showMessage(tr("The language stays as it is now."), 5000)
             return
-        QMessageBox.information(
-            self,
-            tr("Language"),
-            tr("{language} will be used the next time you start the app.").format(language=action.text()),
-        )
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            switch_language(QApplication.instance(), code)
+            client = getattr(self, "_cme_helper_client", None)
+            if client is not None:
+                client.apply_language(code)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def language_changed(self) -> None:
+        """Called by ``switch_language()`` once the texts have changed."""
+        self.language_menu.setTitle(self._language_menu_title())
+        self.language_actions[active_language()].setChecked(True)
+        self._refresh_analysis_session_list()
+        self._arrange_session_buttons()
 
     def report_wrong_wording(self):
         """Open the bug report with the questions that a translation fix needs."""
@@ -13141,7 +13169,7 @@ class MainWindow(QMainWindow):
         peak_text = self._goes_overlay_peak_status_text()
         if not peak_text:
             return message
-        return f"{message}   |   {peak_text}"
+        return message + "   |   " + peak_text
 
     def _goes_overlay_used_satellites(self, payload) -> tuple[int, ...]:
         values = self._goes_payload_field(payload, "satellite_numbers", ()) or ()

@@ -38,7 +38,7 @@ from src.backend.common.figure_export import FIGURE_EXPORT_FILTERS, save_figure
 from src.backend.radio.radio_figures import fit_graph_figure
 from src.backend.radio.ridge_tracking import DRIFT_ANY, DRIFT_FALLING, RidgeSettings, track_ridge
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 from src.ui.radio.dialogs.analyze_dialog import AnalyzeDialog
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.radio.dialogs.session_header import SessionHeader
@@ -264,7 +264,7 @@ class MaxIntensityPlotDialog(QDialog):
     def _update_session_title(self) -> None:
         name = str(getattr(self, "_session_name", "") or "")
         base = tr(self._WINDOW_TITLE)
-        self.setWindowTitle(f"{base} — {name}" if name else base)
+        self.setWindowTitle(base + f" — {name}" if name else base)
 
     def restore_session(self, session: dict, *, emit_change: bool = False):
         max_state = dict(session.get("max_intensity") or session) if isinstance(session, dict) else {}
@@ -401,7 +401,7 @@ class MaxIntensityPlotDialog(QDialog):
             tr("Tracked {count} points from t = {start:.2f} s to {end:.2f} s.").format(count=result.count, start=self.time_seconds[0], end=self.time_seconds[-1])
         )
         if result.warnings:
-            message += " " + " ".join(backend_text(warning) for warning in result.warnings)
+            message += " " + joined(" ", map(backend_text, result.warnings))
         self.status.showMessage(message, 6000)
         self._emit_session_changed()
         return True

@@ -24,7 +24,7 @@ from functools import lru_cache
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
-from src.ui.common.i18n import DEFAULT_LANGUAGE, active_language, tr
+from src.ui.common.i18n import DEFAULT_LANGUAGE, active_language, remade, tr
 
 BACKEND_TEXTS = (
     # Background subtraction methods
@@ -397,27 +397,41 @@ def match_message(text: str) -> tuple[str, dict[str, str]] | None:
     return None
 
 
+def _remember(function, text: str, shown: str, *arguments) -> str:
+    """Let the text follow the language. Messages that differ only in their numbers are of one kind."""
+    return remade(shown, lambda: function(text, *arguments), re.sub(r"[\d.]+", "#", text))
+
+
 def backend_text(text: str) -> str:
     """A backend message in the language of the windows; unknown text comes back unchanged."""
     text = str(text or "")
-    if not text or active_language() == DEFAULT_LANGUAGE:
+    return _remember(backend_text, text, _translate(text)) if text else text
+
+
+def _translate(text: str) -> str:
+    if active_language() == DEFAULT_LANGUAGE:
         return text
     for heading in NOTE_HEADINGS:
         if text.startswith(heading):
-            return tr(heading) + "; ".join(backend_text(note) for note in text[len(heading):].split("; "))
+            return tr(heading) + "; ".join(_translate(note) for note in text[len(heading):].split("; "))
     found = match_message(text)
     if found is None:
         return tr(text)
     template, values = found
-    return tr(template).format(**{name: backend_text(value) for name, value in values.items()})
+    return tr(template).format(**{name: _translate(value) for name, value in values.items()})
 
 
 def backend_parts(text: str, separator: str = " · ") -> str:
     """A backend summary of parts joined with ``separator``, each in the language of the windows."""
-    parts = str(text or "").split(separator)
-    return separator.join("✗ " + backend_text(part[2:]) if part.startswith("✗ ") else backend_text(part) for part in parts)
+    text = str(text or "")
+    shown = separator.join(
+        "✗ " + _translate(part[2:]) if part.startswith("✗ ") else _translate(part) for part in text.split(separator)
+    )
+    return _remember(backend_parts, text, shown, separator)
 
 
 def backend_sentences(text: str) -> str:
     """Several backend sentences joined with spaces, each in the language of the windows."""
-    return " ".join(backend_text(sentence) for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", str(text or "")))
+    text = str(text or "")
+    shown = " ".join(_translate(sentence) for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", text))
+    return _remember(backend_sentences, text, shown)

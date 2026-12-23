@@ -48,7 +48,7 @@ from src.backend.solar import helioviewer_jp2 as hvjp2
 from src.backend.gcs.gcs_model import ObserverGeometry
 from src.backend.solar.solar_data_analysis import frame_observation_time
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import plural, tr
+from src.ui.common.i18n import joined, plural, tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas
 
 #: Threads still running, kept alive independently of the widget that started
@@ -702,9 +702,13 @@ class GCSViewpointPanel(QWidget):
     def caption_visible(self) -> bool:
         return self.title_label.isVisible()
 
+    def live_texts(self):
+        """The caption is drawn on the image; with a frame loaded it is in English, as in saved images."""
+        yield self.title_label.text(), self.title_label.setText
+
     def _show_empty(self, text: str, saved: str) -> None:
         """Say on the image why it is empty; exports keep the English ``saved``."""
-        self.title_label.setText(f"{self.label} · {text}")
+        self.title_label.setText(f"{self.label} · " + text)
         self._empty_caption = f"{self.label} · {saved}"
 
     # ------------------------------------------------------------ rendering
@@ -922,7 +926,7 @@ class GCSViewpointPanel(QWidget):
         start, end = self.date_range()
         problem = hvjp2.validate_range(start, end)
         if problem:
-            self.statusChanged.emit(f"{self.label}: {backend_text(problem)}")
+            self.statusChanged.emit(f"{self.label}: " + backend_text(problem))
             return False
         if not (jp2_source.available_on(start) or jp2_source.available_on(end)):
             reason = tr("{source} has no data for {date:%Y-%m-%d}").format(source=jp2_source.label, date=start)
@@ -959,7 +963,7 @@ class GCSViewpointPanel(QWidget):
         shown = backend_text(text)
         if not self.frames:
             self._show_empty(shown, text)
-        self.statusChanged.emit(f"{self.label}: {shown}")
+        self.statusChanged.emit(f"{self.label}: " + shown)
 
     def _finish_fetch(self) -> None:
         self._teardown()
@@ -990,7 +994,7 @@ class GCSViewpointPanel(QWidget):
         if getattr(sequence, "dropped", 0):
             notes.append(tr("{count} dropped (incompatible size)").format(count=sequence.dropped))
         source_label = getattr(getattr(sequence, "source", None), "label", "")
-        self.statusChanged.emit(tr("{label}: loaded {source_label} — {notes}.").format(label=self.label, source_label=source_label, notes=', '.join(notes)))
+        self.statusChanged.emit(tr("{label}: loaded {source_label} — {notes}.").format(label=self.label, source_label=source_label, notes=joined(', ', notes)))
 
     def _on_failed(self, message: str) -> None:
         if not self._accept_worker_signal():
@@ -1001,7 +1005,7 @@ class GCSViewpointPanel(QWidget):
         self.frames_label.setText(tr("{count} frames").format(count=len(self.frames)) if self.frames else tr("failed"))
         if not self.frames:
             self._show_empty(text, last[-1] if last else "load failed")
-        self.statusChanged.emit(f"{self.label}: {text}")
+        self.statusChanged.emit(f"{self.label}: " + text)
 
     def _on_cancelled(self) -> None:
         if not self._accept_worker_signal():

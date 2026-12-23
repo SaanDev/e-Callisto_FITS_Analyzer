@@ -272,6 +272,9 @@ class GeomagneticResponseWindow(QMainWindow):
         self.notes_label.setText("  ·  ".join(shorten_note(note) for note in notes))
         self.notes_label.setToolTip("\n\n".join(notes))
 
+    def language_changed(self) -> None:
+        self.render()  # the notes, and the hint drawn in an empty figure
+
     def _on_theme_changed(self, _dark: bool = False) -> None:
         self.render()
 

@@ -98,7 +98,8 @@ from src.backend.solar.surface_measure import (
     threshold_mask,
 )
 from src.ui.common.backend_texts import backend_parts, backend_text
-from src.ui.common.i18n import english, plural, tr
+from src.ui.common.i18n import english, joined, made_again, plural, tr
+from src.ui.common.live_language import keep_column
 from src.ui.widgets.responsive import WrappedLabel
 
 #: ``tr`` for what is shown, ``english`` for what is saved with the project.
@@ -398,7 +399,7 @@ def _area_core(area: SurfaceArea, *, corrected: bool = True, tr: Translate = tr)
     parts = []
     if area.on_disk_pixels > 0.0:
         if corrected:
-            parts.append(f"{area.on_disk_msh:,.1f} MSH · {_mm2(area.on_disk_km2)}{_foreshortening(area, tr)}")
+            parts.append(f"{area.on_disk_msh:,.1f} MSH · {_mm2(area.on_disk_km2)}" + _foreshortening(area, tr))
         else:
             parts.append(
                 tr("{seen:,.1f} MSH as seen · {size} (not corrected for curvature; corrected {corrected:,.1f} MSH)")
@@ -406,7 +407,7 @@ def _area_core(area: SurfaceArea, *, corrected: bool = True, tr: Translate = tr)
             )
     if area.has_off_limb:
         parts.append(tr("off-limb {size} (plane of sky, not corrected)").format(size=_mm2(area.off_limb_km2)))
-    return " + ".join(parts) if parts else "0 MSH"
+    return joined(" + ", parts) if parts else "0 MSH"
 
 
 def format_length(result: SurfaceLength, *, corrected: bool = True, tr: Translate = tr) -> str:
@@ -415,12 +416,12 @@ def format_length(result: SurfaceLength, *, corrected: bool = True, tr: Translat
     points = tr("{count} points").format(count=result.n_vertices)
     ends = []
     if result.start_lonlat is not None or result.end_lonlat is not None:
-        ends = [f"{format_lonlat(result.start_lonlat, tr=tr)} → {format_lonlat(result.end_lonlat, tr=tr)}"]
+        ends = [joined(" → ", (format_lonlat(end, tr=tr) for end in (result.start_lonlat, result.end_lonlat)))]
     if not corrected:
         seen = tr("{length} as seen, {arcsec:,.1f}″ (not corrected for curvature; {surface} along the surface)")
         parts.append(seen.format(length=_mm(result.plane_of_sky_km), arcsec=result.plane_of_sky_arcsec,
                                  surface=_mm(result.total_km)))
-        return _SEPARATOR.join([*parts, points, *ends])
+        return joined(_SEPARATOR, [*parts, points, *ends])
     if result.off_limb_km > 0.0 and result.on_disk_km > 0.0:
         parts.append(tr("{length} ({surface} on the surface + {off_limb} off-limb, plane of sky)").format(
             length=_mm(result.total_km), surface=_mm(result.on_disk_km), off_limb=_mm(result.off_limb_km)))
@@ -433,7 +434,7 @@ def format_length(result: SurfaceLength, *, corrected: bool = True, tr: Translat
     parts += [points, *ends]
     if result.near_limb:
         parts.append("⚠ " + tr("reaches μ={mu:.2f}: close to the limb, the correction is large").format(mu=result.min_mu))
-    return _SEPARATOR.join(parts)
+    return joined(_SEPARATOR, parts)
 
 
 def _status_text(result: AreaResult, tr: Translate = tr) -> str:
@@ -475,14 +476,14 @@ def format_area(result: AreaResult, *, corrected: bool = True, tr: Translate = t
     region = result.region
     label = _shape_name(result.shape_kind, tr)
     if result.status == "invalid":
-        return _SEPARATOR.join([tr("Area ({shape})").format(shape=label), tr("no valid area"), _status_text(result, tr)])
+        return joined(_SEPARATOR, [tr("Area ({shape})").format(shape=label), tr("no valid area"), _status_text(result, tr)])
     if result.selected is not None and result.selected.status == "empty":
         nothing = {
             "sunspot": tr("no sunspot detected: 0 MSH (valid, in {area:,.1f} MSH of measured region)"),
             "dark": tr("no dark pixel detected: 0 MSH (valid, in {area:,.1f} MSH of measured region)"),
             "bright": tr("no bright pixel detected: 0 MSH (valid, in {area:,.1f} MSH of measured region)"),
         }.get(result.threshold.mode, tr("no pixel detected: 0 MSH (valid, in {area:,.1f} MSH of measured region)"))
-        return _SEPARATOR.join([
+        return joined(_SEPARATOR, [
             tr("Area ({shape})").format(shape=label), nothing.format(area=region.on_disk_msh),
             _status_text(result, tr) if region.status == "partial" else "OK",
         ])
@@ -517,7 +518,7 @@ def format_area(result: AreaResult, *, corrected: bool = True, tr: Translate = t
     if focus.mean_intensity is not None and not result.quicklook:
         parts.append(tr("mean {value:,.1f} {unit}").format(value=focus.mean_intensity, unit=result.intensity_unit))
     if result.status == "partial":
-        parts.append(f"⚠ {_status_text(result, tr)}")
+        parts.append("⚠ " + _status_text(result, tr))
     if result.limb_excluded_px and mode in ("sunspot", "dark"):
         parts.append(tr("{count:,} px off the disk or at the extreme limb left out of the threshold").format(
             count=result.limb_excluded_px))
@@ -526,8 +527,8 @@ def format_area(result: AreaResult, *, corrected: bool = True, tr: Translate = t
         parts.append(tr("range {low:,.1f}–{high:,.1f} MSH ({how})").format(low=low, high=high, how=_backend_words(how, tr)))
     if result.area_settings.method != "finite_distance":
         parts.append(tr(AREA_METHOD_LABELS[result.area_settings.method]))
-    parts += [f"⚠ {_backend_words(note, tr)}" for note in result.notes]
-    return _SEPARATOR.join(parts)
+    parts += ["⚠ " + _backend_words(note, tr) for note in result.notes]
+    return joined(_SEPARATOR, parts)
 
 
 _SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
@@ -555,15 +556,15 @@ def area_report(result: AreaResult, *, corrected: bool = True) -> list[str]:
         "bright": tr("Bright area ({shape})"),
     }.get(mode, tr("Selected region ({shape})")).format(shape=_shape_name(result.shape_kind, tr))
     if status == "invalid":
-        lines.append(f"{what} — " + tr("no valid area"))
+        lines.append(what + " — " + tr("no valid area"))
     elif result.selected is not None and result.selected.status == "empty":
-        lines.append(f"{what} — " + tr("none detected: 0 MSH (valid)"))
+        lines.append(what + " — " + tr("none detected: 0 MSH (valid)"))
     else:
         if corrected:
-            lines.append(f"{what} — " + tr("corrected {area:,.1f} MSH · {size} · {square_km}").format(
+            lines.append(what + " — " + tr("corrected {area:,.1f} MSH · {size} · {square_km}").format(
                 area=focus.on_disk_msh, size=_mm2(focus.on_disk_km2), square_km=_sci_km2(focus.on_disk_km2)))
         else:
-            lines.append(f"{what} — " + tr("as seen {seen:,.1f} MSH · {size} (corrected {area:,.1f} MSH)").format(
+            lines.append(what + " — " + tr("as seen {seen:,.1f} MSH · {size} (corrected {area:,.1f} MSH)").format(
                 seen=_seen_msh(focus), size=_mm2(_seen_km2(focus)), area=focus.on_disk_msh))
         if mode == "sunspot" and result.umbra is not None and result.penumbra is not None:
             u = result.umbra.on_disk_msh if corrected else _seen_msh(result.umbra)
@@ -593,7 +594,7 @@ def area_report(result: AreaResult, *, corrected: bool = True) -> list[str]:
     if result.image_check:
         lines.append(tr("Image: {check}").format(check=backend_parts(result.image_check)))
     for note in result.notes:
-        lines.append(f"⚠ {backend_text(note)}")
+        lines.append("⚠ " + backend_text(note))
     return lines
 
 
@@ -838,6 +839,7 @@ class SurfaceMeasurePanel(QWidget):
         # the shape's measurement on the shown frame under the same name, which
         # is how one feature is followed through a sequence.
         self.table = QTableWidget(0, len(self.COLUMNS))
+        keep_column(self.table, 0)
         self.table.setHorizontalHeaderLabels([tr(column) for column in self.COLUMNS])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
@@ -959,18 +961,21 @@ class SurfaceMeasurePanel(QWidget):
         self._sync_threshold_rows()
         self.set_tool(None)
         # One caption column for every row, so the fields start in one line.
-        captions = (
+        self._captions = (
             self.values_label, self.shape_label, self.select_label, self.umbra_label, self.level_label,
             self.cluster_label, self.geometry_label, self.cutoff_label,
         )
-        width = max(label.sizeHint().width() for label in captions)
-        for label in captions:
-            label.setFixedWidth(width)
+        self._align_captions()
         # Only height may scroll: reserve the content's full width (plus the
         # scrollbar) so nothing is ever clipped at the right edge. The content
         # widens as the table fills, so this is re-measured on every relayout.
         self._content.installEventFilter(self)
         self._fit_scroll_width()
+
+    def _align_captions(self) -> None:
+        width = max(label.sizeHint().width() for label in self._captions)
+        for label in self._captions:
+            label.setFixedWidth(width)
 
     def _fit_scroll_width(self) -> None:
         scrollbar = self.scroll_area.verticalScrollBar().sizeHint().width()
@@ -1076,6 +1081,11 @@ class SurfaceMeasurePanel(QWidget):
     def set_corrected(self, corrected: bool) -> None:
         self.curvature_combo.setCurrentIndex(self.curvature_combo.findData("corrected" if corrected else "as_seen"))
 
+    def language_changed(self) -> None:
+        self._threshold_tip = made_again(self._threshold_tip)
+        self._align_captions()
+        self.curvatureChanged.emit()  # writes the result, the table and the graph again
+
     def set_quicklook(self, quicklook: bool) -> None:
         """JP2 quicklook pixels are display bytes: no thresholds, no intensities."""
         self._quicklook = bool(quicklook)
@@ -1135,12 +1145,12 @@ class SurfaceMeasurePanel(QWidget):
             for i, line in enumerate(lines):
                 safe = html.escape(line)
                 if line.startswith("●"):
-                    parts.append(f"<b>{safe}</b>")
+                    parts.append("<b>" + safe + "</b>")
                 elif i == 0 or (i == 1 and lines[0].startswith("●")):
-                    parts.append(f"<span style='font-weight:600'>{safe}</span>")
+                    parts.append("<span style='font-weight:600'>" + safe + "</span>")
                 else:
                     parts.append(safe)
-            self.result_label.setText("<br>".join(parts))
+            self.result_label.setText(joined("<br>", parts))
             self.result_label.setVisible(True)
         self.record_btn.setEnabled(recordable)
 
@@ -1221,7 +1231,7 @@ class SurfaceMeasurePanel(QWidget):
                 )
                 # The line is the recorded text, which projects and exports keep in English.
                 where = tr("Start: {position}") if record.kind == "length" else tr("Centroid: {position}")
-                tooltip = f"{record.line}\n{where.format(position=centroid)}"
+                tooltip = f"{record.line}\n" + where.format(position=centroid)
                 for col, text in enumerate(cells):
                     item = QTableWidgetItem(str(text))
                     flags = item.flags()
@@ -1559,7 +1569,7 @@ class SurfaceTool:
     # -------------------------------------------------------------- records
     def _active_line(self, result: SurfaceLength | AreaResult) -> str:
         """The active row's :attr:`SurfaceRecord.line` in the language of the window."""
-        return f"[{self.records[self.active].name}] {self._format(result)}"
+        return f"[{self.records[self.active].name}] " + self._format(result)
 
     def _active_updatable(self, shape: SurfaceShape) -> bool:
         """Whether the active row is this shape's measurement on this frame."""
@@ -1915,7 +1925,7 @@ class SurfaceTool:
         if cancelled:
             message += "; " + tr("cancelled")
         message += "."
-        self.controller._append_analysis(f"[{source.name}] " + tr("Track through frames") + f"  ·  {message}")
+        self.controller._append_analysis(f"[{source.name}] " + tr("Track through frames") + "  ·  " + message)
         self.controller._status(message)
         return written
 
@@ -2279,12 +2289,12 @@ class SurfaceTool:
             report = area_report(result, corrected=self._corrected())
             notices = [line for line in report if line.startswith("●")]
             body = [line for line in report if not line.startswith("●")]
-            return "\n".join(notices + [header] + body)
+            return joined("\n", notices + [header] + body)
         parts = self._format(result).split(_SEPARATOR)
-        lines = [header, " — ".join(parts[:2])]
+        lines = [header, joined(" — ", parts[:2])]
         if len(parts) > 2:
-            lines.append(" · ".join(parts[2:]))
-        return "\n".join(lines)
+            lines.append(joined(" · ", parts[2:]))
+        return joined("\n", lines)
 
     def _show_result(self, text: str, *, recordable: bool) -> None:
         panel = self._panel()

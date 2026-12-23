@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QWidget
 
 from src.ui.common.i18n import tr
+from src.ui.common.live_language import keep_text
 
 
 def session_icon(color: str, size: int = 12) -> QIcon:
@@ -41,6 +42,7 @@ class SessionHeader(QWidget):
         self.label = QLabel(tr("Analysis session:"))
         self.combo = QComboBox()
         self.combo.setMinimumContentsLength(10)
+        keep_text(self.combo)
         self.combo.setToolTip(tr("The named analysis session (lane) shown in this window. Manage sessions in the main window."))
         layout.addWidget(self.label)
         layout.addWidget(self.combo)

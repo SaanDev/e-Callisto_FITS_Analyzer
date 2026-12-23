@@ -70,7 +70,7 @@ from src.backend.solar.sunpy_archive import (
 )
 from src.ui.common.gui_shared import fit_window_to_screen, pick_export_path
 from src.ui.common.backend_texts import backend_text
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import joined, tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotWindow
 from src.ui.widgets.responsive import flow_row
 from src.version import APP_NAME, APP_ORG
@@ -1096,7 +1096,7 @@ class SunPySolarViewer(QMainWindow):
             f"P95: {summary.p95:.6g}",
             f"P99: {summary.p99:.6g}",
         ]
-        self.analysis_text.setPlainText("\n".join(lines))
+        self.analysis_text.setPlainText(joined("\n", lines))
         self._analysis_payload = {
             "kind": "map",
             "roi": roi_text,
@@ -1150,7 +1150,7 @@ class SunPySolarViewer(QMainWindow):
             tr("Decay time: {seconds:.1f} s").format(seconds=summary.decay_seconds),
             tr("Flare class: {name}").format(name=summary.flare_class),
         ]
-        self.analysis_text.setPlainText("\n".join(lines))
+        self.analysis_text.setPlainText(joined("\n", lines))
         self._analysis_payload = {
             "kind": "timeseries",
             "samples": len(times),

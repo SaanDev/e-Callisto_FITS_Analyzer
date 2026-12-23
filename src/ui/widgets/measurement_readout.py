@@ -13,7 +13,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QApplication, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from src.backend.session.measurements import MeasurementResult
-from src.ui.common.i18n import tr
+from src.ui.common.i18n import made_again, tr
 
 
 class MeasurementReadout(QGroupBox):
@@ -45,6 +45,9 @@ class MeasurementReadout(QGroupBox):
 
         self.set_empty()
 
+    def language_changed(self) -> None:
+        self._plain_text = made_again(self._plain_text)
+
     def set_empty(self, text: str = "") -> None:
         self._plain_text = str(text or tr("No measurement."))
         self.result_label.setText(self._plain_text)
@@ -71,7 +74,7 @@ class MeasurementReadout(QGroupBox):
         time_formatter: Callable[[float], str] | None = None,
     ) -> None:
         fmt_time = time_formatter or (lambda value: f"{float(value):.3f} s")
-        prefix = f"{str(title).strip()}\n" if str(title or "").strip() else ""
+        prefix = str(title).strip() + "\n" if str(title or "").strip() else ""
         text = prefix + (
             tr("P1: {t1}, {f1} MHz\nP2: {t2}, {f2} MHz\n"
                "Duration: {duration} s\nFrequency drift: {drift} MHz\nSlope: {slope} MHz/s").format(
