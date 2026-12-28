@@ -82,6 +82,7 @@ python tests/run_ui_tests.py
 Such a file has the header key `IMGDATA = T`. Ask `describe_image_source(header)` for its unit, file name and colour scale, never the station name: an ARTEMIS plot must not be read as an ARTEMIS file. Code that offers dB, steps through the archive, combines files or reads peaks has to ask first:
 
 - **Units:** the file has its own unit, and no dB (`_db_available()` in the main window, `IMAGE_HAS_NO_DB` elsewhere).
+- **Colours:** the header carries the picture's colours (`IMGCLR1`…). The main window registers them with Matplotlib as `IMAGE_CMAP` ("From Image") while the file is open, and `_display_levels()` gives the picture's range until thresholds are set or the data are processed.
 - **Mixing:** `check_sources_match(headers)` refuses files from an image together with files from a receiver.
 - **Peaks:** `ImagePicks` in `src/backend/radio/image_picks.py` knows where the picture is clipped. Points there are not snapped, and `image_point_notes()` in `src/ui/radio/image_notes.py` gives the warnings that the analysis windows show.
 

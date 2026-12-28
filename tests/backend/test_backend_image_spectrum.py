@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("matplotlib")
+from astropy.io import fits
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from PIL import Image
@@ -214,6 +215,68 @@ def test_lettering_over_the_data_is_filled_and_counted():
     assert 0.05 < quality.filled + quality.empty < 3.0
     truth = truth_at(spectrum, freqs, times, data)
     assert np.nanmax(np.abs(spectrum.data - truth)[: spectrum.freqs.size // 3, spectrum.time.size // 2 :]) < 5.0
+
+
+def test_ticks_drawn_into_the_data_leave_no_holes():
+    edges, freqs, times = grid()
+    image, _pixel, axes = draw(burst(freqs, times), times, edges, inside=True)
+    rgb = image.rgb.copy()
+    box = im.find_plot_areas(image.rgb)[0].data
+    # Major ticks of a large picture: long along the edge, a few pixels thick.
+    for y in range(box.y0 + 40, box.y1 - 20, 60):
+        rgb[y : y + 3, box.x0 : box.x0 + 24] = rgb[y : y + 3, box.x1 - 24 : box.x1] = 0
+    for x in range(box.x0 + 50, box.x1 - 20, 90):
+        rgb[box.y1 - 24 : box.y1, x : x + 3] = 0
+    settings = settings_for(image, axes)
+    marked = im.convert_image(im.replace(image, rgb=rgb), settings)
+    assert marked.quality.filled > 0.3 and marked.quality.empty == 0.0
+    clean = im.convert_image(image, settings)
+    error = np.abs(marked.data - clean.data)
+    # On a scale to 10. Only where a tick crosses the steep edge of the lane is a filled pixel off.
+    assert np.percentile(error, 99.9) < 0.5 and error.max() < 2.0
+
+
+@pytest.mark.parametrize("falling", [False, True])
+def test_the_file_carries_the_colours_of_its_picture(tmp_path, falling):
+    edges, freqs, times = grid()
+    image, _pixel, axes = draw(burst(freqs, times), times, edges)
+    settings = settings_for(image, axes)
+    if falling:
+        settings = im.replace(settings, colours=im.replace(settings.colours, low=10.0, high=0.0))
+    path = im.write_image_spectrum(im.convert_image(image, settings), tmp_path / "x_img.fit")
+
+    def error():
+        """How far the drawn file is from the picture, for the worst pixel in twenty."""
+        loaded = load_callisto_fits(path)
+        source = im.describe_image_source(loaded.header0)
+        low, high = source.value_range
+        assert (low, high) == pytest.approx((0.0, 10.0))
+        drawn = im.image_colormap(source.colours)((loaded.data - low) / (high - low))[..., :3] * 255.0
+        box = settings.bands[0].box
+        picture = image.rgb[box.y0 : box.y1, box.x0 : box.x1].astype(float)
+        assert drawn.shape == picture.shape
+        return np.percentile(np.abs(drawn - picture).max(axis=2), 95)
+
+    assert error() < 6.0
+    # Files from before the header had the colours take them from their settings.
+    with fits.open(path, mode="update") as hdul:
+        for key in [key for key in hdul[0].header if key.startswith("IMGCLR")]:
+            del hdul[0].header[key]
+    assert "IMGCLR1" not in fits.getheader(path)
+    assert error() < 6.0
+
+
+def test_drawn_colours_of_each_kind_of_scale():
+    grey = im.ColourScale(im.COLOURS_BRIGHTNESS)
+    assert grey.drawn_colours(3)[[0, -1]].tolist() == [[0, 0, 0], [255, 255, 255]]
+    assert im.replace(grey, reverse=True).drawn_colours(3)[[0, -1]].tolist() == [[255, 255, 255], [0, 0, 0]]
+    known = im.ColourScale(im.COLOURS_MAP, name=im.APP_MAP, colours=im.colormap_colours(im.APP_MAP))
+    assert known.drawn_colours(3).tolist() == [[0, 0, 255], [254, 0, 0], [255, 255, 0]]
+    # The frame around a bar is blended into its last pixels and is not a colour of the scale.
+    framed = np.array(im.colormap_colours(im.APP_MAP))
+    framed[0], framed[-1] = framed[0] * 0.8, framed[-1] * 0.6
+    bar = im.ColourScale(im.COLOURS_BAR, colours=tuple(map(tuple, framed)))
+    assert bar.drawn_colours(256)[[0, -1]].tolist() == [[2, 0, 253], [255, 253, 0]]
 
 
 def test_excluded_area_stays_empty():
@@ -427,6 +490,8 @@ def test_names_that_follow_no_pattern():
     assert im.hints_from_name("BIR_20110607_063000_59.fit.gz.png").station == "BIR"
     assert im.hints_from_name("20000706spectrograph.gif").observed_on == date(2000, 7, 6)
     assert im.hints_from_name("figure3.png") == im.NameHints()
+    saved = im.hints_from_name("Australia-ASSA_20261224_041500_62.fit.gz-Background Subtracted.png")
+    assert (saved.station, saved.focus_code) == ("Australia-ASSA", "62")
 
 
 def test_files_that_are_no_picture(tmp_path):

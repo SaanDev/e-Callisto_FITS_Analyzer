@@ -765,6 +765,10 @@ and other event tools stay off.</li>
 for each axis. While something is missing, the line to the left of the button says what, and pressing the button puts
 the cursor there. <b>Save Layout...</b> keeps the areas,
 frequency labels and colours, so the next image of the same kind needs only its times and date.</p>
+<p>The file opens with the colours and the range of the image, so the plot looks as the image does. These colours are
+the colormap <b>From Image</b>, which <b>Graph Properties</b> lists while such a file is open; choose another one at any
+time. A default preset is not applied to these files. If the image was saved after background subtraction, as its title
+often says, do not press <b>Subtract Background</b> again: it changes both the values and the look.</p>
 <p>The title, the header, the provenance report and the project report all say that the data were read from an image.
 For these files the dB switch and <b>Median (dB)</b> are off, because that conversion belongs to a receiver, stepping
 through the archive is off, and they cannot be combined with files from a receiver.</p>

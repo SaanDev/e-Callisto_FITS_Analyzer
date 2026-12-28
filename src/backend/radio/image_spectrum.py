@@ -55,6 +55,8 @@ IMAGE_HAS_NO_DB = "This file was read from an image. The conversion to dB belong
 #: Relative intensities run from 0 to this, so that they survive an export to
 #: whole numbers.
 RELATIVE_MAXIMUM = 255.0
+#: Colormap that draws a converted file in the colours of its picture.
+IMAGE_CMAP = "From Image"
 
 SCALE_LINEAR = "linear"
 SCALE_LOG = "log"
@@ -655,6 +657,30 @@ class ColourScale:
         """The value at the strong end, where a picture cuts off higher ones."""
         return max(float(self.low), float(self.high)) if self.calibrated else RELATIVE_MAXIMUM
 
+    @property
+    def value_range(self) -> tuple[float, float]:
+        """The lowest and the highest value the colours can stand for."""
+        if not self.calibrated:
+            return 0.0, RELATIVE_MAXIMUM
+        return min(float(self.low), float(self.high)), max(float(self.low), float(self.high))
+
+    def drawn_colours(self, count: int) -> np.ndarray:
+        """``count`` colours from the lowest value to the highest, as the picture shows them."""
+        if len(self.colours) >= 2:
+            table = np.asarray(self.colours, dtype=float).reshape(-1, 3)
+            if self.kind == COLOURS_BAR:
+                table = _without_edge_colours(table)
+        else:
+            # Brightness, in even steps of lightness as it was read.
+            grey = np.repeat(np.arange(256.0)[:, None], 3, axis=1)
+            lightness = rgb_to_lab(grey)[:, 0]
+            table = np.repeat(np.interp(np.linspace(0.0, 100.0, 256), lightness, grey[:, 0])[:, None], 3, axis=1)
+        if float(self.high) < float(self.low) if self.calibrated else self.reverse:
+            table = table[::-1]
+        where = np.linspace(0.0, table.shape[0] - 1.0, count)
+        drawn = np.stack([np.interp(where, np.arange(table.shape[0]), table[:, k]) for k in range(3)], axis=1)
+        return np.clip(np.rint(drawn), 0, 255).astype(np.uint8)
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "kind": self.kind,
@@ -683,6 +709,20 @@ class ColourScale:
             unit=str(raw.get("unit") or ""),
             reverse=bool(raw.get("reverse", False)),
         )
+
+
+def _without_edge_colours(colours: np.ndarray) -> np.ndarray:
+    """A colour bar without the frame line that is blended into its first or last pixels."""
+    out = np.array(colours, dtype=float)
+    if out.shape[0] < 32:
+        return out
+    for view in (out, out[::-1]):
+        steps = np.abs(np.diff(view[:13], axis=0)).max(axis=1)
+        for index in (1, 0):
+            if steps[index] > 6.0 and steps[index] > 4.0 * float(np.median(steps[2:])):
+                view[: index + 1] = view[index + 1]
+                break
+    return out
 
 
 def rgb_to_lab(rgb: Any) -> np.ndarray:
@@ -927,6 +967,7 @@ def colour_bar_scale(
         raise ImageSpectrumError("The colour bar is too small.")
     edge = int(0.2 * part.shape[1])
     colours = np.median(part[:, edge : part.shape[1] - edge].astype(float), axis=1)
+    colours = _without_edge_colours(colours)
     if bar.vertical:
         colours = colours[::-1]
     return ColourScale(
@@ -1238,9 +1279,13 @@ def _band_levels(image: SourceImage, box: Box, settings: ImageImportSettings) ->
 
     level[foreign | outside] = np.nan
     before = int(np.count_nonzero(np.isnan(level)))
-    # Thin lines and lettering are bridged in time; anything wider stays empty,
-    # because the picture does not say what was there.
-    _bridge_short_gaps(level, ~outside, longest=max(6, box.width // 100))
+    # Thin lines and lettering are bridged; anything wider stays empty, because
+    # the picture does not say what was there. Values on both sides are better
+    # than one: a tick at the left or right edge has them above and below only.
+    wide, high = max(6, box.width // 100), max(6, box.height // 100)
+    for both in (True, False):
+        _bridge_short_gaps(level, ~outside, longest=wide, both=both)
+        _bridge_short_gaps(level.T, ~outside.T, longest=high, both=both)
     empty = int(np.count_nonzero(np.isnan(level)))
     good = ~(foreign | outside)
     scale = settings.colours
@@ -1275,8 +1320,11 @@ def _grow_large_marks(mask: np.ndarray) -> np.ndarray:
     return mask | ndimage.binary_dilation(large[labels], structure=np.ones((3, 3)))
 
 
-def _bridge_short_gaps(level: np.ndarray, allowed: np.ndarray, *, longest: int) -> None:
-    """Fill gaps of up to ``longest`` columns from the values on both sides, in place."""
+def _bridge_short_gaps(level: np.ndarray, allowed: np.ndarray, *, longest: int, both: bool) -> None:
+    """Fill gaps of up to ``longest`` columns from their neighbours, in place.
+
+    With ``both``, only gaps that have a value on each side.
+    """
     missing = np.isnan(level) & allowed
     for row in np.flatnonzero(missing.any(axis=1)):
         values = level[row]
@@ -1285,7 +1333,7 @@ def _bridge_short_gaps(level: np.ndarray, allowed: np.ndarray, *, longest: int) 
                 continue
             left = values[start - 1] if start > 0 else np.nan
             right = values[stop] if stop < values.size else np.nan
-            if np.isnan(left) and np.isnan(right):
+            if (np.isnan(left) or np.isnan(right)) if both else (np.isnan(left) and np.isnan(right)):
                 continue
             left, right = (right if np.isnan(left) else left), (left if np.isnan(right) else right)
             values[start:stop] = np.linspace(left, right, stop - start + 2)[1:-1]
@@ -1368,6 +1416,8 @@ def hints_from_name(name: Any) -> NameHints:
         stem = os.path.splitext(stem)[0]
     try:
         station, observed, focus = parse_callisto_archive_filename(stem)
+        # A picture saved by this program goes on with "62.fit.gz-Background Subtracted".
+        focus = re.match(r"[A-Za-z0-9]*", focus).group()
         return NameHints(station, focus, observed, observed.date())
     except ValueError:
         pass
@@ -1442,6 +1492,53 @@ def _scale_span(scale: ColourScale) -> float:
     return abs(float(scale.high) - float(scale.low)) if scale.calibrated else RELATIVE_MAXIMUM
 
 
+#: Colours in the header, of which each needs six characters.
+_HEADER_COLOURS = 129
+_COLOURS_PER_CARD = 11
+
+
+def _write_colours(header: fits.Header, scale: ColourScale) -> None:
+    """The colours of the picture, so that programs can draw the file as the picture was."""
+    text = scale.drawn_colours(_HEADER_COLOURS).tobytes().hex().upper()
+    size = 6 * _COLOURS_PER_CARD
+    for number, start in enumerate(range(0, len(text), size), start=1):
+        header[f"IMGCLR{number}"] = (text[start : start + size], "")
+
+
+def _read_colours(header: Any) -> tuple[tuple[int, int, int], ...]:
+    text = ""
+    for number in range(1, 100):
+        part = header.get(f"IMGCLR{number}")
+        if part is None:
+            break
+        text += str(part).strip()
+    try:
+        values = bytes.fromhex(text)
+    except ValueError:
+        return ()
+    if len(values) < 6 or len(values) % 3:
+        return ()
+    return tuple(tuple(values[start : start + 3]) for start in range(0, len(values), 3))
+
+
+def complete_image_header(header: Any, hdul: Any) -> None:
+    """Add the picture's colours to a header that does not have them, from the settings in the file."""
+    if not is_image_header(header) or "IMGCLR1" in header:
+        return
+    try:
+        raw = json.loads(str(hdul[SETTINGS_EXTENSION].data["SETTINGS"][0]))
+        _write_colours(header, ColourScale.from_dict(raw["colours"]))
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+
+
+def image_colormap(colours: Sequence[Sequence[int]]):
+    """A Matplotlib colormap of the picture's colours."""
+    from matplotlib.colors import LinearSegmentedColormap
+
+    return LinearSegmentedColormap.from_list(IMAGE_CMAP, np.asarray(colours, dtype=float) / 255.0, N=256)
+
+
 def build_header(spectrum: ImageSpectrum) -> fits.Header:
     settings, quality = spectrum.settings, spectrum.quality
     scale = settings.colours
@@ -1478,6 +1575,7 @@ def build_header(spectrum: ImageSpectrum) -> fits.Header:
     header["IMGTOP"] = (round(quality.at_top, 3), "Pixels at the strong end of the scale [%]")
     header["IMGMAX"] = (scale.strong_value, "Value at the strong end of the scale")
     header["IMGSPAN"] = (_scale_span(scale), "Values from one end of the scale to the other")
+    _write_colours(header, scale)
     header["IMGROWS"] = (round(quality.rows_per_channel, 3), "Rows for one channel of the image")
     header["IMGBANDS"] = (len(settings.bands), "Frequency bands joined")
     header["HISTORY"] = "Converted from an image by e-CALLISTO FITS Analyzer."
@@ -1535,6 +1633,15 @@ class ImageSource:
     strong_value: float | None = None
     scale_span: float | None = None
     rows_per_channel: float = 1.0
+    #: The colours of the picture, from the lowest value to the highest.
+    colours: tuple[tuple[int, int, int], ...] = ()
+
+    @property
+    def value_range(self) -> tuple[float, float] | None:
+        """The values at the two ends of the colours; None for processed values."""
+        if self.strong_value is None or not self.scale_span:
+            return None
+        return self.strong_value - self.scale_span, self.strong_value
 
     def clipped(self, data: Any) -> np.ndarray:
         """Where the picture was at the end of its colours, so that the true value may be higher.
@@ -1616,6 +1723,7 @@ def describe_image_source(header: Any) -> ImageSource | None:
         strong_value=number("IMGMAX") if "IMGMAX" in header else None,
         scale_span=number("IMGSPAN") if "IMGSPAN" in header else None,
         rows_per_channel=max(1.0, number("IMGROWS")),
+        colours=_read_colours(header),
     )
 
 

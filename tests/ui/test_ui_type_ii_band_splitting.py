@@ -18,6 +18,7 @@ pytest.importorskip("PySide6")
 
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -579,6 +580,24 @@ def test_results_of_an_earlier_version_stay_until_updated():
     assert old._results["magnetic_field_g"] < 9.0
     assert old.method_label.isHidden()
     old.close()
+
+
+def test_an_empty_pixel_leaves_the_other_colours_as_they_are():
+    _app()
+
+    def drawn(data):
+        dlg = _shown(_dialog(_session(B1), display_data=data, display_levels=(0.5, 3.0)))
+        dlg.image_item.render()
+        image = dlg.image_item.qimage.convertToFormat(QImage.Format.Format_RGB888)
+        rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
+        rows = rows[:, : 3 * image.width()].astype(int).copy()
+        dlg.close()
+        return rows
+
+    data = np.linspace(0.0, 4.0, 20).reshape(4, 5)
+    whole = drawn(data)
+    data[0, 0] = np.nan
+    assert np.abs(drawn(data)[1:] - whole[1:]).max() <= 3
 
 
 def test_a_click_does_not_redraw_the_image(monkeypatch):

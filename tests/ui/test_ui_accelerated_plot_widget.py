@@ -13,6 +13,7 @@ from pathlib import Path
 
 pytest.importorskip("PySide6")
 
+from matplotlib.colors import LinearSegmentedColormap
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -101,6 +102,40 @@ def test_accelerated_widget_update_image_accepts_explicit_levels():
     )
 
     assert tuple(float(v) for v in widget._image.getLevels()) == (0.0, 20.0)
+    widget.close()
+
+
+def _drawn(item):
+    """The colours an image item puts on the screen, as rows of RGBA bytes."""
+    item.render()
+    image = item.qimage.convertToFormat(item.qimage.Format.Format_RGBA8888)
+    pixels = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine() // 4, 4)
+    return pixels[:, : image.width()].astype(int)
+
+
+@pytest.mark.parametrize("hole", ["pixel", "gap"])
+def test_a_hole_in_the_data_leaves_the_other_colours_as_they_are(hole):
+    """The limits of the colour bar, 0.5 to 3 dB here, belong to the values and not to the colours."""
+    _app()
+    widget = AcceleratedPlotWidget()
+    if not widget.is_available:
+        pytest.skip("pyqtgraph not available in test environment")
+    colours = LinearSegmentedColormap.from_list("test", ["blue", "red", "yellow"])
+    data = np.tile(np.linspace(0.0, 4.0, 200, dtype=np.float32), (4, 1))
+    options = {"extent": [0.0, 200.0, 20.0, 80.0], "cmap": colours, "levels": (0.5, 3.0)}
+    widget.update_image(data, **options)
+    whole = _drawn(widget._image)
+
+    data = data.copy()
+    data[1, :10] = np.nan
+    gap = np.array([False, True, False, False]) if hole == "gap" else None
+    widget.update_image(data, gap_row_mask=gap, **options)
+    holed = _drawn(widget._image)
+
+    assert np.abs(holed[2:] - whole[2:]).max() <= 3
+    assert len(np.unique(holed[2, :, :3], axis=0)) > 60
+    assert hole == "gap" or not holed[1, :10, 3].any()
+    assert tuple(float(v) for v in widget._image.getLevels()) == (0.5, 3.0)
     widget.close()
 
 

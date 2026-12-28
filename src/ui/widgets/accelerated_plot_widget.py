@@ -36,6 +36,28 @@ except Exception:
 _GAP_FILL_RGBA = np.rint(np.array([0.70, 0.70, 0.70, 0.78]) * 255.0).astype(np.ubyte)
 _GAP_STRIPE_RGBA = np.rint(np.array([0.42, 0.42, 0.42, 0.90]) * 255.0).astype(np.ubyte)
 
+if pg is not None:
+
+    class SpectrumImageItem(pg.ImageItem):
+        """An image item that shows ready-made colours as they are.
+
+        A spectrum with empty pixels or gaps is drawn from colours instead of
+        values. The colour bar still hands its limits to the item, where the
+        rest of the program reads them, and pyqtgraph would stretch the bytes
+        of the colours between them: with limits of 0.5 and 3 dB every channel
+        is then either off or fully on.
+        """
+
+        def render(self):
+            levels = self.levels
+            if self.image is not None and self.image.ndim == 3:
+                self.levels = None
+            try:
+                super().render()
+            finally:
+                self.levels = levels
+
+
 # One-entry identity caches. A slider drag re-renders with the same colormap
 # object every frame, so rebuilding the lookup tables each time was pure waste.
 _LOOKUP_CACHE: dict[str, object] = {"cmap": None, "color_map": None, "lut": None}
@@ -412,7 +434,7 @@ class AcceleratedPlotWidget(QWidget):
         except Exception:
             pass
 
-        self._image = pg.ImageItem(axisOrder="row-major")
+        self._image = SpectrumImageItem(axisOrder="row-major")
         self._plot.addItem(self._image)
 
         try:
@@ -1602,7 +1624,7 @@ class AcceleratedPlotWidget(QWidget):
             self._swaves_viewbox.setXLink(self._viewbox)
             self._swaves_viewbox.setMouseEnabled(x=True, y=False)
 
-            self._swaves_image = pg.ImageItem(axisOrder="row-major")
+            self._swaves_image = SpectrumImageItem(axisOrder="row-major")
             self._swaves_plot.addItem(self._swaves_image)
 
             try:

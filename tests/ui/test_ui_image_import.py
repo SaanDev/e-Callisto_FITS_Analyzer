@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageB
 
 from src.backend.radio import image_spectrum as im
 from src.backend.radio.image_picks import ImagePicks
+from src.backend.session.presets import build_preset
 from src.ui.app.gui_workers import BatchProcessWorker
 from src.ui.app.main_window import MainWindow
 from src.ui.radio import image_layouts
@@ -362,6 +363,85 @@ def test_stacked_bands_open_as_one_file_with_a_gap(window, tmp_path):
     assert np.isfinite(window.noise_reduced_data[~gap]).all()
 
 
+# --- it looks like the picture ------------------------------------------------
+
+
+def _receiver_file(path):
+    return str(
+        write_test_callisto_fit(
+            path,
+            data=np.arange(12, dtype=np.uint8).reshape(3, 4),
+            freqs=np.array([60.0, 50.0, 40.0]),
+            time=np.array([0.0, 225.0, 450.0, 675.0]),
+            date_obs="2020/01/02",
+            time_obs="06:15:00",
+        )
+    )
+
+
+def _colour_error(window, picture):
+    """How far the plot is from the picture, for the worst pixel in twenty."""
+    item = window.accel_canvas._image
+    item.render()
+    image = item.qimage.convertToFormat(item.qimage.Format.Format_RGB888)
+    drawn = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
+    drawn = drawn[:, : 3 * image.width()].reshape(image.height(), image.width(), 3).astype(int)
+    source = im.load_image(picture)
+    box = im.find_plot_areas(source.rgb)[0].data
+    part = source.rgb[box.y0 : box.y1, box.x0 : box.x1].astype(int)
+    assert drawn.shape == part.shape
+    return min(np.percentile(np.abs(rows - part).max(axis=2), 95) for rows in (drawn, drawn[::-1]))
+
+
+def test_the_plot_has_the_colours_and_the_range_of_the_picture(imported, tmp_path):
+    assert imported.current_cmap_name == imported.cmap_combo.currentText() == im.IMAGE_CMAP
+    assert imported._current_dynamic_spectrum_levels() == pytest.approx((0.0, 10.0), abs=0.05)
+    assert _colour_error(imported, tmp_path / NAME) < 6.0
+
+    # Another colormap is only another view; undoing a step comes back to the picture.
+    imported.apply_background_subtraction(method="median")
+    imported.undo()
+    assert imported.current_cmap_name == im.IMAGE_CMAP
+    assert _colour_error(imported, tmp_path / NAME) < 6.0
+
+
+def test_a_hole_in_the_picture_does_not_change_its_colours(imported, tmp_path):
+    imported.raw_data[5, 5] = np.nan
+    imported.plot_data(imported.raw_data, title="Raw")
+    assert _colour_error(imported, tmp_path / NAME) < 6.0
+
+
+def test_the_picture_colours_are_offered_only_while_it_is_open(window, tmp_path):
+    names = [window.cmap_combo.itemText(i) for i in range(window.cmap_combo.count())]
+    window.cmap_combo.setCurrentText("jet")
+    path, axes = _picture(tmp_path / NAME)
+    window.open_dropped_paths([path])
+    _fill_in(window._image_import_dialog, axes)
+    assert window._image_import_dialog.convert_and_open()
+    assert window.cmap_combo.findText(im.IMAGE_CMAP) == 0 and window.current_cmap_name == im.IMAGE_CMAP
+
+    window.open_fits_paths([_receiver_file(tmp_path / "REAL_20200102_061500_01.fit")])
+    assert window.current_cmap_name == window.cmap_combo.currentText() == "jet"
+    assert [window.cmap_combo.itemText(i) for i in range(window.cmap_combo.count())] == names
+    # A view that was saved with a picture open has no colours to give here.
+    window._apply_view_config_visual({"cmap": im.IMAGE_CMAP})
+    assert window.current_cmap_name == window.cmap_combo.currentText() == "jet"
+
+
+def test_a_default_preset_does_not_change_the_look_of_a_picture(window, tmp_path, monkeypatch):
+    preset = build_preset(
+        "BIR", {"cmap": "jet", "noise_clip_low": 2.0, "noise_clip_high": 28.0, "background_method": "mean"}
+    )
+    monkeypatch.setattr(window, "_default_preset_payload", lambda: preset)
+    path, axes = _picture(tmp_path / NAME)
+    window.open_dropped_paths([path])
+    _fill_in(window._image_import_dialog, axes)
+    assert window._image_import_dialog.convert_and_open()
+    assert window.current_cmap_name == im.IMAGE_CMAP and window._threshold_display_levels() is None
+    window.open_fits_paths([_receiver_file(tmp_path / "REAL_20200102_061500_01.fit")])
+    assert window.current_cmap_name == "jet" and window.noise_clip_high == pytest.approx(28.0)
+
+
 # --- what is off for such data ------------------------------------------------
 
 
@@ -379,16 +459,9 @@ def test_the_unit_is_the_images_own_and_db_is_off(imported):
 
 
 def test_a_receiver_file_gets_its_units_back(imported, tmp_path):
-    path = write_test_callisto_fit(
-        tmp_path / "REAL_20200102_061500_01.fit",
-        data=np.arange(12, dtype=np.uint8).reshape(3, 4),
-        freqs=np.array([60.0, 50.0, 40.0]),
-        time=np.array([0.0, 225.0, 450.0, 675.0]),
-        date_obs="2020/01/02",
-        time_obs="06:15:00",
-    )
+    path = _receiver_file(tmp_path / "REAL_20200102_061500_01.fit")
     assert "read from the image" in imported.windowTitle()
-    imported.open_fits_paths([str(path)])
+    imported.open_fits_paths([path])
     _flush()
 
     assert imported._image_source is None and imported._image_picks() is None
@@ -478,6 +551,8 @@ def test_a_project_keeps_the_image_and_does_not_pass_it_on(imported, tmp_path, m
         assert other._image_source.file_name == NAME
         assert not other.units_db_radio.isEnabled()
         assert "read from the image" in other.windowTitle()
+        assert other.current_cmap_name == other.cmap_combo.currentText() == im.IMAGE_CMAP
+        assert _colour_error(other, tmp_path / NAME) < 6.0
     finally:
         other._project_dirty = False
         other.close()
@@ -495,6 +570,8 @@ def test_reset_all_forgets_the_image(imported):
     assert imported.windowTitle() == title
     assert imported._image_import_dialog is None
     assert imported.units_db_radio.isEnabled()
+    assert imported.cmap_combo.findText(im.IMAGE_CMAP) < 0
+    assert imported.current_cmap_name == imported.cmap_combo.currentText() == "Custom"
 
 
 def test_several_pictures_at_once_are_refused(window, messages, tmp_path):

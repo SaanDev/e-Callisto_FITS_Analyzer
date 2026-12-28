@@ -19,6 +19,7 @@ from src.backend.radio.artemis import (
     is_artemis_header,
     normalize_artemis_axes,
 )
+from src.backend.radio.image_spectrum import complete_image_header
 
 
 @dataclass(frozen=True)
@@ -266,6 +267,7 @@ def load_callisto_fits(filepath: str, *, memmap: bool = False) -> FitsLoadResult
     """
     with fits.open(filepath, memmap=memmap) as hdul:
         header0 = hdul[0].header.copy()
+        complete_image_header(header0, hdul)
         raw = hdul[0].data
         if raw is None:
             raise ValueError("Primary HDU has no data.")

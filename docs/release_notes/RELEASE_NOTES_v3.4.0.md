@@ -53,6 +53,7 @@ Older observations often survive only as a picture. **File → Import from Image
 - **You confirm the axes.** The app finds the plot, the ticks and the colour bar; you type the values of two ticks for each axis, or those at the edges of the data where the picture has no ticks. The rebuilt spectrum is drawn below the picture as you type.
 - **Intensity from the colours.** With two values from the colour bar, the data have its unit. Otherwise the intensity is relative, from 0 to 255. Palettes, known colormaps and brightness work too.
 - **Several bands in one picture**, as in Culgoora plots, are joined into one spectrum. Logarithmic frequency axes are supported.
+- **It looks like the picture.** The file opens with the colours and the range of the picture. They are the colormap **From Image** in **Graph Properties**, and any other colormap can be chosen instead.
 - **Saved layouts.** The next picture of the same kind needs only its times and date.
 - **Always marked.** The title, FITS header, provenance report and project report say that the data came from an image. dB and archive stepping are off for these files, and they cannot be combined with files from a receiver.
 
@@ -66,7 +67,7 @@ Older observations often survive only as a picture. **File → Import from Image
 
 A picture draws every strong signal beyond its colour scale in one colour, so the true peak of a clipped lane is lost. The app shows how much of the picture is clipped, warns when picked points lie there, does not snap those points to a peak, and marks the drift rates of fast bursts as approximate. Tilted scans are not corrected.
 
-Lite opens the converted files with the right unit but has no import window and does not show these warnings.
+Lite opens the converted files with the right unit, in its own colormaps, but has no import window and does not show these warnings.
 
 ## Windows that fit any screen
 
@@ -105,6 +106,7 @@ Lite opens the converted files with the right unit but has no import window and 
 - In narrow panels, the last line of a longer note or result could be hidden, for example a warning in the surface measurements of Solar Image Analysis. Sections now make room for the whole text.
 - Refitting a session left the results of band-splitting events not on show as they were, while the export wrote the new shock speed beside them. Every event that uses the session is now recalculated.
 - The height axis of the B-versus-R graph on screen showed clock times when the spectrum was in UT.
+- With hardware acceleration, a spectrum with empty pixels or gaps, such as a combined file with missing frequencies, could be drawn in only a few harsh colours when the thresholds were narrow. The same happened in the SWAVES panel, the band-splitting window and Lite. The data were not affected.
 - Without hardware acceleration, the title of a newly opened file could still say "Background Subtracted" from the file before.
 
 ## Lite

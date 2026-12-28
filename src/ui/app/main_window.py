@@ -111,7 +111,7 @@ from src.backend.session.annotations import (
 )
 from src.backend.radio.artemis import db_scale_for_header, describe_artemis, suggested_display_range
 from src.backend.radio.image_picks import ImagePicks
-from src.backend.radio.image_spectrum import RELATIVE_UNIT, describe_image_source, forget_clipping
+from src.backend.radio.image_spectrum import IMAGE_CMAP, RELATIVE_UNIT, describe_image_source, forget_clipping, image_colormap
 from src.backend.radio.batch_processing import (
     BACKGROUND_METHOD_MEAN,
     BACKGROUND_METHOD_MEDIAN,
@@ -450,6 +450,7 @@ class MainWindow(QMainWindow):
         #: Set for a file that was made from an image, which has no receiver behind it.
         self._image_source = None
         self._image_picks_cache = None
+        self._cmap_before_image = "Custom"
         self._image_import_dialog = None
 
         # --- Undo / Redo ---
@@ -3284,7 +3285,7 @@ class MainWindow(QMainWindow):
             extent=extent,
             cmap=self.get_current_cmap(),
             gap_row_mask=self._current_gap_row_mask(),
-            levels=self._threshold_display_levels(),
+            levels=self._display_levels(),
             title=plot_title,
             x_label=x_label,
             y_label=y_label,
@@ -4261,7 +4262,7 @@ class MainWindow(QMainWindow):
         cmap = self._plot_cmap()
         # The noise clipping thresholds are color-scale limits, not a change to
         # the data, so they travel with it for the spectrum to look noise-reduced.
-        display_levels = self._threshold_display_levels()
+        display_levels = self._display_levels()
 
         if self._type_ii_dialog is None:
             dialog = TypeIIBandSplittingDialog(
@@ -4702,8 +4703,10 @@ class MainWindow(QMainWindow):
         # The thresholds are display limits on whatever is shown, which starts
         # as the raw data — so the sliders have to reach its whole range.
         self._fit_noise_clip_bounds_to_data(self.raw_data)
-        default_preset_applied = self._apply_default_preset_for_loaded_data()
-        if not default_preset_applied:
+        if self._image_source is not None:
+            # A default preset has thresholds and colours for a receiver.
+            self._show_picture_as_it_was()
+        elif not self._apply_default_preset_for_loaded_data():
             self._prepare_artemis_display_defaults()
         plot_source = self.raw_data
         effective_plot_title = plot_title
@@ -5489,8 +5492,60 @@ class MainWindow(QMainWindow):
             # Neither the switch nor a method chosen for an earlier file may give this one dB.
             self.use_db = False
             self._set_background_method_state(self.background_method)
+        self._offer_picture_colours()
         self.setWindowTitle(title)
         self._sync_intensity_unit_labels()
+
+    def _offer_picture_colours(self) -> None:
+        """List the picture's own colours as a colormap while a file from an image is open."""
+        colours = self._image_source.colours if self._image_source is not None else ()
+        blocked = self.cmap_combo.blockSignals(True)
+        try:
+            index = self.cmap_combo.findText(IMAGE_CMAP)
+            if colours:
+                # By name, so that every window and report that looks it up finds it.
+                if IMAGE_CMAP in colormaps:
+                    colormaps.unregister(IMAGE_CMAP)
+                colormaps.register(image_colormap(colours), name=IMAGE_CMAP)
+                if index < 0:
+                    self.cmap_combo.insertItem(0, IMAGE_CMAP)
+            elif index >= 0:
+                self.cmap_combo.removeItem(index)
+            self.current_cmap_name = self._usable_cmap_name(self.current_cmap_name)
+            self.cmap_combo.setCurrentText(self.current_cmap_name)
+        finally:
+            self.cmap_combo.blockSignals(blocked)
+
+    def _usable_cmap_name(self, name) -> str:
+        """A preset or view file may ask for the colours of a picture that is not open."""
+        name = str(name or "Custom")
+        if name == IMAGE_CMAP and self.cmap_combo.findText(IMAGE_CMAP) < 0:
+            return self._cmap_before_image
+        return name
+
+    def _show_picture_as_it_was(self) -> None:
+        """Start a file from an image with the colours of the picture."""
+        if self.cmap_combo.findText(IMAGE_CMAP) < 0:
+            return
+        if self.current_cmap_name != IMAGE_CMAP:
+            self._cmap_before_image = self.current_cmap_name
+        self.current_cmap_name = IMAGE_CMAP
+        blocked = self.cmap_combo.blockSignals(True)
+        try:
+            self.cmap_combo.setCurrentText(IMAGE_CMAP)
+        finally:
+            self.cmap_combo.blockSignals(blocked)
+
+    def _display_levels(self) -> tuple[float, float] | None:
+        """Limits of the colour scale: the thresholds, or the range of the picture the data came from.
+
+        None means "fit the data".
+        """
+        levels = self._threshold_display_levels()
+        source = getattr(self, "_image_source", None)
+        if levels is None and source is not None and self.noise_reduced_data is None:
+            levels = source.value_range
+        return levels
 
     def _image_picks(self) -> ImagePicks | None:
         """For the analysis windows: where the image is clipped. None for receiver data."""
@@ -5587,7 +5642,7 @@ class MainWindow(QMainWindow):
         self.set_units_mode(False)
         self.set_axis_to_seconds()
 
-        self.current_cmap_name = "Custom"
+        self.current_cmap_name = self._cmap_before_image = "Custom"
         try:
             self.cmap_combo.blockSignals(True)
             self.cmap_combo.setCurrentText("Custom")
@@ -7555,7 +7610,7 @@ class MainWindow(QMainWindow):
         self._set_units_mode_state(bool(settings.get("use_db", False)))
         self._set_time_axis_state(bool(settings.get("use_utc", False)))
 
-        cmap = str(settings.get("cmap") or "Custom")
+        cmap = self._usable_cmap_name(settings.get("cmap"))
         self.current_cmap_name = cmap
         blocked = self.cmap_combo.blockSignals(True)
         try:
@@ -8027,7 +8082,7 @@ class MainWindow(QMainWindow):
             extent=matplotlib_extent(self.freqs, self.time, default_step=self._frequency_step_mhz),
             cmap=cmap,
         )
-        vmin, vmax = self._threshold_display_levels() or finite_data_limits(display_data)
+        vmin, vmax = self._display_levels() or finite_data_limits(display_data)
         if vmin is not None and vmax is not None:
             im.set_clim(vmin, vmax)
         self._draw_frequency_gap_hatches(self.canvas.ax)
@@ -9200,7 +9255,7 @@ class MainWindow(QMainWindow):
             if min(float(levels[1]), data_high) < max(float(levels[0]), data_low):
                 levels = None  # left over from another spectrum: they miss this one entirely
         if levels is None:
-            levels = self._threshold_display_levels() or (data_low, data_high)
+            levels = self._display_levels() or (data_low, data_high)
         if levels[0] is None or levels[1] is None:
             levels = None
 
@@ -12936,7 +12991,7 @@ class MainWindow(QMainWindow):
         self._set_units_mode_state(bool(settings.get("use_db", False)))
         self._set_time_axis_state(bool(settings.get("use_utc", False)))
 
-        cmap = str(settings.get("cmap") or "Custom")
+        cmap = self._usable_cmap_name(settings.get("cmap"))
         self.current_cmap_name = cmap
         blocked = self.cmap_combo.blockSignals(True) if block_live_updates else None
         try:
@@ -14626,7 +14681,7 @@ class MainWindow(QMainWindow):
                     display_unit=self._intensity_unit_label(),
                     cmap=self.get_current_cmap(),
                     frequency_step_mhz=self._frequency_step_mhz,
-                    display_levels=self._threshold_display_levels(),
+                    display_levels=self._display_levels(),
                     ut_start_sec=self.ut_start_sec,
                 )
                 created_dialog = True
@@ -15591,7 +15646,7 @@ class MainWindow(QMainWindow):
             self.use_db = bool(meta.get("use_db", False)) and self._db_available()
             self.use_utc = bool(meta.get("use_utc", False))
             self.ut_start_sec = meta.get("ut_start_sec", None)
-            self.current_cmap_name = meta.get("cmap", "Custom") or "Custom"
+            self.current_cmap_name = self._usable_cmap_name(meta.get("cmap"))
             self._frequency_step_mhz = meta.get("frequency_step_mhz", None)
 
             self.noise_vmin = meta.get("noise_vmin", None)

@@ -12,9 +12,8 @@
 //! * no NaN and no gap rows: pyqtgraph's own lookup (`rescaleData` in float32,
 //!   then the 256-entry table);
 //! * otherwise `_rgba_image_from_cmap`: matplotlib's table, transparent NaN,
-//!   hatched gap rows. pyqtgraph then applies the image's levels to those
-//!   RGBA bytes as well (alpha included), which shifts the colours whenever
-//!   the levels are not 0–255. The full app shows that, so Lite does too.
+//!   hatched gap rows. `SpectrumImageItem` keeps pyqtgraph from applying the
+//!   image's levels to those bytes.
 
 use std::sync::Arc;
 
@@ -128,27 +127,6 @@ fn rescale_u8(v: f32, offset: f32, scale: f32) -> u8 {
     ((v - offset) * scale).clamp(0.0, 255.0) as u8
 }
 
-/// `makeARGB` applying 1-D levels to the bytes of an RGBA image.
-fn level_table(levels: (f64, f64)) -> [u8; 256] {
-    let mut table = [0u8; 256];
-    let (lo, mut hi) = levels;
-    if lo == 0.0 && hi == 255.0 {
-        for (i, t) in table.iter_mut().enumerate() {
-            *t = i as u8;
-        }
-        return table;
-    }
-    if lo == hi {
-        hi = f64::from_bits(hi.to_bits() + 1);
-    }
-    let rng = if hi - lo == 0.0 { 1.0 } else { hi - lo };
-    let (offset, scale) = (lo as f32, (255.0 / rng) as f32);
-    for (i, t) in table.iter_mut().enumerate() {
-        *t = rescale_u8(i as f32, offset, scale);
-    }
-    table
-}
-
 /// The colour table for one image: what each lookup index, NaN and the two
 /// gap shades look like on the canvas background.
 struct Palette {
@@ -182,9 +160,8 @@ impl Palette {
                 scale: (256.0 / rng) as f32,
             };
         }
-        // _rgba_image_from_cmap, then makeARGB's levels on the bytes.
-        let lv = level_table(levels);
-        let shade = |c: [u8; 4]| over([lv[c[0] as usize], lv[c[1] as usize], lv[c[2] as usize], lv[c[3] as usize]], bg);
+        // _rgba_image_from_cmap.
+        let shade = |c: [u8; 4]| over(c, bg);
         for (i, c) in opaque.iter_mut().enumerate() {
             *c = shade(cmap.exact[i]);
         }
@@ -284,8 +261,7 @@ pub fn render(
 }
 
 impl Palette {
-    /// A row with no finite value that is not a gap: drawn fully transparent
-    /// before the levels are applied.
+    /// A row with no finite value that is not a gap: drawn fully transparent.
     fn nan_for(&self, v: f32) -> Rgba {
         if v == f32::INFINITY { self.pos_inf } else { self.nan }
     }
@@ -344,25 +320,28 @@ mod tests {
     }
 
     #[test]
-    fn gaps_hatch_and_levels_apply_to_rgba() {
+    fn gaps_hatch_and_colours_stay_as_they_are() {
         let data = Array2::new(2, 6, vec![1.0; 12]);
         let img = ImageData::new(Arc::new(data), [0.0, 0.0, 6.0, 2.0], Some(vec![false, true]));
         assert!(img.has_invalid());
         let cmap = Colormap::by_name("viridis");
-        // Levels 0–255: the bytes pass through unchanged.
         let out = render(&img, (0.0, 255.0), &cmap, &place(6.0, 2.0, [0.0, 6.0, 0.0, 2.0]), 6, 2, [255; 3]);
         // Row 1 (gap) is drawn at the top with y up and an ascending rect.
         let stripes: Vec<bool> = (0..6).map(|x| out.pixels[x].0 == over(GAP_STRIPE, [255; 3]).0).collect();
         assert_eq!(stripes, vec![true, true, false, false, false, true]);
-        // Wider levels shift the matplotlib colours (as pyqtgraph does).
-        let shifted = render(&img, (-100.0, 155.0), &cmap, &place(6.0, 2.0, [0.0, 6.0, 0.0, 2.0]), 6, 2, [255; 3]);
-        assert_ne!(shifted.pixels[6], out.pixels[6]);
+        // Narrow levels, as thresholds of a few dB set, only choose the colour:
+        // a value in the middle keeps the middle one, beside a gap or not.
+        let middle = render(&img, (0.5, 1.5), &cmap, &place(6.0, 2.0, [0.0, 6.0, 0.0, 2.0]), 6, 2, [255; 3]);
+        assert_eq!(middle.pixels[6].0, cmap.exact[128]);
+        assert_eq!(middle.pixels[..6], out.pixels[..6]);
     }
 
     #[test]
-    fn level_table_matches_pyqtgraph() {
-        // Measured from pyqtgraph: (10, 100, 200, 255, 0) with levels (-50, 254).
-        let t = level_table((-50.0, 254.0));
-        assert_eq!([t[10], t[100], t[200], t[255], t[0]], [50, 125, 209, 255, 41]);
+    fn empty_pixels_show_the_background() {
+        let img = ImageData::new(Arc::new(Array2::new(1, 2, vec![f32::NAN, 1.0])), [0.0, 0.0, 2.0, 1.0], None);
+        let cmap = Colormap::by_name("viridis");
+        let out = render(&img, (0.5, 1.5), &cmap, &place(2.0, 1.0, [0.0, 2.0, 0.0, 1.0]), 2, 1, [10, 20, 30]);
+        assert_eq!(out.pixels[0].0, [10, 20, 30, 255]);
+        assert_eq!(out.pixels[1].0, cmap.exact[128]);
     }
 }

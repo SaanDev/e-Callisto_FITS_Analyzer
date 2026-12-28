@@ -99,7 +99,7 @@ from src.ui.radio.image_notes import image_point_notes
 from src.version import APP_NAME, APP_ORG
 from src.backend.common.table_export import DATA_EXPORT_FILTERS, DATA_EXPORT_OPEN_FILTER, path_with_extension
 from src.backend.radio.type_ii_export import date_from_filename, format_ut_clock, write_type_ii_export
-from src.ui.widgets.accelerated_plot_widget import _mpl_cmap_to_lookup, _rgba_image_from_cmap, pg
+from src.ui.widgets.accelerated_plot_widget import SpectrumImageItem, _mpl_cmap_to_lookup, _rgba_image_from_cmap, pg
 
 if pg is not None:
     from src.ui.widgets.accelerated_plot_widget import _TimeAxisItem
@@ -311,7 +311,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.plot_item.setLabel("bottom", "Time (s)")
         self.plot_item.setLabel("left", "Frequency (MHz)")
         self.plot_item.showGrid(x=True, y=True, alpha=0.25)
-        self.image_item = pg.ImageItem(axisOrder="row-major")
+        self.image_item = SpectrumImageItem(axisOrder="row-major")
         self.plot_item.addItem(self.image_item)
 
         self.upper_scatter_item = _PickedPoints(

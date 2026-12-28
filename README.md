@@ -295,6 +295,8 @@ For observations that exist only as a picture, choose **File → Import from Ima
 
 **Convert and Open** writes a FITS file beside the picture and opens it. It needs two values for each axis; the line beside the button says what is still missing. **Save Layout…** keeps the settings for the next picture of the same kind.
 
+The file opens with the colours and the range of the picture, as the colormap **From Image** in **Graph Properties**. If the picture was saved after background subtraction, do not subtract the background again.
+
 These files are marked as read from an image in the title, the header and the reports. dB, Median (dB) and archive stepping are off for them, and they cannot be combined with files from a receiver.
 
 **Limits.** Where a strong lane reaches the end of the colour scale, its true peak is lost, and shock speeds can be 10% off or more; the app warns about it. Drift rates of fast Type III bursts are approximate, because a 15 minute quicklook has about 0.7 s per pixel. Tilted scans are not corrected, and a PDF page must be saved as an image first. The [v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md) give the comparison with real FITS files.
