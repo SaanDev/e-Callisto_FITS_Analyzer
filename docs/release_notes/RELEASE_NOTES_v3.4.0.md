@@ -50,7 +50,7 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 
 Older observations often survive only as a picture. **File → Import from Image…** turns a PNG, JPG, GIF, TIFF or BMP into a FITS file with real time and frequency axes, and opens it for the same analysis as any other file. A picture can also be dropped on the main window or pasted.
 
-- **You confirm the axes.** The app finds the plot, the ticks and the colour bar; you type the values of two ticks for each axis. The rebuilt spectrum is drawn below the picture as you type.
+- **You confirm the axes.** The app finds the plot, the ticks and the colour bar; you type the values of two ticks for each axis, or those at the edges of the data where the picture has no ticks. The rebuilt spectrum is drawn below the picture as you type.
 - **Intensity from the colours.** With two values from the colour bar, the data have its unit. Otherwise the intensity is relative, from 0 to 255. Palettes, known colormaps and brightness work too.
 - **Several bands in one picture**, as in Culgoora plots, are joined into one spectrum. Logarithmic frequency axes are supported.
 - **Saved layouts.** The next picture of the same kind needs only its times and date.

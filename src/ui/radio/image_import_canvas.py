@@ -339,6 +339,7 @@ class ImageCanvas(QGraphicsView):
         # The marks run into the plot, so that the printed labels stay readable.
         length, beyond = (14.0, 4.0) if chosen else (7.0, 2.0)
         words = " ".join(part for part in (marker.name, marker.text) if part)
+        height = painter.fontMetrics().height()
         width = painter.fontMetrics().horizontalAdvance(words) + (4 if chosen else 0)
         if marker.axis == AXIS_TIME or (marker.axis == AXIS_BAR and not marker.vertical_bar):
             x = float(self.mapFromScene(QPointF(marker.pixel + 0.5, 0.0)).x())
@@ -348,7 +349,8 @@ class ImageCanvas(QGraphicsView):
         else:
             y = float(self.mapFromScene(QPointF(0.0, marker.pixel + 0.5)).y())
             line = (QPointF(area.left() - beyond, y), QPointF(area.left() + length, y))
-            place = QPointF(area.left() + length + 5, y + 5)
+            # Beside the edge of the plot and not on its line, where the picture may end too.
+            place = QPointF(area.left() + length + 5, max(area.top() + height, min(y + 5, area.bottom() - 6)))
             if marker.axis == AXIS_BAR:
                 place = QPointF(area.left() - beyond - width - 6, y + 5)
         for shade, thickness in ((QColor(0, 0, 0, 200), 4.5 if chosen else 3.0), (colour, 2.5 if chosen else 1.0)):
@@ -356,7 +358,6 @@ class ImageCanvas(QGraphicsView):
             painter.drawLine(*line)
         if not words:
             return
-        height = painter.fontMetrics().height()
         covers = QRectF(place.x() - 3, place.y() - 0.8 * height, width + 6, height)
         if chosen or not any(covers.intersects(other) for other in taken):
             taken.append(covers)

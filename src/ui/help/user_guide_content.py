@@ -752,7 +752,8 @@ rebuilt spectrum is drawn below the image and changes with every entry.</p>
 press <b>Draw Area</b>. <b>Add Band</b> joins frequency bands that are drawn above each other in one picture.
 <b>Exclude Area</b> leaves out a label or an inset.</li>
 <li><b>Axes.</b> The app finds the tick marks but does not read the numbers: type the values of two of them for each
-axis, as printed in the image. Times are UT, frequencies kHz, MHz or GHz. With three or more points the window shows
+axis, as printed in the image. Where it finds no ticks, for example in a picture cut to the bare spectrum, it asks
+for the values at the edges of the box instead. Times are UT, frequencies kHz, MHz or GHz. With three or more points the window shows
 how well they agree. Choose <b>Logarithmic</b> for a logarithmic frequency axis.</li>
 <li><b>Intensity.</b> Read it from the colour bar, the palette of a GIF, a known colormap or the brightness. With two
 values typed at the colour bar, the data have its unit. Without them the intensity is <b>Relative</b>, from 0 to
@@ -760,7 +761,9 @@ values typed at the colour bar, the data have its unit. Without them the intensi
 <li><b>Observation.</b> The station and the date. e-CALLISTO file names fill them in. Without a date, the GOES, CME
 and other event tools stay off.</li>
 </ol>
-<p><b>Convert and Open</b> writes the FITS file beside the image and opens it. <b>Save Layout...</b> keeps the areas,
+<p><b>Convert and Open</b> writes the FITS file beside the image and opens it. It needs the plot area and two values
+for each axis. While something is missing, the line to the left of the button says what, and pressing the button puts
+the cursor there. <b>Save Layout...</b> keeps the areas,
 frequency labels and colours, so the next image of the same kind needs only its times and date.</p>
 <p>The title, the header, the provenance report and the project report all say that the data were read from an image.
 For these files the dB switch and <b>Median (dB)</b> are off, because that conversion belongs to a receiver, stepping

@@ -18,6 +18,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import date
 from functools import partial
+from typing import NamedTuple
 
 import numpy as np
 from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, MultipleLocator, NullFormatter
@@ -64,7 +65,7 @@ from src.ui.radio.image_import_canvas import (
     Region,
 )
 from src.ui.radio.image_layouts import delete_layout, load_layouts, save_layout
-from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible
+from src.ui.widgets.collapsible_sections import card_panel_qss, make_groups_collapsible, set_group_expanded
 from src.ui.widgets.responsive import WrappedLabel, flow_row, labelled
 
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.gif *.tif *.tiff *.bmp)"
@@ -81,6 +82,22 @@ _DISTANCE_WARNING = 6.0
 _PREVIEW_DELAY_MS = 350
 
 
+# The parts that a conversion needs. "Convert and Open" leads to the first one that is missing.
+_AREA, _COLOURS, _DATE = "area", "colours", "date"
+
+
+class AxisPlace(NamedTuple):
+    """A place on an axis and the text typed for it.
+
+    ``edge`` is set for a place that stands for an edge of the data area
+    instead of a tick mark, and moves with that edge.
+    """
+
+    pixel: float
+    text: str = ""
+    edge: str = ""
+
+
 @dataclass
 class _Band:
     """A plot area with its frequency labels as they were typed."""
@@ -88,7 +105,7 @@ class _Band:
     frame: im.Box
     box: im.Box
     ticks: im.Ticks = field(default_factory=im.Ticks)
-    points: list[tuple[float, str]] = field(default_factory=list)
+    points: list[AxisPlace] = field(default_factory=list)
     scale: str = im.SCALE_LINEAR
 
 
@@ -117,6 +134,7 @@ class PointList(QWidget):
         super().__init__(parent)
         self._letter, self._colour, self._placeholder = letter, colour.name(), placeholder
         self._pixels: list[float] = []
+        self._edges: list[str] = []
         self._edits: list[QLineEdit] = []
         self._rows: list[QWidget] = []
         self._layout = QVBoxLayout(self)
@@ -125,11 +143,22 @@ class PointList(QWidget):
 
     def set_placeholder(self, text: str) -> None:
         self._placeholder = text
-        for edit in self._edits:
-            edit.setPlaceholderText(text)
+        for edit, edge in zip(self._edits, self._edges):
+            edit.setPlaceholderText(self._hint(edge))
 
-    def points(self) -> list[tuple[float, str]]:
-        return [(pixel, edit.text().strip()) for pixel, edit in zip(self._pixels, self._edits)]
+    def _hint(self, edge: str) -> str:
+        return joined(": ", (_edge_name(edge), self._placeholder)) if edge else self._placeholder
+
+    def points(self) -> list[AxisPlace]:
+        return [
+            AxisPlace(pixel, edit.text().strip(), edge)
+            for pixel, edit, edge in zip(self._pixels, self._edits, self._edges)
+        ]
+
+    def open_field(self) -> QLineEdit | None:
+        """The field to type in next: the first empty one, else the first one."""
+        empty = [edit for edit in self._edits if not edit.text().strip()]
+        return (empty or self._edits or [None])[0]
 
     def set_points(self, points) -> None:
         """Replace the points without a ``changed`` signal."""
@@ -137,16 +166,16 @@ class PointList(QWidget):
             self._layout.removeWidget(row)
             row.hide()
             row.deleteLater()
-        self._pixels, self._edits, self._rows = [], [], []
-        for pixel, text in points:
-            self._append(float(pixel), str(text))
+        self._pixels, self._edges, self._edits, self._rows = [], [], [], []
+        for point in points:
+            self._append(AxisPlace(*point))
 
     def add_point(self, pixel: float) -> None:
-        self._append(float(pixel), "")
+        self._append(AxisPlace(float(pixel)))
         self._edits[-1].setFocus()
         self.changed.emit()
 
-    def _append(self, pixel: float, text: str) -> None:
+    def _append(self, point: AxisPlace) -> None:
         row = QWidget(self)
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -155,8 +184,10 @@ class PointList(QWidget):
         name.setMinimumWidth(26)
         name.setStyleSheet(f"font-weight: 600; border-left: 4px solid {self._colour}; padding-left: 4px;")
         keep_text(name)
-        edit = QLineEdit(text, row)
-        edit.setPlaceholderText(self._placeholder)
+        edit = QLineEdit(str(point.text), row)
+        edit.setPlaceholderText(self._hint(point.edge))
+        if point.edge:
+            edit.setToolTip(_edge_name(point.edge))
         edit.setAccessibleName(name.text())
         edit.textChanged.connect(self.changed)
         remove = QToolButton(row)
@@ -168,7 +199,8 @@ class PointList(QWidget):
         layout.addWidget(edit, 1)
         layout.addWidget(remove)
         self._layout.addWidget(row)
-        self._pixels.append(pixel)
+        self._pixels.append(float(point.pixel))
+        self._edges.append(point.edge)
         self._edits.append(edit)
         self._rows.append(row)
 
@@ -214,6 +246,9 @@ class ImageImportDialog(QDialog):
         self._delay.setSingleShot(True)
         self._delay.setInterval(_PREVIEW_DELAY_MS)
         self._delay.timeout.connect(self._start_preview)
+        self._show_field = QTimer(self)
+        self._show_field.setSingleShot(True)
+        self._show_field.timeout.connect(self._show_focused_field)
 
         self._build()
         self._refresh_layouts()
@@ -313,8 +348,10 @@ class ImageImportDialog(QDialog):
         )
         self.convert_button.setProperty("primary", True)
         self.close_button = self._button(tr("Close"), "", self.reject)
+        self.need_label = WrappedLabel()
         bottom = QHBoxLayout()
-        bottom.addStretch(1)
+        bottom.setSpacing(8)
+        bottom.addWidget(self.need_label, 1)
         bottom.addWidget(self.close_button)
         bottom.addWidget(self.convert_button)
 
@@ -379,12 +416,12 @@ class ImageImportDialog(QDialog):
         for unit in FREQUENCY_UNITS:
             self.frequency_unit_combo.addItem(unit, unit)
         self.frequency_unit_combo.setCurrentText("MHz")
-        self.frequency_unit_combo.currentIndexChanged.connect(self._changed)
+        self.frequency_unit_combo.currentIndexChanged.connect(self._frequency_unit_changed)
         self.scale_combo = QComboBox()
         self.scale_combo.addItem(tr("Linear"), im.SCALE_LINEAR)
         self.scale_combo.addItem(tr("Logarithmic"), im.SCALE_LOG)
         self.scale_combo.currentIndexChanged.connect(self._scale_changed)
-        self.frequency_points = PointList("F", COLOURS[AXIS_FREQUENCY], "")
+        self.frequency_points = PointList("F", COLOURS[AXIS_FREQUENCY], "MHz")
         self.frequency_points.changed.connect(self._frequency_points_changed)
         self.add_frequency_button = self._button(
             tr("Add Frequency Point"), tr("Click a labelled frequency tick in the image, then type its frequency."),
@@ -457,7 +494,8 @@ class ImageImportDialog(QDialog):
         flag = getattr(self.theme, "is_dark", False)
         dark = bool(flag() if callable(flag) else flag)
         self.side_panel.setStyleSheet(card_panel_qss(dark, "ImageImportSidePanel", "ImageImportSideContent"))
-        self.warning_label.setStyleSheet(f"color: {'#f5b942' if dark else '#9a5b00'};")
+        for label in (self.warning_label, self.need_label):
+            label.setStyleSheet(f"color: {'#f5b942' if dark else '#9a5b00'};")
 
     # --- Opening a picture ----------------------------------------------------
 
@@ -569,7 +607,7 @@ class ImageImportDialog(QDialog):
 
     def _band_of(self, frame: im.Box, box: im.Box) -> _Band:
         ticks = im.find_ticks(self._image.rgb, frame, AXIS_FREQUENCY, background=self._background)
-        return _Band(frame, box, ticks, _ends(ticks))
+        return _Band(frame, box, ticks, _places(ticks, box, AXIS_FREQUENCY))
 
     def _use_area(self, area: im.PlotArea | None) -> None:
         """One plot area with everything that is found around it."""
@@ -578,15 +616,15 @@ class ImageImportDialog(QDialog):
         self._guessed = False
         self._bands = [] if area is None else [self._band_of(area.frame, area.data)]
         self._find_time_ticks()
-        times, values = _ends(self._time_ticks), _ends(self._bar_ticks)
+        times, values = self._time_places(), _ends(self._bar_ticks)
         guess = None
         if area is not None:
             guess = im.guess_quicklook(self._image, area, self._time_ticks, self._bar_ticks)
         unit = ""
         if guess is not None:
-            times = [(pixel, im.format_clock(value)) for (pixel, _text), value in zip(times, guess.times)]
+            times = [point._replace(text=im.format_clock(value)) for point, value in zip(times, guess.times)]
             if guess.bar is not None:
-                values = [(pixel, f"{value:g}") for (pixel, _text), value in zip(values, guess.bar)]
+                values = [point._replace(text=f"{value:g}") for point, value in zip(values, guess.bar)]
                 unit = "dB"
             self._guessed = True
         self._filling = True
@@ -599,12 +637,34 @@ class ImageImportDialog(QDialog):
         self._show_band()
         self._changed()
 
+    def _lowest(self) -> _Band:
+        """Stacked bands share the time axis under the lowest one."""
+        return max(self._bands, key=lambda band: band.frame.y1)
+
     def _find_time_ticks(self) -> None:
         self._time_ticks = im.Ticks()
         if self._bands:
-            # Stacked bands share the time axis under the lowest one.
-            lowest = max(self._bands, key=lambda band: band.frame.y1)
-            self._time_ticks = im.find_ticks(self._image.rgb, lowest.frame, AXIS_TIME, background=self._background)
+            frame = self._lowest().frame
+            self._time_ticks = im.find_ticks(self._image.rgb, frame, AXIS_TIME, background=self._background)
+
+    def _time_places(self) -> list[AxisPlace]:
+        return _places(self._time_ticks, self._lowest().box, AXIS_TIME) if self._bands else []
+
+    def _renew_time_places(self) -> None:
+        """Look for the time axis again; times that are typed keep their places."""
+        self._find_time_ticks()
+        if not any(point.text for point in self.time_points.points()):
+            self.time_points.set_points(self._time_places())
+
+    def _set_band_box(self, band: _Band, box: im.Box) -> None:
+        """Move the data area, and with it the points that stand for its edges."""
+        if band is self._lowest():
+            times = self.time_points.points()
+            moved = _moved(times, band.box, box, AXIS_TIME)
+            if moved != times:
+                self.time_points.set_points(moved)
+        band.points = _moved(band.points, band.box, box, AXIS_FREQUENCY)
+        band.box = box
 
     def _find_colours(self) -> None:
         """What the colours can be read from, and the likeliest choice."""
@@ -698,7 +758,7 @@ class ImageImportDialog(QDialog):
 
     def _box_edited(self, kind: str, index: int, box: im.Box) -> None:
         if kind == KIND_BAND and index < len(self._bands):
-            self._bands[index].box = box
+            self._set_band_box(self._bands[index], box)
             self._current = index
             self._show_band()
         elif kind == KIND_EXCLUDED and index < len(self._excluded):
@@ -714,14 +774,13 @@ class ImageImportDialog(QDialog):
             found = self._detected_at(box)
             frame = found.frame if found is not None else box
             if self._bands:
-                old = self._bands[self._current]
-                old.frame, old.box = frame, box
-                old.ticks = im.find_ticks(self._image.rgb, frame, AXIS_FREQUENCY, background=self._background)
-                if not old.points:
-                    old.points = _ends(old.ticks)
-                self._find_time_ticks()
-                if not self.time_points.points():
-                    self.time_points.set_points(_ends(self._time_ticks))
+                band = self._bands[self._current]
+                self._set_band_box(band, box)
+                band.frame = frame
+                band.ticks = im.find_ticks(self._image.rgb, frame, AXIS_FREQUENCY, background=self._background)
+                if not any(point.text for point in band.points):
+                    band.points = _places(band.ticks, box, AXIS_FREQUENCY)
+                self._renew_time_places()
                 self._show_band()
             else:
                 self._use_area(im.PlotArea(frame, box))
@@ -736,6 +795,9 @@ class ImageImportDialog(QDialog):
             self.bar_points.set_points(_ends(self._bar_ticks))
             self.colour_combo.setCurrentIndex(self.colour_combo.findData(im.COLOURS_BAR))
         self._changed()
+        if mode == DRAW_AREA:
+            # The values at the axes come next, and nothing else says so.
+            self._go_to_missing()
 
     def _detected_at(self, box: im.Box) -> im.PlotArea | None:
         """The detected plot that a hand-drawn box means."""
@@ -767,14 +829,14 @@ class ImageImportDialog(QDialog):
         band.scale = self._bands[0].scale if self._bands else im.SCALE_LINEAR
         self._bands.append(band)
         self._current = len(self._bands) - 1
-        self._find_time_ticks()
+        self._renew_time_places()
         self._show_band()
 
     def _remove_band(self, _checked: bool = False) -> None:
         if len(self._bands) > 1:
             self._bands.pop(self._current)
             self._current = max(0, self._current - 1)
-            self._find_time_ticks()
+            self._renew_time_places()
             self._show_band()
             self._changed()
 
@@ -810,7 +872,11 @@ class ImageImportDialog(QDialog):
         self._changed()
 
     def _time_kind_changed(self, _index: int = 0) -> None:
-        self.time_points.set_placeholder("HH:MM:SS" if self.time_kind_combo.currentData() else "")
+        self.time_points.set_placeholder("HH:MM:SS" if self.time_kind_combo.currentData() else "s")
+        self._changed()
+
+    def _frequency_unit_changed(self, _index: int = 0) -> None:
+        self.frequency_points.set_placeholder(self.frequency_unit_combo.currentData())
         self._changed()
 
     def _colours_chosen(self, _index: int = 0) -> None:
@@ -819,7 +885,7 @@ class ImageImportDialog(QDialog):
     def _time_axis_points(self) -> tuple[im.AxisPoint, ...]:
         clock = bool(self.time_kind_combo.currentData())
         points = []
-        for pixel, text in self.time_points.points():
+        for pixel, text, _edge in self.time_points.points():
             if text:
                 points.append(im.AxisPoint(pixel, im.parse_clock(text) if clock else _number(text)))
         if len(points) < 2:
@@ -828,7 +894,7 @@ class ImageImportDialog(QDialog):
 
     def _frequency_axis_points(self, band: _Band) -> tuple[im.AxisPoint, ...]:
         factor = FREQUENCY_UNITS[self.frequency_unit_combo.currentData()]
-        points = [im.AxisPoint(pixel, _number(text) * factor) for pixel, text in band.points if text]
+        points = [im.AxisPoint(pixel, _number(text) * factor) for pixel, text, _edge in band.points if text]
         if len(points) < 2:
             if len(self._bands) > 1:
                 raise _Waiting(
@@ -851,7 +917,7 @@ class ImageImportDialog(QDialog):
             return im.ColourScale(kind, "Brightness", reverse=reverse)
         if self._bar is None:
             raise _Waiting(tr("Draw a box over the colour bar, or read the intensity from something else."))
-        points = [im.AxisPoint(pixel, _number(text)) for pixel, text in self.bar_points.points() if text]
+        points = [im.AxisPoint(pixel, _number(text)) for pixel, text, _edge in self.bar_points.points() if text]
         low = high = None
         if len(points) >= 2:
             low, high = im.bar_end_values(self._bar, points)
@@ -869,23 +935,74 @@ class ImageImportDialog(QDialog):
             raise _Waiting(tr("Give the date as YYYY-MM-DD, or leave it empty.")) from None
 
     def import_settings(self) -> im.ImageImportSettings:
-        """The settings as they stand; raises when something is missing or wrong."""
+        """The settings as they stand; raises with everything that is missing or wrong."""
         if self._image is None:
             raise _Waiting(tr("Open an image first."))
         if not self._bands:
-            raise _Waiting(tr("No plot was found. Press Draw Area and drag a box over the data."))
+            raise _Waiting(tr("No plot was found. Press Draw Area and drag a box over the data."), _AREA)
+        texts, places = [], []
+
+        def part(place, make):
+            try:
+                return make()
+            except (_Waiting, im.ImageSpectrumError) as exc:
+                text = _message(exc)
+                if text not in texts:
+                    texts.append(text)
+                places.append(place)
+
+        def axis(points, scale=im.SCALE_LINEAR):
+            im.fit_axis(points, scale)
+            return points
+
+        times = part((AXIS_TIME, 0), lambda: axis(self._time_axis_points()))
+        bands = tuple(
+            im.FrequencyBand(
+                band.box, part((AXIS_FREQUENCY, index), lambda: axis(self._frequency_axis_points(band), band.scale)), band.scale
+            )
+            for index, band in enumerate(self._bands)
+        )
+        colours = part((_COLOURS, 0), self._colour_scale)
+        observed_on = part((_DATE, 0), self._observed_on)
+        if places:
+            raise _Waiting(joined(" ", texts), *places[0])
         return im.ImageImportSettings(
-            bands=tuple(
-                im.FrequencyBand(band.box, self._frequency_axis_points(band), band.scale) for band in self._bands
-            ),
-            time_points=self._time_axis_points(),
-            colours=self._colour_scale(),
+            bands=bands,
+            time_points=times,
+            colours=colours,
             excluded=tuple(self._excluded),
             clock_times=bool(self.time_kind_combo.currentData()),
             station=self.station_edit.text().strip(),
             focus_code=im.hints_from_name(self._image.name).focus_code,
-            observed_on=self._observed_on(),
+            observed_on=observed_on,
         )
+
+    def _go_to_missing(self) -> None:
+        """Put the cursor where the next thing has to be typed or drawn."""
+        try:
+            self.import_settings()
+            return
+        except _Waiting as exc:
+            place, band = exc.place, exc.band
+        if place == AXIS_FREQUENCY and band != self._current:
+            self._band_chosen(band)
+        target = {
+            _AREA: self.draw_area_button,
+            AXIS_TIME: self.time_points.open_field() or self.add_time_button,
+            AXIS_FREQUENCY: self.frequency_points.open_field() or self.add_frequency_button,
+            _COLOURS: self.draw_bar_button,
+            _DATE: self.date_edit,
+        }.get(place)
+        if target is not None:
+            set_group_expanded(target, True)
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
+            self._show_field.start()
+
+    def _show_focused_field(self) -> None:
+        # Later, when new rows and an opened section have their places.
+        field_ = self.focusWidget()
+        if field_ is not None and self.side_panel.widget().isAncestorOf(field_):
+            self.side_panel.ensureWidgetVisible(field_)
 
     # --- Showing the state ----------------------------------------------------
 
@@ -914,7 +1031,7 @@ class ImageImportDialog(QDialog):
         for widget in (self.draw_bar_button, self.bar_points, self.unit_row):
             widget.setVisible(there and bar)
         self.add_bar_button.setVisible(there and bar and self._bar is not None)
-        values = sum(1 for _pixel, text in self.bar_points.points() if text)
+        values = sum(1 for point in self.bar_points.points() if point.text)
         self.bar_note.setVisible(there and bar and values < 2)
         self.reverse_check.setVisible(there and not (bar and values >= 2))
         for widget in (
@@ -1045,7 +1162,7 @@ class ImageImportDialog(QDialog):
         try:
             settings = self.import_settings()
         except (_Waiting, im.ImageSpectrumError) as exc:
-            self._set_result(None, str(exc) if isinstance(exc, _Waiting) else backend_text(str(exc)))
+            self._set_result(None, _message(exc))
             return
         if self._spectrum is not None and self._spectrum.settings == settings and not self._problem:
             return
@@ -1126,7 +1243,9 @@ class ImageImportDialog(QDialog):
 
     def _show_result(self) -> None:
         spectrum = self._spectrum if not self._problem else None
-        self.convert_button.setEnabled(spectrum is not None)
+        # Always active with an image: pressed too early, it leads to what is missing.
+        self.convert_button.setEnabled(self._image is not None)
+        self.need_label.setText(self._problem if self._image is not None else "")
         lines: list[str] = []
         warnings: list[str] = []
         self.colour_label.setText("")
@@ -1240,11 +1359,12 @@ class ImageImportDialog(QDialog):
                     "frame": place(band.frame),
                     "box": place(band.box),
                     "scale": band.scale,
-                    "points": [[(pixel + 0.5) / height, text] for pixel, text in band.points],
+                    "points": [[(pixel + 0.5) / height, text, edge] for pixel, text, edge in band.points],
                 }
                 for band in self._bands
             ],
-            "times": [(pixel + 0.5) / width for pixel, _text in self.time_points.points()],
+            "times": [(point.pixel + 0.5) / width for point in self.time_points.points()],
+            "time_edges": [point.edge for point in self.time_points.points()],
             "clock": bool(self.time_kind_combo.currentData()),
             "frequency_unit": self.frequency_unit_combo.currentData(),
             "excluded": [place(box) for box in self._excluded],
@@ -1254,7 +1374,7 @@ class ImageImportDialog(QDialog):
             "bar": None if self._bar is None else {
                 "box": place(self._bar.box),
                 "vertical": self._bar.vertical,
-                "points": [[(pixel + 0.5) / along, text] for pixel, text in self.bar_points.points()],
+                "points": [[(point.pixel + 0.5) / along, point.text] for point in self.bar_points.points()],
             },
             "unit": self.unit_edit.text().strip(),
             "station": self.station_edit.text().strip(),
@@ -1275,10 +1395,16 @@ class ImageImportDialog(QDialog):
             for raw in layout["bands"]:
                 frame = box(raw["frame"])
                 ticks = im.find_ticks(self._image.rgb, frame, AXIS_FREQUENCY, background=self._background)
-                points = [(float(where) * height - 0.5, str(text)) for where, text in raw["points"]]
+                # Layouts saved before places could stand for an edge have no third entry.
+                points = [
+                    AxisPlace(float(where) * height - 0.5, str(text), str(edge[0]) if edge else "")
+                    for where, text, *edge in raw["points"]
+                ]
                 scale = im.SCALE_LOG if raw.get("scale") == im.SCALE_LOG else im.SCALE_LINEAR
-                bands.append(_Band(frame, box(raw["box"]), ticks, points, scale))
-            times = [float(where) * width - 0.5 for where in layout["times"]]
+                area = box(raw["box"])
+                bands.append(_Band(frame, area, ticks, _moved(points, area, area, AXIS_FREQUENCY), scale))
+            edges = layout.get("time_edges") or [""] * len(layout["times"])
+            times = [AxisPlace(float(where) * width - 0.5, "", str(edge)) for where, edge in zip(layout["times"], edges)]
             excluded = [box(values) for values in layout.get("excluded") or ()]
             bar, bar_points = None, []
             if layout.get("bar"):
@@ -1294,15 +1420,16 @@ class ImageImportDialog(QDialog):
 
         # Times that were filled in from the file name stay when the ticks are the same.
         typed = self.time_points.points()
-        same = len(typed) == len(times) and all(abs(a - b) <= 2.0 for (a, _text), b in zip(typed, times))
+        same = len(typed) == len(times) and all(abs(a.pixel - b.pixel) <= 2.0 for a, b in zip(typed, times))
         self._bands, self._current, self._excluded = bands, 0, excluded
+        times = _moved(times, self._lowest().box, self._lowest().box, AXIS_TIME)
         self._bar = bar
         self._bar_ticks = self._ticks_of_bar()
         self._find_time_ticks()
         self._find_colours()
         self._filling = True
         if not same:
-            self.time_points.set_points([(pixel, "") for pixel in times])
+            self.time_points.set_points(times)
             self._guessed = False
         self.time_kind_combo.setCurrentIndex(0 if layout.get("clock", True) else 1)
         self.frequency_unit_combo.setCurrentIndex(max(0, self.frequency_unit_combo.findData(layout.get("frequency_unit"))))
@@ -1344,7 +1471,7 @@ class ImageImportDialog(QDialog):
             if self._spectrum is None or self._problem or self._spectrum.settings != settings:
                 self._set_result(im.convert_image(self._image, settings), "")
         except (_Waiting, im.ImageSpectrumError) as exc:
-            self._set_result(None, str(exc) if isinstance(exc, _Waiting) else backend_text(str(exc)))
+            self._set_result(None, _message(exc))
         return self._spectrum
 
     def convert_and_open(self, _checked: bool = False) -> bool:
@@ -1355,6 +1482,7 @@ class ImageImportDialog(QDialog):
         finally:
             QApplication.restoreOverrideCursor()
         if spectrum is None:
+            self._go_to_missing()
             return False
         path = self.output_path()
         if os.path.basename(path) != os.path.basename(path).strip(". ") or not os.path.basename(path):
@@ -1381,6 +1509,7 @@ class ImageImportDialog(QDialog):
 
     def _stop_preview(self) -> None:
         self._delay.stop()
+        self._show_field.stop()
         self._again = False
         if self._thread is not None:
             thread, self._thread = self._thread, None
@@ -1398,14 +1527,18 @@ class ImageImportDialog(QDialog):
 
 
 class _Waiting(Exception):
-    """Something still has to be typed or drawn; the text says what."""
+    """Something still has to be typed or drawn; the text says what, and ``place`` where."""
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, place: str = "", band: int = 0):
         super().__init__(text)
-        self.text = text
+        self.text, self.place, self.band = text, place, band
 
     def __str__(self) -> str:
         return self.text
+
+
+def _message(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, _Waiting) else backend_text(str(exc))
 
 
 def _documents() -> str:
@@ -1422,9 +1555,37 @@ def _number(text: str) -> float:
     return value
 
 
-def _ends(ticks: im.Ticks) -> list[tuple[float, str]]:
+def _ends(ticks: im.Ticks) -> list[AxisPlace]:
     """The first and the last major tick, whose labels the user types."""
-    return [(ticks.major[0], ""), (ticks.major[-1], "")] if len(ticks.major) >= 2 else []
+    return [AxisPlace(ticks.major[0]), AxisPlace(ticks.major[-1])] if len(ticks.major) >= 2 else []
+
+
+def _edges(box: im.Box, axis: str) -> dict[str, float]:
+    """Where the data begin and end along an axis. Pixel numbers mean the middle of a pixel."""
+    if axis == AXIS_TIME:
+        return {"left": box.x0 - 0.5, "right": box.x1 - 0.5}
+    return {"top": box.y0 - 0.5, "bottom": box.y1 - 0.5}
+
+
+def _edge_name(edge: str) -> str:
+    return {
+        "left": tr("Left edge"), "right": tr("Right edge"), "top": tr("Top edge"), "bottom": tr("Bottom edge"),
+    }.get(edge, "")
+
+
+def _places(ticks: im.Ticks, box: im.Box, axis: str) -> list[AxisPlace]:
+    """Two places to type values for: ticks, or the edges of the data where no ticks were found."""
+    return _ends(ticks) or [AxisPlace(pixel, "", edge) for edge, pixel in _edges(box, axis).items()]
+
+
+def _moved(points, old: im.Box, new: im.Box, axis: str) -> list[AxisPlace]:
+    """The points after the data area changed: those at its edges stay at its edges."""
+    before, after = _edges(old, axis), _edges(new, axis)
+    return [
+        point._replace(pixel=after[point.edge]) if point.edge in after and abs(point.pixel - before[point.edge]) < 1.0
+        else point
+        for point in points
+    ]
 
 
 def _nearest_tick(ticks: im.Ticks, pixel: float, reach: float) -> float:
@@ -1438,13 +1599,13 @@ def _nearest_tick(ticks: im.Ticks, pixel: float, reach: float) -> float:
 
 def _markers(axis, letter, ticks, points, box, value_text, *, vertical_bar: bool = True) -> list[Marker]:
     """Ticks with their values, and the numbered points in place of the ticks under them."""
-    named = [pixel for pixel, _text in points]
+    named = [point.pixel for point in points]
     out = [
         Marker(axis, pixel, box, value_text(pixel), "", vertical_bar)
         for pixel in ticks.major
         if not any(abs(pixel - other) < 3.0 for other in named)
     ]
-    out += [Marker(axis, pixel, box, text, f"{letter}{index + 1}", vertical_bar) for index, (pixel, text) in enumerate(points)]
+    out += [Marker(axis, point.pixel, box, point.text, f"{letter}{index + 1}", vertical_bar) for index, point in enumerate(points)]
     return out
 
 

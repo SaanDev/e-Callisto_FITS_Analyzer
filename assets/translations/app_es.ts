@@ -11605,6 +11605,22 @@ Export an animated GIF instead?</source>
         <translation>«{text}» no es un número.</translation>
     </message>
     <message>
+        <source>Left edge</source>
+        <translation>Borde izquierdo</translation>
+    </message>
+    <message>
+        <source>Right edge</source>
+        <translation>Borde derecho</translation>
+    </message>
+    <message>
+        <source>Top edge</source>
+        <translation>Borde superior</translation>
+    </message>
+    <message>
+        <source>Bottom edge</source>
+        <translation>Borde inferior</translation>
+    </message>
+    <message>
         <source>Hour</source>
         <translation>Hora</translation>
     </message>

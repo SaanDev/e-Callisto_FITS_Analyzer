@@ -28,9 +28,10 @@ from src.backend.radio.image_picks import ImagePicks
 from src.ui.app.gui_workers import BatchProcessWorker
 from src.ui.app.main_window import MainWindow
 from src.ui.radio import image_layouts
-from src.ui.radio.dialogs.image_import_dialog import DRAW_EXCLUDED, ImageImportDialog
+from src.ui.radio.dialogs.image_import_dialog import DRAW_AREA, DRAW_EXCLUDED, ImageImportDialog
 from src.ui.radio.dialogs.type_ii_band_splitting_dialog import TypeIIBandSplittingDialog
 from src.ui.radio.image_notes import image_point_notes
+from src.ui.widgets.collapsible_sections import is_group_expanded, set_group_expanded
 from tests.backend.test_backend_image_picks import FREQS, TIMES, lane, source
 from tests.backend.test_backend_image_spectrum import START, burst, draw, grid, two_bands, visible
 from tests.helpers.learmonth import write_test_callisto_fit
@@ -132,15 +133,104 @@ def test_nothing_can_be_converted_until_the_axes_have_values(tmp_path):
     dialog = ImageImportDialog(path)
     try:
         assert dialog.convert_now() is None
-        assert not dialog.convert_button.isEnabled()
+        # The button stays active; pressed too early it says what is missing and goes there.
+        assert dialog.convert_button.isEnabled()
+        assert "times" in dialog.need_label.text() and "frequencies" in dialog.need_label.text()
+        set_group_expanded(dialog.time_points, False)
+        dialog.convert_button.click()
+        assert is_group_expanded(dialog.time_points)
+        assert dialog.focusWidget() is dialog.time_points._edits[0]
+        assert not list(tmp_path.glob("*.fit"))
+        _fill_in(dialog, axes)
+        dialog.frequency_points._edits[1].setText("")
+        dialog.convert_button.click()
+        assert dialog.focusWidget() is dialog.frequency_points._edits[1]
         _fill_in(dialog, axes)
         dialog.date_edit.setText("2020-13-01")
         assert dialog.convert_now() is None
+        assert "YYYY-MM-DD" in dialog.need_label.text()
         dialog.date_edit.setText("")
         assert dialog.convert_now() is not None
-        assert dialog.convert_button.isEnabled()
+        assert dialog.convert_button.isEnabled() and not dialog.need_label.text()
         assert dialog.spectrum().unit == "sfu"
         assert dialog.output_path().endswith("_img.fit")
+    finally:
+        dialog.close()
+
+
+def _bare_picture(path):
+    """Only the colours of a spectrum, as in a screenshot cut to the data."""
+    source_path, _axes = _picture(path.with_name("whole.png"))
+    image = im.load_image(source_path)
+    box = im.find_plot_areas(image.rgb)[0].data
+    Image.fromarray(image.rgb[box.y0 : box.y1, box.x0 : box.x1]).save(path)
+    return str(path)
+
+
+def test_an_area_drawn_by_hand_without_ticks_gets_values_at_its_edges(window, tmp_path):
+    window.open_image_import(path=_bare_picture(tmp_path / "bare.png"))
+    dialog = window._image_import_dialog
+    height, width = dialog._image.rgb.shape[:2]
+    dialog._begin(DRAW_AREA)
+    dialog._box_drawn(im.Box(4, 4, width - 4, height - 4))
+    # There is something to type in, and the cursor is there.
+    assert [point.edge for point in dialog.time_points.points()] == ["left", "right"]
+    assert [point.edge for point in dialog.frequency_points.points()] == ["top", "bottom"]
+    assert dialog.focusWidget() is dialog.time_points._edits[0]
+    assert "Left edge" in dialog.time_points._edits[0].placeholderText()
+    _type(dialog.time_points, "06:15", "06:30")
+    _type(dialog.frequency_points, 80, 20)
+    # A corrected edge takes its value along; the pixels are counted from their middle.
+    dialog._box_edited("band", 0, im.Box(10, 6, width - 4, height - 4))
+    assert dialog.time_points.points()[0] == (9.5, "06:15", "left")
+    assert dialog.frequency_points.points()[0] == (5.5, "80", "top")
+    assert dialog.convert_and_open()
+    _flush()
+    step = 60.0 / (height - 10)
+    assert window.freqs[0] == pytest.approx(80.0 - 0.5 * step, abs=1e-3)
+    assert window.freqs[-1] == pytest.approx(20.0 + 0.5 * step, abs=1e-3)
+    assert window.ut_start_sec == pytest.approx(6.25 * 3600 + 450.0 / (width - 14), abs=0.01)
+
+
+def test_ticks_of_a_wrong_plot_are_dropped_when_the_area_is_drawn(tmp_path):
+    _app()
+    path, _axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+    try:
+        before = dialog.frequency_points.points()
+        dialog._begin(DRAW_AREA)
+        dialog._box_drawn(im.Box(200, 100, 320, 160))
+        after = dialog.frequency_points.points()
+        assert after != before and all(100 - 1 <= point.pixel <= 160 for point in after)
+        # A typed value keeps its place in the picture.
+        dialog.frequency_points._edits[0].setText("70")
+        kept = dialog.frequency_points.points()[0]
+        dialog._begin(DRAW_AREA)
+        dialog._box_drawn(im.Box(210, 100, 330, 160))
+        assert dialog.frequency_points.points()[0] == kept
+    finally:
+        dialog.close()
+
+
+def test_a_layout_remembers_which_points_are_edges(tmp_path, monkeypatch):
+    _app()
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("Bare", True)))
+    path = _bare_picture(tmp_path / "bare.png")
+    dialog = ImageImportDialog(path)
+    try:
+        height, width = dialog._image.rgb.shape[:2]
+        dialog._begin(DRAW_AREA)
+        dialog._box_drawn(im.Box(4, 4, width - 4, height - 4))
+        _type(dialog.frequency_points, 80, 20)
+        state = dialog.layout_state()
+        assert dialog._apply_layout(state)
+        assert [point.edge for point in dialog.time_points.points()] == ["left", "right"]
+        assert dialog.frequency_points.points() == [(3.5, "80", "top"), (height - 4.5, "20", "bottom")]
+        # A layout from before there were edges still opens.
+        state.pop("time_edges")
+        state["bands"][0]["points"] = [entry[:2] for entry in state["bands"][0]["points"]]
+        assert dialog._apply_layout(state)
+        assert [point.text for point in dialog.frequency_points.points()] == ["80", "20"]
     finally:
         dialog.close()
 
@@ -234,7 +324,7 @@ def test_a_layout_fills_in_the_next_picture(tmp_path, monkeypatch):
         again.layout_combo.setCurrentIndex(again.layout_combo.findData("Demo"))
         assert again.open_path(_picture(tmp_path / "second.png")[0])
         # Only the times are asked for; the labels of the first picture are not kept.
-        assert [text for _pixel, text in again.time_points.points()] == ["", ""]
+        assert [point.text for point in again.time_points.points()] == ["", ""]
         times = visible(axes.get_xticks(), axes.get_xlim())
         _type(again.time_points, im.format_clock(START + times[0]), im.format_clock(START + times[-1]))
         spectrum = again.convert_now()

@@ -293,7 +293,7 @@ For observations that exist only as a picture, choose **File → Import from Ima
 3. **Intensity:** use the colour bar, the palette, a known colormap or the brightness. With two values from the colour bar the data have its unit; otherwise the intensity is relative, from 0 to 255.
 4. **Observation:** give the station and the date. Without a date, the GOES, CME and other event tools stay off.
 
-**Convert and Open** writes a FITS file beside the picture and opens it. **Save Layout…** keeps the settings for the next picture of the same kind.
+**Convert and Open** writes a FITS file beside the picture and opens it. It needs two values for each axis; the line beside the button says what is still missing. **Save Layout…** keeps the settings for the next picture of the same kind.
 
 These files are marked as read from an image in the title, the header and the reports. dB, Median (dB) and archive stepping are off for them, and they cannot be combined with files from a receiver.
 
