@@ -51,18 +51,25 @@ from src.ui.common.backend_texts import backend_text
 from src.ui.common.i18n import joined, plural, tr
 from src.ui.solar.sunpy_plot_window import SunPyPlotCanvas
 
-#: Threads still running, kept alive independently of the widget that started
-#: them. A QThread destroyed while running aborts the process, and Python is free
-#: to collect a widget's attributes the moment the widget goes away.
-_LIVE_THREADS: set = set()
+#: Threads still running, each with its worker, kept alive independently of the
+#: widget that started them. A QThread destroyed while running aborts the process,
+#: and Python is free to collect a widget's attributes the moment the widget goes away.
+_LIVE_THREADS: dict[QThread, QObject] = {}
 
 
-def _track_thread(thread: Any) -> None:
-    _LIVE_THREADS.add(thread)
+def _track_thread(thread: QThread, worker: QObject) -> None:
+    _LIVE_THREADS[thread] = worker
 
 
-def _forget_thread(thread: Any) -> None:
-    _LIVE_THREADS.discard(thread)
+def _release_thread(thread: QThread) -> None:
+    """Free a finished thread and its worker, on the GUI thread.
+
+    ``finished`` is emitted while the OS thread is still winding down, so join it
+    first. Only then may the last reference to the worker go.
+    """
+    thread.wait()
+    _LIVE_THREADS.pop(thread, None)
+    thread.deleteLater()
 
 
 #: Colormaps offered per panel. Grey first: it is the default for every load.
@@ -1042,12 +1049,18 @@ class GCSViewpointPanel(QWidget):
     def _launch(self, worker: QObject) -> None:
         """Start ``worker`` on its own thread, wired to clean itself up.
 
-        The thread is deliberately **not** parented to this widget, and nothing
-        ever calls ``deleteLater`` on it directly. Qt aborts the process if a
-        QThread is destroyed while still running, and a download blocks inside
+        The thread is deliberately **not** parented to this widget, and only
+        ``_release_thread`` ever calls ``deleteLater`` on it. Qt aborts the process
+        if a QThread is destroyed while still running, and a download blocks inside
         ``run()`` for far longer than any timeout worth waiting out. The thread's
         own ``finished`` signal drives the deletion, which by definition only
         fires once ``run()`` has returned.
+
+        ``finished`` has that one connection on purpose. Each connection is a
+        separate delivery: with ``thread.deleteLater`` as one of them, the GUI
+        thread could destroy the thread before the next was posted, and Qt then
+        drops it. ``worker.deleteLater`` would delete the worker on its own thread
+        while the GUI thread lets go of it, which crashes.
         """
         thread = QThread()
         worker.moveToThread(thread)
@@ -1056,10 +1069,8 @@ class GCSViewpointPanel(QWidget):
             signal = getattr(worker, name, None)
             if signal is not None and hasattr(signal, "connect"):
                 signal.connect(thread.quit)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
-        thread.finished.connect(lambda t=thread: _forget_thread(t))
-        _track_thread(thread)
+        thread.finished.connect(lambda t=thread: _release_thread(t))
+        _track_thread(thread, worker)
         self._thread = thread
         self._worker = worker
         thread.start()

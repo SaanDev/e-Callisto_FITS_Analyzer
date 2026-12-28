@@ -910,6 +910,38 @@ def test_finished_threads_are_released_from_the_registry(window):
     assert len(panel_module._LIVE_THREADS) == before
 
 
+class _QuickWorker(QObject):
+    """Finishes at once, so the GUI thread is busy with it while its thread still ends."""
+
+    finished = Signal()
+
+    @Slot()
+    def run(self):
+        self.finished.emit()
+
+
+def test_every_finished_thread_is_released_however_fast_it_ends(window):
+    """The GUI thread can handle one delivery of ``finished`` before the ending
+    thread posts the next. Deleting the thread in the first lost the second, and
+    the thread stayed in the registry for good (up to 1 launch in 10). The loop
+    only sees that when the timing is right, so the single delivery is checked too."""
+    import time
+
+    from PySide6.QtCore import SIGNAL
+
+    import src.ui.gcs.gcs_viewpoint_panel as panel_module
+
+    before = len(panel_module._LIVE_THREADS)
+    panel = window.panels[0]
+    for _ in range(200):
+        panel._launch(_QuickWorker())
+        assert panel._thread.receivers(SIGNAL("finished()")) == 1
+        deadline = time.time() + 5.0
+        while time.time() < deadline and len(panel_module._LIVE_THREADS) > before:
+            _flush(1)
+        assert len(panel_module._LIVE_THREADS) == before
+
+
 def test_a_worker_thread_is_not_parented_to_the_widget(window):
     """A QThread parented to a widget is destroyed with it — while still running."""
     panel = window.panels[0]
