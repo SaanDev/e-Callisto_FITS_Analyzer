@@ -1084,7 +1084,7 @@ impl TypeIIWindow {
     }
 
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Vec<WindowEvent> {
-        qt::with_app_style(|| self.contents(ui, p));
+        self.contents(ui, p);
         std::mem::take(&mut self.events)
     }
 

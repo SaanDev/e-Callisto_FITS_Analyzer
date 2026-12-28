@@ -346,7 +346,7 @@ pub struct LiteApp {
     /// Multi-Station Comparison (also the downloader's Compare).
     pub comparison: Option<crate::tools::comparison::ComparisonWindow>,
     commands: Vec<Command>,
-    applied_theme: Option<(bool, bool)>,
+    applied_theme: Option<bool>,
     frames: u64,
 }
 
@@ -478,7 +478,7 @@ impl LiteApp {
 
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
         let os_dark = self.os_dark_override.unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
-        Palette::new(self.settings.theme_mode.is_dark(os_dark), os_dark)
+        Palette::new(self.settings.theme_mode.is_dark(os_dark))
     }
 
     /// `CALLISTO_LITE_TRACE_STARTUP=<file>`: write how long the first
@@ -1591,7 +1591,7 @@ Please choose another folder such as Documents or Desktop."
         }
         let visual = self.session.batch_env().visual;
         // The window takes the theme from its first frame on.
-        let dark = self.applied_theme.is_some_and(|t| t.0);
+        let dark = self.applied_theme == Some(true);
         self.comparison = Some(crate::tools::comparison::ComparisonWindow::new(&initial, Some(&visual), dark));
     }
 
@@ -1838,11 +1838,10 @@ impl eframe::App for LiteApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let palette = self.palette(&ctx);
-        let key = (palette.dark, palette.qt_window == Palette::new(false, true).qt_window);
-        if self.applied_theme != Some(key) {
+        if self.applied_theme != Some(palette.dark) {
             ctx.set_theme(if palette.dark { egui::Theme::Dark } else { egui::Theme::Light });
             palette.apply(&ctx);
-            self.applied_theme = Some(key);
+            self.applied_theme = Some(palette.dark);
         }
         let mut families = self.session.annotation_font_families();
         // The Type II graph settings' font family, while the window is open.

@@ -259,8 +259,8 @@ pub fn push_button(ui: &Ui, rect: Rect, id: Id, label: &str, kind: ButtonKind, e
     resp
 }
 
-/// The app-wide `QPushButton` (`AppTheme._modern_qss`): 32 px content,
-/// 6×13 px padding, 1 px border, radius 10. Dialog buttons use it.
+/// The app-wide `QPushButton` (see `qt::BUTTON_H`), its text made to fit.
+/// Dialogs that place their buttons themselves use it.
 pub fn dialog_button(ui: &Ui, rect: Rect, id: Id, label: &str, enabled: bool, p: &Palette) -> Response {
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     let fill = if !enabled {
@@ -272,7 +272,8 @@ pub fn dialog_button(ui: &Ui, rect: Rect, id: Id, label: &str, enabled: bool, p:
     } else {
         p.surface_bg
     };
-    qt_box(ui, rect, 10.0, fill, p.border);
+    let border = if resp.has_focus() && enabled { p.accent } else { p.border };
+    qt_box(ui, rect, super::qt::BUTTON_RADIUS, fill, border);
     let px = fitting_px(ui, label, rect.width() - 12.0, 12.0, Weight::Regular);
     text_center(ui, rect.center(), label, px, Weight::Regular, if enabled { p.text } else { p.disabled });
     resp
@@ -280,11 +281,39 @@ pub fn dialog_button(ui: &Ui, rect: Rect, id: Id, label: &str, enabled: bool, p:
 
 /// A dialog button's width for `label`: text plus padding and border.
 pub fn dialog_button_width(ui: &Ui, label: &str) -> f32 {
-    (text_width(ui, label, 12.0, Weight::Regular) + 2.0 * 13.0 + 2.0).ceil().max(80.0)
+    (text_width(ui, label, 12.0, Weight::Regular) + super::qt::BUTTON_SIDES).ceil().max(80.0)
+}
+
+/// The arrows of a spin box or time edit: 1 when the upper one is clicked,
+/// -1 for the lower one, otherwise 0.
+fn step_arrows(ui: &Ui, rect: Rect, id: Id, enabled: bool, p: &Palette) -> i32 {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let [up, down] = super::qt::step_rects(rect);
+    let (up, down) = (ui.interact(up, id.with("up"), sense), ui.interact(down, id.with("down"), sense));
+    super::qt::step_buttons(ui, rect, [up.hovered() && enabled, down.hovered() && enabled], p);
+    i32::from(up.clicked()) - i32::from(down.clicked())
+}
+
+/// The editable text of a spin box or time edit, left of its arrows.
+fn step_text(ui: &mut Ui, rect: Rect, id: Id, text: &mut String, enabled: bool, color: Color32) -> Response {
+    let field =
+        Rect::from_min_max(pos2(rect.left() + 11.0, rect.top() + 1.0), pos2(rect.right() - 25.0, rect.bottom() - 1.0));
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.put(
+            field,
+            egui::TextEdit::singleline(text)
+                .id(id.with("edit"))
+                .font(ui_font(12.0, Weight::Regular))
+                .frame(egui::Frame::NONE)
+                .vertical_align(egui::Align::Center)
+                .text_color(color),
+        )
+    })
+    .inner
 }
 
 /// The app-wide `QSpinBox` / `QDoubleSpinBox`: an editable value with
-/// up/down buttons (26 px wide) on the right. Returns true when the value changed.
+/// arrows on the right. Returns true when the value changed.
 #[allow(clippy::too_many_arguments)]
 pub fn spin_field(
     ui: &mut Ui,
@@ -299,54 +328,15 @@ pub fn spin_field(
     p: &Palette,
 ) -> bool {
     let before = *value;
-    qt_box(ui, rect, 10.0, if enabled { p.input_bg } else { p.surface_alt }, p.border);
-    let buttons =
-        Rect::from_min_max(pos2(rect.right() - 27.0, rect.top() + 1.0), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
-    let mid = buttons.center().y;
-    let up = Rect::from_min_max(buttons.min, pos2(buttons.right(), mid));
-    let down = Rect::from_min_max(pos2(buttons.left(), mid), buttons.max);
-    for (r, delta, icon_kind, key) in
-        [(up, step, Icon::ChevronUpSmall, "up"), (down, -step, Icon::ChevronDownSmall, "down")]
-    {
-        let resp = ui.interact(r, id.with(key), if enabled { Sense::click() } else { Sense::hover() });
-        let fill = if resp.hovered() && enabled { p.hover } else { p.surface_alt };
-        ui.painter().rect_filled(r, CornerRadius::ZERO, fill);
-        icon(
-            ui,
-            Rect::from_center_size(r.center(), vec2(12.0, 12.0)),
-            icon_kind,
-            p.dark,
-            if enabled { 1.0 } else { 0.4 },
-        );
-        if resp.clicked() {
-            *value += delta;
-        }
-    }
-    let painter = ui.painter();
-    painter.line_segment(
-        [pos2(buttons.left(), buttons.top()), pos2(buttons.left(), buttons.bottom())],
-        Stroke::new(1.0, p.border),
-    );
-    painter.line_segment([pos2(buttons.left(), mid), pos2(buttons.right(), mid)], Stroke::new(1.0, p.border));
+    let focused = ui.memory(|m| m.has_focus(id.with("edit")));
+    super::qt::field_box(ui, rect, focused, enabled, p);
+    *value += step * step_arrows(ui, rect, id, enabled, p) as f64;
 
     // The text: editable, committed on Enter or when focus leaves.
     let text_id = id.with("text");
     let mut text: String =
         ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| format!("{:.*}{suffix}", decimals, *value));
-    let field =
-        Rect::from_min_max(pos2(rect.left() + 9.0, rect.top() + 1.0), pos2(buttons.left() - 2.0, rect.bottom() - 1.0));
-    let resp = ui
-        .add_enabled_ui(enabled, |ui| {
-            ui.put(
-                field,
-                egui::TextEdit::singleline(&mut text)
-                    .font(ui_font(12.0, Weight::Regular))
-                    .frame(egui::Frame::NONE)
-                    .vertical_align(egui::Align::Center)
-                    .text_color(if enabled { p.text } else { p.disabled }),
-            )
-        })
-        .inner;
+    let resp = step_text(ui, rect, id, &mut text, enabled, super::qt::text_color(enabled, p));
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(text_id, text.clone()));
     } else {
@@ -380,46 +370,15 @@ pub fn spin_field(
 /// The app-wide `QTimeEdit` with `HH:mm:ss`: seconds of the day. The
 /// buttons step the hour, as Qt's do before a section is clicked.
 pub fn time_field(ui: &mut Ui, rect: Rect, id: Id, seconds: &mut i64, enabled: bool, p: &Palette) -> bool {
-    let mut hours = (*seconds / 3600) as f64;
     let before = *seconds;
-    qt_box(ui, rect, 10.0, if enabled { p.input_bg } else { p.surface_alt }, p.border);
-    let buttons =
-        Rect::from_min_max(pos2(rect.right() - 27.0, rect.top() + 1.0), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
-    let mid = buttons.center().y;
-    for (r, delta, kind, key) in [
-        (Rect::from_min_max(buttons.min, pos2(buttons.right(), mid)), 1.0, Icon::ChevronUpSmall, "up"),
-        (Rect::from_min_max(pos2(buttons.left(), mid), buttons.max), -1.0, Icon::ChevronDownSmall, "down"),
-    ] {
-        let resp = ui.interact(r, id.with(key), if enabled { Sense::click() } else { Sense::hover() });
-        ui.painter().rect_filled(
-            r,
-            CornerRadius::ZERO,
-            if resp.hovered() && enabled { p.hover } else { p.surface_alt },
-        );
-        icon(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)), kind, p.dark, if enabled { 1.0 } else { 0.4 });
-        if resp.clicked() {
-            hours += delta;
-        }
-    }
-    let new_hours = (hours as i64).rem_euclid(24);
-    *seconds = new_hours * 3600 + seconds.rem_euclid(3600);
+    let focused = ui.memory(|m| m.has_focus(id.with("edit")));
+    super::qt::field_box(ui, rect, focused, enabled, p);
+    let hours = *seconds / 3600 + i64::from(step_arrows(ui, rect, id, enabled, p));
+    *seconds = hours.rem_euclid(24) * 3600 + seconds.rem_euclid(3600);
     let text_id = id.with("text");
     let shown = format!("{:02}:{:02}:{:02}", *seconds / 3600, (*seconds % 3600) / 60, *seconds % 60);
     let mut text: String = ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or(shown);
-    let field =
-        Rect::from_min_max(pos2(rect.left() + 9.0, rect.top() + 1.0), pos2(buttons.left() - 2.0, rect.bottom() - 1.0));
-    let resp = ui
-        .add_enabled_ui(enabled, |ui| {
-            ui.put(
-                field,
-                egui::TextEdit::singleline(&mut text)
-                    .font(ui_font(12.0, Weight::Regular))
-                    .frame(egui::Frame::NONE)
-                    .vertical_align(egui::Align::Center)
-                    .text_color(if enabled { p.text } else { p.disabled }),
-            )
-        })
-        .inner;
+    let resp = step_text(ui, rect, id, &mut text, enabled, super::qt::text_color(enabled, p));
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(text_id, text.clone()));
     } else {
@@ -478,7 +437,7 @@ pub fn line_edit(
     let focused = ui.memory(|m| m.has_focus(id));
     qt_box(ui, rect, 8.0, p.field, if focused { p.card_accent } else { p.hairline });
     let field =
-        Rect::from_min_max(pos2(rect.left() + 9.0, rect.top() + 1.0), pos2(rect.right() - 9.0, rect.bottom() - 1.0));
+        Rect::from_min_max(pos2(rect.left() + 11.0, rect.top() + 1.0), pos2(rect.right() - 11.0, rect.bottom() - 1.0));
     let resp = ui
         .add_enabled_ui(enabled, |ui| {
             ui.put(
@@ -493,8 +452,8 @@ pub fn line_edit(
         })
         .inner;
     if text.is_empty() && !resp.has_focus() {
-        let width = rect.width() - 18.0;
-        text_left_in(ui, rect.left() + 9.0, rect.center().y, width, placeholder, 12.0, Weight::Regular, p.card_muted);
+        let width = rect.width() - 22.0;
+        text_left_in(ui, rect.left() + 11.0, rect.center().y, width, placeholder, 12.0, Weight::Regular, p.card_muted);
     }
     resp.changed()
 }
@@ -513,44 +472,11 @@ pub fn spin_box(
 ) -> bool {
     let before = *value;
     qt_box(ui, rect, 8.0, p.field, p.hairline);
-    let buttons =
-        Rect::from_min_max(pos2(rect.right() - 26.0, rect.top() + 1.0), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
-    let mid = buttons.center().y;
-    for (r, delta, kind, key) in [
-        (Rect::from_min_max(buttons.min, pos2(buttons.right(), mid)), 1, Icon::ChevronUpSmall, "up"),
-        (Rect::from_min_max(pos2(buttons.left(), mid), buttons.max), -1, Icon::ChevronDownSmall, "down"),
-    ] {
-        let resp = ui.interact(r, id.with(key), if enabled { Sense::click() } else { Sense::hover() });
-        if resp.hovered() && enabled {
-            ui.painter().rect_filled(r, CornerRadius::ZERO, p.control_hover);
-        }
-        icon(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)), kind, p.dark, if enabled { 1.0 } else { 0.4 });
-        if resp.clicked() {
-            *value += delta;
-        }
-    }
-    let painter = ui.painter();
-    painter.line_segment(
-        [pos2(buttons.left(), buttons.top()), pos2(buttons.left(), buttons.bottom())],
-        Stroke::new(1.0, p.border),
-    );
-    painter.line_segment([pos2(buttons.left(), mid), pos2(buttons.right(), mid)], Stroke::new(1.0, p.border));
+    *value += step_arrows(ui, rect, id, enabled, p);
     let text_id = id.with("text");
     let mut text: String = ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| value.to_string());
-    let field =
-        Rect::from_min_max(pos2(rect.left() + 10.0, rect.top() + 1.0), pos2(buttons.left() - 2.0, rect.bottom() - 1.0));
-    let resp = ui
-        .add_enabled_ui(enabled, |ui| {
-            ui.put(
-                field,
-                egui::TextEdit::singleline(&mut text)
-                    .font(ui_font(12.0, Weight::Regular))
-                    .frame(egui::Frame::NONE)
-                    .vertical_align(egui::Align::Center)
-                    .text_color(if enabled { p.card_text } else { p.card_muted }),
-            )
-        })
-        .inner;
+    let color = if enabled { p.card_text } else { p.card_muted };
+    let resp = step_text(ui, rect, id, &mut text, enabled, color);
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(text_id, text.clone()));
         if let Ok(v) = text.trim().parse::<i32>()
@@ -570,11 +496,8 @@ pub fn checkbox(ui: &Ui, rect: Rect, id: Id, label: &str, checked: &mut bool, en
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     // `width: 15px` is the content box; the 1 px border makes it 17 px.
     let ind = Rect::from_min_size(pos2(rect.left(), rect.center().y - 8.5), vec2(17.0, 17.0));
-    if *checked {
-        qt_box(ui, ind, 4.0, p.card_accent, p.card_accent);
-    } else {
-        qt_box(ui, ind, 4.0, p.field, p.hairline);
-    }
+    let (fill, line) = if *checked { (p.card_accent, p.card_accent) } else { (p.field, p.hairline) };
+    super::qt::check_square(ui.painter(), ind, super::itemview::Check::from_bool(*checked), fill, line);
     text_left(ui, rect.left() + 24.0, rect.center().y, label, 12.0, Weight::Regular, p.card_text);
     if resp.clicked() {
         *checked = !*checked;
@@ -587,18 +510,9 @@ pub fn checkbox(ui: &Ui, rect: Rect, id: Id, label: &str, checked: &mut bool, en
 /// Returns true when an unchecked, enabled button is clicked.
 pub fn radio(ui: &Ui, rect: Rect, id: Id, label: &str, checked: bool, enabled: bool, p: &Palette) -> bool {
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
-    // 15 px content box + 1 px border = 17 px, like the check box.
-    let center = pos2(rect.left() + 8.5, rect.center().y);
-    let painter = ui.painter();
-    let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.45) };
-    if checked {
-        painter.circle_filled(center, 8.5, fade(p.accent));
-    } else {
-        painter.circle_filled(center, 8.5, fade(p.border));
-        painter.circle_filled(center, 7.5, p.input_bg);
-    }
+    super::qt::radio_indicator(ui.painter(), super::qt::indicator_rect(rect), checked, enabled, resp.hovered(), p);
     let text = if enabled { p.card_text } else { p.card_muted };
-    text_left(ui, rect.left() + 24.0, rect.center().y, label, 12.0, Weight::Regular, text);
+    text_left(ui, rect.left() + super::qt::INDICATOR_TEXT, rect.center().y, label, 12.0, Weight::Regular, text);
     enabled && resp.clicked() && !checked
 }
 

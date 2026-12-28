@@ -177,7 +177,7 @@ fn comparison_windows_match_full_app() {
     let mut failures = Vec::new();
     let ctx = egui::Context::default();
     for (theme, name, dark) in [(ThemeMode::Light, "light", false), (ThemeMode::Dark, "dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let visual = main_window_visual(theme);
         let w = Rc::new(RefCell::new(ComparisonWindow::new(
             &[fixture("INDIA-GAURI_20261007_041500_02.fit.gz")],
@@ -312,10 +312,8 @@ fn comparison_windows_match_full_app() {
             let (dd, pp) = (d.clone(), p.clone());
             let mut wanted = None;
             let mut h = harness(size, p.clone(), move |ui| {
-                callisto_lite::ui::qt::with_app_style(|| {
-                    let s = dd.borrow_mut().window_size(ui);
-                    wanted.get_or_insert(s);
-                });
+                let s = dd.borrow_mut().window_size(ui);
+                wanted.get_or_insert(s);
                 dd.borrow_mut().frame(ui, &pp);
             });
             let img = h.render().expect("render");

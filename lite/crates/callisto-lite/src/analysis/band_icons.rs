@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn disabled_colours_match_the_capture() {
-        // Black on the light theme's (50, 50, 50) palette, white on the dark theme's (43, 43, 43).
+        // Black on a (50, 50, 50) window, white on the dark theme's (43, 43, 43).
         let mut px = [[0, 0, 0, 255]];
         disable(&mut px, Color32::from_rgb(50, 50, 50));
         assert_eq!(px[0], [54, 54, 54, 255]);

@@ -19,16 +19,15 @@ use callisto_core::radio::array::Array2;
 use egui::{Id, Pos2, Rect, Sense, Ui, vec2};
 
 use super::ridge_dialog::RidgeSettingsDialog;
-use super::{StatusLine, WindowEvent, menu, radio, status_bar, toggle_button, window_menubar};
+use super::{StatusLine, WindowEvent, menu, status_bar, toggle_button, window_menubar};
 use crate::figure_view::FigureView;
-use crate::fonts::Weight;
 use crate::i18n::{joined, mark, text, tr, word};
 use crate::menus::WindowAction;
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::menubar::{self, MenuBarState};
 use crate::ui::qlayout::{BoxLayout, Geometry, IRect, Layout, Policy, Size, WidgetSpec};
-use crate::ui::{qt, widgets};
+use crate::ui::qt;
 
 pub const TITLE: &str = mark("Maximum Intensities for Each Time Channel");
 const MAX_TITLE: &str = "Maximum Intensity for Each Time Channel";
@@ -439,18 +438,14 @@ impl MaxWindow {
     }
 
     fn layout(ui: &Ui) -> Layout {
-        let radio_spec = |id: &'static str, text: &str| {
-            let w = widgets::text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
-            WidgetSpec::new(id, Size::new(w, 17), Policy::Minimum, Policy::Fixed)
-        };
         let row = BoxLayout::h([0; 4], 6)
-            .widget(qt::button_spec(ui, "select", tr("Select Outliers"), false).min_width(150))
-            .widget(qt::button_spec(ui, "remove", tr("Remove Outliers"), false).min_width(150))
+            .widget(qt::button_spec(ui, "select", tr("Select Outliers"), false))
+            .widget(qt::button_spec(ui, "remove", tr("Remove Outliers"), false))
             .widget(qt::button_spec(ui, "track", tr("Track Ridge"), false))
             .widget(qt::button_spec(ui, "pick", tr("Pick Start"), false))
-            .widget(radio_spec("fundamental", tr("Fundamental")))
-            .widget(radio_spec("harmonic", tr("Harmonic")))
-            .widget(qt::button_spec(ui, "analyze", tr("Analyze Burst"), false).min_width(150))
+            .widget(qt::check_spec(ui, "fundamental", tr("Fundamental")))
+            .widget(qt::check_spec(ui, "harmonic", tr("Harmonic")))
+            .widget(qt::button_spec(ui, "analyze", tr("Analyze Burst"), false))
             .stretch(1);
         BoxLayout::v([11; 4], 6)
             .add(row.into_item())
@@ -540,7 +535,7 @@ impl MaxWindow {
 
     /// The window's contents in `ui` (its own window, or a test harness).
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Vec<WindowEvent> {
-        qt::with_app_style(|| self.contents(ui, p));
+        self.contents(ui, p);
         std::mem::take(&mut self.events)
     }
 
@@ -566,11 +561,19 @@ impl MaxWindow {
                 self.status.show("Click a point on the burst to start tracking from there.", 5000);
             }
         }
-        if radio(ui, rect("fundamental"), Id::new("max_fundamental"), tr("Fundamental"), !self.harmonic, true, p) {
+        if qt::radio_button(
+            ui,
+            rect("fundamental"),
+            Id::new("max_fundamental"),
+            tr("Fundamental"),
+            !self.harmonic,
+            true,
+            p,
+        ) {
             self.harmonic = false;
             self.emit_session_changed();
         }
-        if radio(ui, rect("harmonic"), Id::new("max_harmonic"), tr("Harmonic"), self.harmonic, true, p) {
+        if qt::radio_button(ui, rect("harmonic"), Id::new("max_harmonic"), tr("Harmonic"), self.harmonic, true, p) {
             self.harmonic = true;
             self.emit_session_changed();
         }

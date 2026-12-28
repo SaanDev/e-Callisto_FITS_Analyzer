@@ -90,7 +90,7 @@ pub fn question_box(ctx: &egui::Context, q: &Question, p: &Palette) -> Option<bo
     let probe = ctx.fonts_mut(|f| {
         f.layout(text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
     });
-    let size = vec2(24.0 + 48.0 + text_w, 36.0 + probe.size().y.max(32.0) + 46.0);
+    let size = vec2(24.0 + 48.0 + text_w, 36.0 + probe.size().y.max(32.0) + 12.0 + qt::BUTTON_H);
     let mut answer = None;
     crate::ui::dialogs::dialog_window(ctx, &format!("question:{}", q.title), &title, size, p, false, |ui| {
         let full = ui.max_rect();
@@ -107,9 +107,9 @@ pub fn question_box(ctx: &egui::Context, q: &Question, p: &Palette) -> Option<bo
             f.layout(text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
         });
         ui.painter().galley(pos2(icon.right() + 16.0, full.top() + 12.0), galley, p.text);
-        let by = full.bottom() - 12.0 - 34.0;
-        let no = Rect::from_min_size(pos2(full.right() - 12.0 - 88.0, by), vec2(88.0, 34.0));
-        let yes = Rect::from_min_size(pos2(no.left() - 8.0 - 88.0, by), vec2(88.0, 34.0));
+        let by = full.bottom() - 12.0 - qt::BUTTON_H;
+        let no = Rect::from_min_size(pos2(full.right() - 12.0 - 88.0, by), vec2(88.0, qt::BUTTON_H));
+        let yes = Rect::from_min_size(pos2(no.left() - 8.0 - 88.0, by), vec2(88.0, qt::BUTTON_H));
         if qt::button(ui, yes, Id::new("q_yes"), tr("Yes"), false, true, p).clicked() {
             answer = Some(true);
         }

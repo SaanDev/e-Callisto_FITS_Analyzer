@@ -1,12 +1,12 @@
 //! Qt's item views as the full app shows them in the downloaders
 //! (`QTreeWidget`, `QTableWidget`, `QListWidget` with the Modern
 //! stylesheet): a framed viewport, an optional header, rows with check
-//! indicators (Fusion's), tree branches, alternating colours, single
+//! boxes, tree branches, alternating colours, single
 //! selection, keyboard navigation and row-by-row scrolling.
 
-use egui::{Color32, CornerRadius, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Color32, CornerRadius, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
-use super::qt::FONT_PX;
+use super::qt::{self, FONT_PX, INDICATOR};
 use super::widgets::{text_center, text_left, text_left_clipped, text_width};
 use crate::fonts::Weight;
 use crate::theme::Palette;
@@ -130,14 +130,14 @@ impl Style {
         }
     }
 
-    /// A plain `QListWidget` (Learmonth chunks): `padding: 6px 8px`, radius 10.
+    /// A plain `QListWidget` (Learmonth chunks): `padding: 6px 8px`.
     pub fn plain_list() -> Self {
         Style {
             kind: Kind::List,
             row_h: 16.0,
             item_pad: 0.0,
             pad: (8.0, 6.0),
-            radius: 10.0,
+            radius: 8.0,
             alternate: false,
             header: false,
             header_centered: false,
@@ -172,63 +172,7 @@ pub enum Event {
 }
 
 const HEADER_H: f32 = 34.0;
-const INDICATOR: f32 = 13.0;
 const INDENT: f32 = 20.0;
-
-/// Fusion's item-view check indicator (`PE_IndicatorItemViewItemCheck`),
-/// on the view's white base, in the stylesheet's text colour.
-pub fn check_indicator(ui: &Ui, rect: Rect, state: Check, selected: bool, p: &Palette) {
-    let painter = ui.painter();
-    let base = p.input_bg;
-    let mark = darker(p.text, 1.2);
-    if selected || state == Check::Partial || p.dark {
-        painter.rect_filled(rect, CornerRadius::ZERO, base);
-    }
-    // The gradient's darker top edge (base.darker(115) fading out).
-    painter.line_segment(
-        [pos2(rect.left(), rect.top() + 0.5), pos2(rect.right(), rect.top() + 0.5)],
-        Stroke::new(1.0, darker(base, 1.08)),
-    );
-    let pad = 1.0 + rect.width() * 0.13;
-    match state {
-        Check::Partial => {
-            let inner = rect.shrink(pad);
-            let top = with_alpha(mark, 80);
-            let bottom = with_alpha(mark, 140);
-            let mesh = gradient_rect(inner, top, bottom);
-            painter.add(Shape::mesh(mesh));
-            painter.rect_stroke(inner, CornerRadius::ZERO, Stroke::new(1.0, with_alpha(mark, 180)), StrokeKind::Middle);
-        }
-        Check::Checked => {
-            let h = rect.height();
-            let o = rect.min + vec2(-0.8, 0.5);
-            let pts = [o + vec2(pad + h * 0.11, h * 0.47), o + vec2(h * 0.5, h - pad), o + vec2(h - pad, pad)];
-            let width = (1.5f32).max(0.13 * h).min(0.20 * h);
-            painter.add(Shape::line(pts.to_vec(), Stroke::new(width, mark)));
-        }
-        Check::Unchecked => {}
-    }
-}
-
-fn darker(c: Color32, f: f32) -> Color32 {
-    Color32::from_rgb((c.r() as f32 / f) as u8, (c.g() as f32 / f) as u8, (c.b() as f32 / f) as u8)
-}
-
-fn with_alpha(c: Color32, a: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
-}
-
-fn gradient_rect(r: Rect, top: Color32, bottom: Color32) -> egui::Mesh {
-    let mut m = egui::Mesh::default();
-    let i = m.vertices.len() as u32;
-    m.colored_vertex(r.left_top(), top);
-    m.colored_vertex(r.right_top(), top);
-    m.colored_vertex(r.right_bottom(), bottom);
-    m.colored_vertex(r.left_bottom(), bottom);
-    m.add_triangle(i, i + 1, i + 2);
-    m.add_triangle(i, i + 2, i + 3);
-    m
-}
 
 /// The width a `ResizeToContents` column of an `EventResultsTable` needs.
 /// The header: `QHeaderView` measures the text in bold (so a highlighted
@@ -236,7 +180,7 @@ fn gradient_rect(r: Rect, top: Color32, bottom: Color32) -> egui::Mesh {
 /// 17 px, and 22 more for the sort indicator. The bold widths here run a
 /// hair over DirectWrite's, hence the 0.1. A cell: the text plus
 /// `::item { padding: 5px }` and the 3 px text margins, 16 px; a check
-/// box adds 20.
+/// box adds 23.
 pub fn content_width(
     ui: &Ui,
     header: &str,
@@ -253,7 +197,7 @@ pub fn content_width(
     let cell = cells
         .map(|c| {
             let t = if c.is_empty() { 0.0 } else { text_width(ui, &c, FONT_PX, Weight::Regular).ceil() };
-            t + 16.0 + if checkable { 20.0 } else { 0.0 }
+            t + 16.0 + if checkable { 23.0 } else { 0.0 }
         })
         .fold(0.0, f32::max);
     head.max(cell)
@@ -416,15 +360,16 @@ pub fn item_view(
             {
                 let ind =
                     Rect::from_min_size(pos2(x, (r.center().y - INDICATOR / 2.0).round()), vec2(INDICATOR, INDICATOR));
-                check_indicator(ui, ind, check, selected, p);
-                let hit = ind.expand(2.0);
+                // Only what is inside the view: the last row may be cut off.
+                qt::check_indicator(&painter, ind, check, true, false, p);
+                let hit = ind.expand(2.0).intersect(vp);
                 if ui
                     .interact(hit, id.with(("check", ri)), if enabled { Sense::click() } else { Sense::hover() })
                     .clicked()
                 {
                     events.push(Event::Toggled(ri));
                 }
-                x = ind.right() + 7.0;
+                x = ind.right() + 6.0;
             }
             if !cell.is_empty() {
                 let clip = Rect::from_min_max(pos2(x, r.top()), pos2(cell_right.max(x), r.bottom())).intersect(vp);
@@ -576,4 +521,41 @@ pub fn rows_per_page(rect: Rect, style: &Style) -> usize {
 pub fn row_center(rect: Rect, style: &Style, k: usize) -> Pos2 {
     let vp = viewport(rect, style);
     pos2(vp.center().x, vp.top() + style.row_h * (k as f32 + 0.5))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row that is only partly visible keeps its check box inside the list.
+    #[test]
+    fn nothing_is_drawn_below_a_half_visible_row() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = crate::fonts::SystemFonts::load().install(ui.ctx());
+        });
+        out.textures_delta.clear();
+        let p = Palette::new(false);
+        for style in [Style::results_table(false), Style::tree(), Style::station_list()] {
+            let rows: Vec<Row> = (0..40).map(|i| Row::new(vec![format!("row {i}")]).checked(Check::Checked)).collect();
+            let visible: Vec<usize> = (0..rows.len()).collect();
+            // Room for three rows and half of the fourth.
+            let mut rect = Rect::from_min_size(pos2(20.0, 20.0), vec2(300.0, 200.0));
+            rect.max.y -= viewport(rect, &style).height() - 3.5 * style.row_h;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let (id, mut state) = (Id::new("list"), ViewState::default());
+                item_view(ui, rect, id, &["File"], &[280.0], &rows, &visible, &style, &mut state, true, &p);
+            });
+            out.textures_delta.clear();
+            let mut drawn = 0;
+            for s in &out.shapes {
+                let seen = s.shape.visual_bounding_rect().intersect(s.clip_rect);
+                if seen.is_positive() && rect.expand(2.0).contains(seen.left_top()) {
+                    assert!(seen.bottom() <= rect.bottom() + 1.0, "{:?}: {seen:?} is below {rect:?}", style.kind);
+                    drawn += 1;
+                }
+            }
+            assert!(drawn > 5, "{:?}: {drawn} shapes", style.kind);
+        }
+    }
 }

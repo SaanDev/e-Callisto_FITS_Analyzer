@@ -1248,9 +1248,9 @@ struct Controls {
 impl ComparisonWindow {
     fn files_layout(ui: &Ui) -> Layout {
         let buttons = BoxLayout::h([0; 4], 6)
-            .widget(qt::button_spec(ui, "add", tr("Add Files..."), false).min_height(34))
-            .widget(qt::button_spec(ui, "remove", tr("Remove"), false).min_height(34))
-            .widget(qt::button_spec(ui, "clear", tr("Clear"), false).min_height(34));
+            .widget(qt::button_spec(ui, "add", tr("Add Files..."), false))
+            .widget(qt::button_spec(ui, "remove", tr("Remove"), false))
+            .widget(qt::button_spec(ui, "clear", tr("Clear"), false));
         let list = qt::view_spec("list").min_height(96).max_height(150);
         let list = WidgetSpec { vpolicy: Policy::Fixed, ..list };
         BoxLayout::v([9; 4], 8).widget(list).add(buttons.into_item()).into()
@@ -1309,14 +1309,12 @@ impl ComparisonWindow {
         let slider = |id: &'static str| {
             WidgetSpec::new(id, Size::new(84, 15), Policy::Expanding, Policy::Fixed).min_hint(Size::new(15, 15))
         };
-        let check_w =
-            widgets::text_width(ui, tr("Logarithmic Threshold Scale"), qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
         let clip = BoxLayout::v([0; 4], 6)
             .add(low_row.into_item())
             .widget(slider("low_slider"))
             .add(high_row.into_item())
             .widget(slider("high_slider"))
-            .widget(WidgetSpec::new("log_scale", Size::new(check_w, 17), Policy::Minimum, Policy::Fixed));
+            .widget(qt::check_spec(ui, "log_scale", tr("Logarithmic Threshold Scale")));
         let clip_panel = Item::Container(Container {
             spec: WidgetSpec::new("clip_panel", Size::new(0, 0), Policy::Preferred, Policy::Preferred)
                 .hidden(s.method != NoiseMethod::Clip),
@@ -1373,10 +1371,6 @@ impl ComparisonWindow {
 
     /// The whole window's contents.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<ComparisonAction> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<ComparisonAction> {
         let ctx = ui.ctx().clone();
         if self.redraw_due.is_some_and(|t| Instant::now() >= t) {
             self.render_now(&ctx);

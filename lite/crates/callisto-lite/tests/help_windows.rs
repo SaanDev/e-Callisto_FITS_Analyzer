@@ -167,6 +167,85 @@ fn message_boxes_are_sized_as_the_full_app() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// `QPushButton` as the full app lays it out: 30 px high, the text and 26 px
+/// wide. The widths are the full app's with Segoe UI, which only Windows has.
+#[test]
+fn push_buttons_are_sized_as_the_full_app() {
+    let full_app = [
+        ("OK", false, 42),
+        ("Close", false, 55),
+        ("Cancel", false, 61),
+        ("Clear Cache", false, 89),
+        ("Reset to Defaults", false, 116),
+        // The downloader's filled buttons, in semibold.
+        ("Generate Overview", true, 130),
+        ("Search Matching FITS", true, 143),
+    ];
+    let ctx = egui::Context::default();
+    let mut checked = 0;
+    for frame in 0..2 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            if frame == 0 {
+                let _ = SystemFonts::load().install(ui.ctx());
+                return;
+            }
+            for (text, primary, width) in full_app {
+                let spec = qt::button_spec(ui, "button", text, primary);
+                assert_eq!(spec.hint.h, 30, "{text}");
+                if !primary {
+                    assert_eq!(spec.hint.w, qt::text_w_hint(ui, text) + 26, "{text}");
+                }
+                if cfg!(windows) {
+                    assert!((spec.hint.w - width).abs() <= 1, "{text}: {} vs {width}", spec.hint.w);
+                }
+                checked += 1;
+            }
+        });
+        out.textures_delta.clear();
+    }
+    assert!(checked >= full_app.len());
+}
+
+/// Input fields and check boxes as the full app lays them out: 30 px high
+/// (33 where a spin box or date has room), check boxes 16 px with the text
+/// 7 px after them.
+#[test]
+fn fields_and_check_boxes_are_sized_as_the_full_app() {
+    let ctx = egui::Context::default();
+    let mut checked = 0;
+    for frame in 0..2 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            if frame == 0 {
+                let _ = SystemFonts::load().install(ui.ctx());
+                return;
+            }
+            let line = qt::line_edit_spec("line");
+            assert_eq!((line.hint.w, line.hint.h), (124, 30));
+            let full_app = [
+                ("one combo box", qt::combo_spec(ui, "a", &["off"]), 72, 30),
+                ("the longest item", qt::combo_spec(ui, "b", &["Newkirk", "Baumbach-Allen"]), 143, 30),
+                ("2 characters", qt::combo_len_spec("c", 2), 92, 30),
+                ("22 characters", qt::combo_len_spec("d", 22), 232, 30),
+                ("a spin box to 100", qt::spin_spec(ui, "e", "100"), 103, 33),
+                ("a spin box to 1000", qt::spin_spec(ui, "f", "1000"), 109, 33),
+                ("a time", qt::spin_spec(ui, "g", "09:30:00"), 129, 33),
+                ("a date", qt::date_spec(ui, "h", "2026-10-07"), 125, 33),
+                ("a date and time", qt::date_spec(ui, "i", "2026-10-07 09:30:00"), 172, 33),
+                ("a check box", qt::check_spec(ui, "j", "Bold"), 47, 16),
+            ];
+            for (what, spec, width, height) in full_app {
+                assert_eq!(spec.hint.h, height, "{what}");
+                if cfg!(windows) {
+                    assert!((spec.hint.w - width).abs() <= 1, "{what}: {} vs {width}", spec.hint.w);
+                }
+                checked += 1;
+            }
+        });
+        out.textures_delta.clear();
+    }
+    assert!(checked >= 10);
+}
+
 fn compare(name: &str, lite: &RgbaImage) -> Option<f64> {
     let out = lite_dir().join("reference/compare");
     std::fs::create_dir_all(&out).unwrap();
@@ -242,7 +321,7 @@ type Setup = fn(&mut UserGuide);
 fn help_windows_match_full_app() {
     let mut results = Vec::new();
     for (theme, dark) in [("light", false), ("dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let guide_states: [(&str, Setup); 4] = [
             ("window_user_guide", |_| {}),
             ("window_user_guide_section", |g| g.show_anchor("menu-file")),
@@ -330,7 +409,7 @@ fn help_windows_match_full_app() {
                 name,
                 theme,
                 shot(&format!("{name}_{theme}"), p.clone(), move |ui| {
-                    qt::with_app_style(|| updates::download_dialog_body(ui, label, &progress, true, &pp));
+                    updates::download_dialog_body(ui, label, &progress, true, &pp);
                 }),
             ));
         }

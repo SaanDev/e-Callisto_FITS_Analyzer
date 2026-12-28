@@ -9,7 +9,7 @@ use egui::{Id, Ui, vec2};
 use crate::fonts::Weight;
 use crate::i18n::{mark, tr};
 use crate::theme::Palette;
-use crate::ui::qlayout::{BoxLayout, FormLayout, Item, Layout, Policy, Size, WidgetSpec};
+use crate::ui::qlayout::{BoxLayout, FormLayout, Item, Layout, Size};
 use crate::ui::{qt, tool_dialogs, widgets};
 
 const SEARCH: &str = mark("Search window (channels):");
@@ -17,7 +17,7 @@ const THRESHOLD: &str = mark("Threshold (\u{3c3}):");
 const GAP: &str = mark("Allowed gap (columns):");
 const FALLING: &str = mark("Only follow drift to lower frequency");
 
-const SIZE: egui::Vec2 = vec2(291.0, 244.0);
+const SIZE: egui::Vec2 = vec2(276.0, 191.0);
 
 pub struct RidgeSettingsDialog {
     search: i32,
@@ -52,7 +52,6 @@ impl RidgeSettingsDialog {
     }
 
     fn layout(ui: &Ui) -> Layout {
-        let check_w = widgets::text_width(ui, tr(FALLING), qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
         // QDialogButtonBox: the buttons at the right, 6 px apart.
         let buttons = BoxLayout::h([0; 4], 6)
             .stretch(1)
@@ -65,17 +64,13 @@ impl RidgeSettingsDialog {
                 Item::Widget(qt::spin_spec(ui, "threshold", "50.0")),
             )
             .row(qt::label_spec(ui, "gap_label", tr(GAP)), Item::Widget(qt::spin_spec(ui, "gap", "1000")))
-            .span(Item::Widget(WidgetSpec::new("falling", Size::new(check_w, 17), Policy::Minimum, Policy::Fixed)))
+            .span(Item::Widget(qt::check_spec(ui, "falling", tr(FALLING))))
             .span(buttons.into_item())
             .into()
     }
 
     /// The contents: `Some(Some(settings))` for OK, `Some(None)` for Cancel.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<RidgeSettings>> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<RidgeSettings>> {
         let r = ui.max_rect();
         let g = Self::layout(ui).layout_window(Size::new(r.width().round() as i32, r.height().round() as i32));
         let rect = |id: &str| g.rect(id).to_egui(r.min);

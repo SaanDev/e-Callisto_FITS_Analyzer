@@ -122,6 +122,10 @@ Lite opens the converted files with the right unit, in its own colormaps, but ha
 ## Lite
 
 - **Spanish and German (beta)** under **View → Language**, as in the full app: every open window changes at once and keeps its data and unsaved work, and plots, exported files, reports and the User Guide stay in English. The first start of Lite takes over the language chosen in the full app; after that, each has its own setting.
+- Lite's buttons and input fields now have the full app's new, lower shape, so its dialogs are smaller. Check boxes show a tick mark, and the button that **Enter** presses in a message box has a blue outline.
+- Fixed in Lite: in light mode on a dark-mode Windows, the Analyzer's results, the dates in the date pop-up and other areas were dark with dark text. Light mode now looks the same whatever Windows uses.
+- Fixed in Lite: the color dialog's brightness slider had no arrow.
+- Fixed in Lite: a list whose last row was only partly visible drew that row's tick mark below the list.
 - Lite uses the same formulas, with the density from the lower band unless the project says otherwise. It shows results saved by earlier versions as they are, until you press **Calculate** again.
 - A new fit in Lite's Analyzer clears band-splitting results that came from the old shock speed. Before, they stayed on show beside the new speed.
 - Lite keeps every named session and band-splitting event when it saves a project from the full app. In the beta, only the ones on show were saved. Lite still shows one session and one event, the ones on show when the project was saved, and its Analysis Summary names them. Changes made in Lite go to those two, and the full app brings the other events up to date when it opens the project.

@@ -4,7 +4,7 @@
 
 use egui::{Color32, CornerRadius, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
-use super::widgets;
+use super::{qt, widgets};
 use crate::fonts::Weight;
 use crate::i18n::{self, Language, mark, tr};
 use crate::icons::Icon;
@@ -79,12 +79,13 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
         }
     }
 
-    // QPushButton#ToolbarCiteButton, right-aligned with the 8 px padding.
+    // QPushButton#ToolbarCiteButton, right-aligned with the 8 px padding and
+    // centred on the tool buttons.
     let label = tr("Cite this Software");
-    // 121 px on the full app; wider in a language that needs it.
-    let cite_w = (widgets::text_width(ui, label, 12.0, Weight::Regular) + 28.0).ceil();
-    let cite_w = if i18n::active() == Language::English { 121.0 } else { cite_w.max(121.0) };
-    let cite = Rect::from_min_size(pos2(rect.right() - 8.0 - cite_w, rect.top() + 9.0), vec2(cite_w, 46.0));
+    // 119 px on the full app; wider in a language that needs it.
+    let cite_w = (widgets::text_width(ui, label, 12.0, Weight::Regular) + qt::BUTTON_SIDES).ceil();
+    let cite_w = if i18n::active() == Language::English { 119.0 } else { cite_w.max(119.0) };
+    let cite = Rect::from_min_size(pos2(rect.right() - 8.0 - cite_w, rect.top() + 17.0), vec2(cite_w, qt::BUTTON_H));
     let resp = ui.interact(cite, Id::new("cite_software"), Sense::click());
     let fill = if resp.is_pointer_button_down_on() {
         p.pressed
@@ -93,7 +94,7 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
     } else {
         p.surface_bg
     };
-    widgets::qt_box(ui, cite, 10.0, fill, p.border);
+    widgets::qt_box(ui, cite, qt::BUTTON_RADIUS, fill, if resp.has_focus() { p.accent } else { p.border });
     widgets::text_center(ui, cite.center(), label, 12.0, Weight::Regular, p.text);
     if resp.clicked() {
         commands.push(Command::CiteSoftware);
@@ -118,9 +119,8 @@ fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: 
     let rgb = |c: u32| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
 
     let text_w = widgets::text_width(ui, label, 12.0, Weight::Semibold);
-    // Qt: 13 px padding and a 1 px border each side around icon + gap + text.
-    let width = (HEART + GAP + text_w + 28.0).ceil();
-    let rect = Rect::from_min_size(pos2(right - width, top), vec2(width, 46.0));
+    let width = (HEART + GAP + text_w + qt::BUTTON_SIDES).ceil();
+    let rect = Rect::from_min_size(pos2(right - width, top), vec2(width, qt::BUTTON_H));
     let resp = ui.interact(rect, Id::new("donate"), Sense::click());
     let fill = if resp.is_pointer_button_down_on() {
         rgb(pressed)
@@ -129,7 +129,7 @@ fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: 
     } else {
         rgb(bg)
     };
-    widgets::qt_box(ui, rect, 10.0, fill, rgb(border));
+    widgets::qt_box(ui, rect, qt::BUTTON_RADIUS, fill, rgb(border));
     let left = rect.center().x - (HEART + GAP + text_w) / 2.0;
     let heart = Rect::from_min_size(pos2(left, rect.center().y - HEART / 2.0), vec2(HEART, HEART));
     widgets::icon(ui, heart, Icon::Heart, p.dark, 1.0);

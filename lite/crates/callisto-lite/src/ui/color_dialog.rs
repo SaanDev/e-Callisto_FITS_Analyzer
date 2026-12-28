@@ -18,11 +18,11 @@ use crate::i18n::{shown, tr};
 use crate::theme::{Palette, darker, lighter};
 
 /// The window's logical size (its `sizeHint`).
-pub const SIZE: (f32, f32) = (653.0, 513.0);
+pub const SIZE: (f32, f32) = (623.0, 449.0);
 const WELL_W: f32 = 28.0;
 const WELL_H: f32 = 24.0;
 const BASIC_AT: (f32, f32) = (11.0, 33.0);
-const CUSTOM_AT: (f32, f32) = (11.0, 344.0);
+const CUSTOM_AT: (f32, f32) = (11.0, 312.0);
 /// `QColorPicker`: the frame and its 220 × 200 contents.
 const PICKER: Rect = Rect { min: Pos2 { x: 247.0, y: 20.0 }, max: Pos2 { x: 469.0, y: 222.0 } };
 const PICKER_W: i32 = 220;
@@ -30,7 +30,7 @@ const PICKER_H: i32 = 200;
 /// `QColorLuminancePicker`.
 const LUM: Rect = Rect { min: Pos2 { x: 485.0, y: 17.0 }, max: Pos2 { x: 505.0, y: 225.0 } };
 /// `QColorShowLabel`.
-const SHOW: Rect = Rect { min: Pos2 { x: 247.0, y: 243.0 }, max: Pos2 { x: 307.0, y: 444.0 } };
+const SHOW: Rect = Rect { min: Pos2 { x: 247.0, y: 243.0 }, max: Pos2 { x: 307.0, y: 396.0 } };
 
 /// `QColor::setHsv(h, s, v).rgb()`: Qt's float conversion through 16 bits.
 pub fn hsv_to_rgb(h: i32, s: i32, v: i32) -> [u8; 3] {
@@ -190,10 +190,6 @@ impl ColorDialog {
 
     /// The dialog's contents in `ui` (its whole window).
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<[u8; 4]>> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<[u8; 4]>> {
         let o = ui.max_rect().min;
         let at = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(o + vec2(x, y), vec2(w, h));
         let ppp = ui.ctx().pixels_per_point();
@@ -204,21 +200,21 @@ impl ColorDialog {
         if let Some(i) = self.wells(ui, o, BASIC_AT, 6, &basic, Focus::Basic, &colors, ppp, p) {
             self.set_rgb(basic[i]);
         }
-        if qt::button(ui, at(11.0, 183.0, 224.0, 46.0), Id::new("cd_pick"), "", false, true, p).clicked() {
+        if qt::button(ui, at(11.0, 183.0, 224.0, qt::BUTTON_H), Id::new("cd_pick"), "", false, true, p).clicked() {
             self.focus = Focus::Other;
         }
-        mnemonic_text(ui, o.x + 123.0, o.y + 206.0, egui::Align::Center, tr("&Pick Screen Color"), p.text);
-        mnemonic_text(ui, o.x + 11.0, o.y + 330.0, egui::Align::Min, tr("&Custom colors"), p.text);
+        mnemonic_text(ui, o.x + 123.0, o.y + 198.0, egui::Align::Center, tr("&Pick Screen Color"), p.text);
+        mnemonic_text(ui, o.x + 11.0, o.y + 298.0, egui::Align::Min, tr("&Custom colors"), p.text);
         let custom = self.custom.to_vec();
         if let Some(i) = self.wells(ui, o, CUSTOM_AT, 2, &custom, Focus::Custom, &colors, ppp, p) {
             self.set_rgb(custom[i]);
         }
-        if qt::button(ui, at(11.0, 398.0, 224.0, 46.0), Id::new("cd_add"), "", false, true, p).clicked() {
+        if qt::button(ui, at(11.0, 366.0, 224.0, qt::BUTTON_H), Id::new("cd_add"), "", false, true, p).clicked() {
             self.custom[self.next_custom] = self.rgb;
             self.next_custom = (self.next_custom + 1) % 16;
             self.focus = Focus::Other;
         }
-        mnemonic_text(ui, o.x + 123.0, o.y + 421.0, egui::Align::Center, tr("&Add to Custom Colors"), p.text);
+        mnemonic_text(ui, o.x + 123.0, o.y + 381.0, egui::Align::Center, tr("&Add to Custom Colors"), p.text);
 
         self.picker(ui, o, ppp, p);
         self.luminance(ui, o, ppp, p);
@@ -229,7 +225,7 @@ impl ColorDialog {
         fill_device(ui.painter(), snap_fill(show.shrink(1.0), ppp), color);
 
         // The spin boxes: hue, saturation, value; red, green, blue.
-        let rows = [243.0, 294.0, 345.0];
+        let rows = [243.0, 282.0, 321.0];
         let labels = [
             (tr("Hu&e:"), "Hue"),
             (tr("&Sat:"), "Sat"),
@@ -242,17 +238,17 @@ impl ColorDialog {
         let mut rgb = self.rgb.map(i32::from);
         let (mut hsv_changed, mut rgb_changed) = (false, false);
         for (i, (label, key)) in labels.iter().enumerate() {
-            let (lx, sx) = if i < 3 { (313.0, 353.0) } else { (477.0, 518.0) };
+            let (lx, sx) = if i < 3 { (313.0, 353.0) } else { (462.0, 503.0) };
             let y = rows[i % 3];
             mnemonic_text(
                 ui,
                 o.x + lx + if i < 3 { 34.0 } else { 35.0 },
-                o.y + y + 22.5,
+                o.y + y + qt::SPIN_H / 2.0,
                 egui::Align::Max,
                 label,
                 p.text,
             );
-            let rect = at(sx, y, 118.0, 45.0);
+            let rect = at(sx, y, 103.0, qt::SPIN_H);
             let max = if i == 0 { 359 } else { 255 };
             if i < 3 {
                 if qt::spin_box(ui, rect, Id::new(("cd_spin", *key)), &mut hsv[i], (0, max), "", "", true, p) {
@@ -267,25 +263,25 @@ impl ColorDialog {
         } else if rgb_changed {
             self.set_rgb(rgb.map(|v| v.clamp(0, 255) as u8));
         }
-        mnemonic_text(ui, o.x + 347.0, o.y + 423.0, egui::Align::Max, "&HTML:", p.text);
+        mnemonic_text(ui, o.x + 347.0, o.y + 381.0, egui::Align::Max, "&HTML:", p.text);
         let mut html = self.html.clone();
-        if qt::line_edit(ui, at(353.0, 402.0, 128.0, 42.0), Id::new("cd_html"), &mut html, "", true, p) {
+        if qt::line_edit(ui, at(353.0, 366.0, 124.0, qt::FIELD_H), Id::new("cd_html"), &mut html, "", true, p) {
             if let Some(c) = callisto_core::plot::qt_raster::parse_color(&html) {
                 self.set_rgb([c[0], c[1], c[2]]);
             }
             self.html = html;
         }
-        if ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(at(241.0, 237.0, 401.0, 213.0)) {
+        if ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(at(241.0, 237.0, 371.0, 165.0)) {
             self.focus = Focus::Other;
         }
 
-        // 44 and 63 px wide in English; wider for longer words.
+        // 42 and 61 px wide in English; wider for longer words.
         let (ok_label, cancel_label) = (tr("OK"), tr("Cancel"));
-        let width = |label: &str| qt::text_w_hint(ui, label) as f32 + 28.0;
-        let cancel_w = width(cancel_label).max(63.0);
-        let ok_w = width(ok_label).max(44.0);
-        let cancel = at(642.0 - cancel_w, 456.0, cancel_w, 46.0);
-        let ok = at(636.0 - cancel_w - ok_w, 456.0, ok_w, 46.0);
+        let width = |label: &str| qt::text_w_hint(ui, label) as f32 + qt::BUTTON_SIDES;
+        let cancel_w = width(cancel_label).max(61.0);
+        let ok_w = width(ok_label).max(42.0);
+        let cancel = at(612.0 - cancel_w, 408.0, cancel_w, qt::BUTTON_H);
+        let ok = at(606.0 - cancel_w - ok_w, 408.0, ok_w, qt::BUTTON_H);
         if qt::button(ui, ok, Id::new("cd_ok"), ok_label, false, true, p).clicked() {
             return Some(Some(self.color()));
         }
@@ -434,7 +430,7 @@ impl ColorDialog {
         fill_device(ui.painter(), snap_fill(erase, ppp), p.qt.window);
         let y = coff + ((255 - self.val) * d / 255) as f32;
         let tip = r.min + vec2(w, y);
-        aliased_triangle(ui, [tip, tip + vec2(5.0, 5.0), tip + vec2(5.0, -5.0)], p.qt.window_text, ppp);
+        aliased_triangle(&ui.painter_at(r), [tip, tip + vec2(5.0, 5.0), tip + vec2(5.0, -5.0)], p.qt.window_text, ppp);
         let resp = ui.interact(r, Id::new("cd_lum"), Sense::click_and_drag());
         if (resp.clicked() || resp.dragged() || resp.drag_started())
             && let Some(pos) = resp.interact_pointer_pos()
@@ -519,7 +515,7 @@ struct WellColors {
 
 impl WellColors {
     fn new(p: &Palette) -> Self {
-        let outer = if p.dark { Color32::from_rgb(0x21, 0x21, 0x21) } else { Color32::from_rgb(0x27, 0x27, 0x27) };
+        let outer = if p.dark { Color32::from_rgb(0x21, 0x21, 0x21) } else { Color32::from_rgb(0xbc, 0xbf, 0xc2) };
         Self { outer }
     }
 }
@@ -656,7 +652,7 @@ fn focus_rect(ui: &Ui, cell: Rect, p: &Palette, ppp: f32) {
 }
 
 /// A filled triangle with a 1 px pen, aliased (pixel centres).
-fn aliased_triangle(ui: &Ui, pts: [Pos2; 3], color: Color32, ppp: f32) {
+fn aliased_triangle(painter: &egui::Painter, pts: [Pos2; 3], color: Color32, ppp: f32) {
     let d: Vec<(f32, f32)> = pts.iter().map(|p| (p.x * ppp, p.y * ppp)).collect();
     let (minx, maxx) = (d.iter().map(|p| p.0).fold(f32::MAX, f32::min), d.iter().map(|p| p.0).fold(f32::MIN, f32::max));
     let (miny, maxy) = (d.iter().map(|p| p.1).fold(f32::MAX, f32::min), d.iter().map(|p| p.1).fold(f32::MIN, f32::max));
@@ -672,16 +668,19 @@ fn aliased_triangle(ui: &Ui, pts: [Pos2; 3], color: Color32, ppp: f32) {
         let (s0, s1, s2) = (s(d[0], d[1]), s(d[1], d[2]), s(d[2], d[0]));
         (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0)
     };
+    // One mesh: egui smooths the edges of single-pixel rectangles away.
+    let mut mesh = egui::Mesh::default();
     for yy in (miny - half_pen).floor() as i32..=(maxy + half_pen).ceil() as i32 {
         for xx in (minx - half_pen).floor() as i32..=(maxx + half_pen).ceil() as i32 {
             let (cx, cy) = (xx as f32 + 0.5, yy as f32 + 0.5);
             let near = (0..3).any(|i| edge_dist(cx, cy, d[i], d[(i + 1) % 3]) <= half_pen);
             if inside(cx, cy) || near {
                 let r = Rect::from_min_size(pos2(xx as f32 / ppp, yy as f32 / ppp), vec2(1.0 / ppp, 1.0 / ppp));
-                fill_device(ui.painter(), r, color);
+                mesh.add_colored_rect(r, color);
             }
         }
     }
+    painter.add(Shape::mesh(mesh));
 }
 
 #[cfg(test)]

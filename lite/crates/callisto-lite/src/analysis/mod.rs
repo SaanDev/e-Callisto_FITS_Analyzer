@@ -20,7 +20,7 @@ use type_ii_window::TypeIIWindow;
 use std::time::{Duration, Instant};
 
 use callisto_core::analysis::session::AnalysisSession;
-use egui::{Id, Rect, Ui, pos2, vec2};
+use egui::{Id, Rect, Ui, vec2};
 
 use crate::i18n::text;
 use crate::menus::{Command, Item, Menu, WindowAction};
@@ -346,31 +346,7 @@ pub(crate) fn toggle_button(
         return qt::button(ui, rect, id, text, false, enabled, p).clicked();
     }
     let resp = ui.interact(rect, id, egui::Sense::click());
-    widgets::qt_box(ui, rect, 10.0, p.accent_soft, p.accent);
+    widgets::qt_box(ui, rect, qt::BUTTON_RADIUS, p.accent_soft, p.accent);
     widgets::text_center(ui, rect.center(), text, qt::FONT_PX, crate::fonts::Weight::Regular, p.text);
     resp.clicked()
-}
-
-/// `QRadioButton` under the app stylesheet: a 15 px indicator with a 1 px
-/// border, radius 7, the accent when checked, the text 7 px after it.
-/// Returns true when an unchecked, enabled button is clicked.
-pub(crate) fn radio(ui: &Ui, rect: Rect, id: Id, label: &str, checked: bool, enabled: bool, p: &Palette) -> bool {
-    let resp = ui.interact(rect, id, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    let ind = Rect::from_min_size(pos2(rect.left(), rect.center().y - 8.5), vec2(17.0, 17.0));
-    if checked {
-        widgets::qt_box(ui, ind, 7.0, p.accent, p.accent);
-    } else {
-        widgets::qt_box(ui, ind, 7.0, p.input_bg, p.border);
-    }
-    let text = crate::ui::qt::text_color(enabled, p);
-    widgets::text_left(
-        ui,
-        rect.left() + 24.0,
-        rect.center().y,
-        label,
-        qt::FONT_PX,
-        crate::fonts::Weight::Regular,
-        text,
-    );
-    enabled && resp.clicked() && !checked
 }

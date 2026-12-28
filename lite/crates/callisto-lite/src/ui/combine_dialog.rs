@@ -9,12 +9,16 @@ use callisto_core::radio::combine::{
 use callisto_core::radio::frequency_axis::{finite_data_limits, pyqtgraph_extent};
 use egui::{Id, Rect, Ui, pos2, vec2};
 
+use super::qt::{self, BUTTON_H, FIELD_H, SPIN_H};
 use super::widgets;
 use crate::canvas::{ImageUpdate, PlotCanvas};
 use crate::fonts::Weight;
 use crate::i18n::{mark, shown, text, tr, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
+
+/// The frequency options: a group box around two combo boxes and a spin box, 6 px apart.
+const OPTIONS_H: f32 = 7.0 + 12.0 + 2.0 * (FIELD_H + 6.0) + SPIN_H + 12.0;
 
 const GAP_FILLS: [(GapFill, &str); 4] = [
     (GapFill::Background, mark("Interpolated background")),
@@ -188,8 +192,8 @@ impl CombineFitsDialog {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<CombineAction> {
-        let options_h = if self.is_frequency() { 7.0 + 12.0 + 3.0 * 32.0 + 2.0 * 6.0 + 12.0 + 6.0 } else { 0.0 };
-        let size = vec2(620.0, 9.0 * 2.0 + 46.0 + 6.0 + 40.0 + 6.0 + options_h + 2.0 * (46.0 + 6.0) + 340.0);
+        let options_h = if self.is_frequency() { OPTIONS_H + 6.0 } else { 0.0 };
+        let size = vec2(620.0, 9.0 * 2.0 + BUTTON_H + 6.0 + 40.0 + 6.0 + options_h + 2.0 * (BUTTON_H + 6.0) + 340.0);
         super::dialogs::dialog_window(
             ctx,
             "combine_fits",
@@ -207,10 +211,12 @@ impl CombineFitsDialog {
         let row = |y: f32, h: f32| Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), h));
 
         let mut action = None;
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_select"), tr("Select FITS Files"), true, p).clicked() {
+        if widgets::dialog_button(ui, row(y, BUTTON_H), Id::new("cf_select"), tr("Select FITS Files"), true, p)
+            .clicked()
+        {
             action = self.load_files();
         }
-        y += 46.0 + 6.0;
+        y += BUTTON_H + 6.0;
         let galley = ui.ctx().fonts_mut(|f| {
             f.layout(
                 shown(&self.summary).into_owned(),
@@ -223,13 +229,13 @@ impl CombineFitsDialog {
         y += 40.0 + 6.0;
 
         if self.is_frequency() {
-            let h = 7.0 + 12.0 + 3.0 * 32.0 + 2.0 * 6.0 + 12.0;
+            let h = OPTIONS_H;
             let inner = widgets::group_box(ui, row(y, h), tr("Frequency Combine Options"), true, p);
             let label_w = 150.0_f32;
             let field = |i: usize| {
                 Rect::from_min_size(
-                    pos2(inner.left() + label_w, inner.top() + i as f32 * 38.0),
-                    vec2(inner.width() - label_w, 32.0),
+                    pos2(inner.left() + label_w, inner.top() + i as f32 * (FIELD_H + 6.0)),
+                    vec2(inner.width() - label_w, if i == 2 { SPIN_H } else { FIELD_H }),
                 )
             };
             for (i, label) in
@@ -238,12 +244,13 @@ impl CombineFitsDialog {
                 let (y, width) = (field(i).center().y, label_w - 6.0);
                 widgets::text_left_in(ui, inner.left(), y, width, label, 12.0, Weight::Regular, p.text);
             }
-            let gap_labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| tr(l)).collect();
-            if let Some(i) = widgets::combo(ui, field(0), Id::new("cf_gap"), &gap_labels, self.gap_fill, true, p) {
+            let gap_labels = GAP_FILLS.map(|(_, l)| tr(l).to_owned());
+            if let Some(i) = qt::combo(ui, field(0), Id::new("cf_gap"), &gap_labels, Some(self.gap_fill), "", true, p) {
                 self.gap_fill = i;
             }
-            let overlap_labels: Vec<&str> = OVERLAPS.iter().map(|(_, l)| tr(l)).collect();
-            if let Some(i) = widgets::combo(ui, field(1), Id::new("cf_overlap"), &overlap_labels, self.overlap, true, p)
+            let overlap_labels = OVERLAPS.map(|(_, l)| tr(l).to_owned());
+            if let Some(i) =
+                qt::combo(ui, field(1), Id::new("cf_overlap"), &overlap_labels, Some(self.overlap), "", true, p)
             {
                 self.overlap = i;
             }
@@ -265,20 +272,27 @@ impl CombineFitsDialog {
         }
 
         let can_combine = self.inspection.as_ref().is_some_and(|i| i.valid);
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_combine"), tr("Combine and Preview"), can_combine, p)
-            .clicked()
+        if widgets::dialog_button(
+            ui,
+            row(y, BUTTON_H),
+            Id::new("cf_combine"),
+            tr("Combine and Preview"),
+            can_combine,
+            p,
+        )
+        .clicked()
         {
             action = self.combine_files();
         }
-        y += 46.0 + 6.0;
+        y += BUTTON_H + 6.0;
         let can_import = self.combined.is_some();
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_import"), tr("Import to Analyzer"), can_import, p)
+        if widgets::dialog_button(ui, row(y, BUTTON_H), Id::new("cf_import"), tr("Import to Analyzer"), can_import, p)
             .clicked()
             && let Some(c) = self.combined.take()
         {
             return Some(CombineAction::Import(Box::new(c)));
         }
-        y += 46.0 + 6.0;
+        y += BUTTON_H + 6.0;
 
         let preview = Rect::from_min_max(pos2(full.left(), y), full.max);
         if self.preview.has_image() {

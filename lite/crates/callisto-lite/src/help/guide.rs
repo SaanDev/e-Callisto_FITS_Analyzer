@@ -1063,7 +1063,7 @@ impl UserGuide {
 
     /// The window's contents; false once Close (or Escape) closes it.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> bool {
-        qt::with_app_style(|| self.contents(ui, p))
+        self.contents(ui, p)
     }
 
     /// Types `text` into the find field and presses Find Next.

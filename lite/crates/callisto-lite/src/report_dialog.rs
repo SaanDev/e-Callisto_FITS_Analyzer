@@ -86,7 +86,7 @@ impl ReportDialog {
             });
             (w.ceil() + 22.0).max(300.0)
         };
-        let size = vec2(width, 104.0);
+        let size = vec2(width, 106.0);
         let builder = egui::ViewportBuilder::default()
             .with_title(tr("Generate Project Report"))
             .with_inner_size(size)
@@ -109,8 +109,11 @@ impl ReportDialog {
                     crate::downloads::import::body(ui, &label, &progress, p)
                 });
                 // 80 px wide in English; wider for a longer word.
-                let w = (qt::text_w_hint(ui, tr("Cancel")) as f32 + 28.0).max(80.0);
-                let b = Rect::from_min_size(pos2(full.right() - 11.0 - w, full.bottom() - 11.0 - 25.0), vec2(w, 25.0));
+                let w = (qt::text_w_hint(ui, tr("Cancel")) as f32 + qt::BUTTON_SIDES).max(80.0);
+                let b = Rect::from_min_size(
+                    pos2(full.right() - 11.0 - w, full.bottom() - 11.0 - qt::BUTTON_H),
+                    vec2(w, qt::BUTTON_H),
+                );
                 if qt::button(ui, b, Id::new("report_cancel"), tr("Cancel"), false, !self.job.cancel_requested(), p)
                     .clicked()
                 {

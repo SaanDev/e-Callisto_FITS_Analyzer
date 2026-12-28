@@ -13,6 +13,7 @@ use std::rc::Rc;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use egui::{Color32, CornerRadius, Id, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
+use super::itemview::Check;
 use super::qlayout::{Policy, Size, WidgetSpec};
 use super::widgets::{text_left, text_left_clipped, text_width};
 use crate::fonts::{Weight, ui_font};
@@ -22,8 +23,6 @@ use crate::theme::Palette;
 pub const FONT_PX: f32 = 12.0;
 
 thread_local! {
-    /// Whether controls follow the app-wide stylesheet (see [`with_app_style`]).
-    static APP_STYLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Text fields draw their text transparent (see [`with_hidden_text`]).
     static HIDDEN_TEXT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -37,35 +36,94 @@ pub fn with_hidden_text<R>(f: impl FnOnce() -> R) -> R {
     out
 }
 
-/// Draws `f`'s controls as the app-wide stylesheet styles them, for dialogs
-/// that belong to the main window: drop-downs and spin buttons show the
-/// arrow images (`chevron_down_small.svg`, `chevron_up_small.svg`, 12 × 12)
-/// and editable text sits 10 px + border + Qt's 2 px margin in. The
-/// downloader's windows replace the app's stylesheet with their own: empty
-/// drop-downs, text 2 px further left.
-pub fn with_app_style<R>(f: impl FnOnce() -> R) -> R {
-    let before = APP_STYLE.with(|a| a.replace(true));
-    let out = f();
-    APP_STYLE.with(|a| a.set(before));
-    out
+/// `::indicator` of check boxes, radio buttons and rows with a check box:
+/// 14 px and a 1 px border.
+pub const INDICATOR: f32 = 16.0;
+
+/// `check_small.svg`, which Qt scales to the inside of the indicator.
+fn check_mark(painter: &egui::Painter, ind: Rect) {
+    let scale = (ind.width() - 2.0) / 12.0;
+    let points = [(2.4, 6.4), (5.0, 9.0), (9.7, 3.4)].map(|(x, y)| ind.min + vec2(1.0 + x * scale, 1.0 + y * scale));
+    let width = 1.9 * scale;
+    painter.add(egui::Shape::line(points.to_vec(), Stroke::new(width, Color32::WHITE)));
+    for end in [points[0], points[2]] {
+        painter.circle_filled(end, width / 2.0, Color32::WHITE);
+    }
 }
 
-fn app_style() -> bool {
-    APP_STYLE.with(|a| a.get())
+/// A check box's square: empty, or filled with a white tick (a bar when
+/// only part of what it stands for is checked).
+pub(crate) fn check_square(painter: &egui::Painter, ind: Rect, state: Check, fill: Color32, line: Color32) {
+    painter.add(box_shape(ind, 4.0, fill, line));
+    match state {
+        Check::Unchecked => {}
+        Check::Checked => check_mark(painter, ind),
+        Check::Partial => {
+            let bar = Rect::from_center_size(ind.center(), vec2(ind.width() - 8.0, 2.0));
+            fill_exact(painter, bar, CornerRadius::same(1), Color32::WHITE);
+        }
+    }
 }
 
-/// `QCheckBox` with the app-wide indicator: 15 px plus a 1 px border,
-/// radius 4, the accent when checked, the text 7 px after it. Returns
-/// true when toggled.
+/// The app-wide `QCheckBox::indicator` and `QAbstractItemView::indicator`.
+pub(crate) fn check_indicator(
+    painter: &egui::Painter,
+    ind: Rect,
+    state: Check,
+    enabled: bool,
+    hovered: bool,
+    p: &Palette,
+) {
+    let (fill, line) = match (state, enabled) {
+        (Check::Unchecked, true) => (p.input_bg, if hovered { p.accent } else { p.control_line }),
+        (Check::Unchecked, false) => (p.surface_alt, p.border),
+        (_, true) => (p.accent, p.accent),
+        (_, false) => (p.disabled, p.disabled),
+    };
+    check_square(painter, ind, state, fill, line);
+}
+
+/// The app-wide `QRadioButton::indicator`: a circle, or a thick ring around
+/// a 6 px dot when checked.
+pub(crate) fn radio_indicator(
+    painter: &egui::Painter,
+    ind: Rect,
+    checked: bool,
+    enabled: bool,
+    hovered: bool,
+    p: &Palette,
+) {
+    if checked {
+        let (ring, dot) = if enabled { (p.accent, Color32::WHITE) } else { (p.disabled, p.surface_alt) };
+        painter.circle_filled(ind.center(), ind.width() / 2.0, ring);
+        painter.circle_filled(ind.center(), 3.0, dot);
+    } else if enabled {
+        painter.add(box_shape(ind, 8.0, p.input_bg, if hovered { p.accent } else { p.control_line }));
+    } else {
+        painter.add(box_shape(ind, 8.0, p.surface_alt, p.border));
+    }
+}
+
+/// Where the indicator of a check box or radio button at `rect` goes.
+pub(crate) fn indicator_rect(rect: Rect) -> Rect {
+    Rect::from_min_size(pos2(rect.left(), rect.center().y - INDICATOR / 2.0), vec2(INDICATOR, INDICATOR))
+}
+
+/// The text of a check box or radio button starts 7 px after its indicator.
+pub(crate) const INDICATOR_TEXT: f32 = INDICATOR + 7.0;
+
+/// `QCheckBox` or `QRadioButton` with `text`.
+pub fn check_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
+    let size = Size::new(ceil_w(ui, text, Weight::Regular) + INDICATOR_TEXT as i32, INDICATOR as i32);
+    WidgetSpec::new(id, size, Policy::Minimum, Policy::Fixed)
+}
+
+/// `QCheckBox`. Returns true when toggled.
 pub fn check_box(ui: &Ui, rect: Rect, id: Id, label: &str, checked: &mut bool, enabled: bool, p: &Palette) -> bool {
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
-    let ind = Rect::from_min_size(pos2(rect.left(), rect.center().y - 8.5), vec2(17.0, 17.0));
-    if *checked {
-        qt_box(ui, ind, 4.0, p.accent, p.accent);
-    } else {
-        qt_box(ui, ind, 4.0, p.input_bg, p.border);
-    }
-    text_left(ui, rect.left() + 24.0, rect.center().y, label, FONT_PX, Weight::Regular, text_color(enabled, p));
+    check_indicator(ui.painter(), indicator_rect(rect), Check::from_bool(*checked), enabled, resp.hovered(), p);
+    let (x, color) = (rect.left() + INDICATOR_TEXT, text_color(enabled, p));
+    text_left(ui, x, rect.center().y, label, FONT_PX, Weight::Regular, color);
     if resp.clicked() {
         *checked = !*checked;
         return true;
@@ -73,12 +131,17 @@ pub fn check_box(ui: &Ui, rect: Rect, id: Id, label: &str, checked: &mut bool, e
     false
 }
 
+/// `QRadioButton`. Returns true when an unchecked, enabled button is clicked.
+pub fn radio_button(ui: &Ui, rect: Rect, id: Id, label: &str, checked: bool, enabled: bool, p: &Palette) -> bool {
+    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    radio_indicator(ui.painter(), indicator_rect(rect), checked, enabled, resp.hovered(), p);
+    let (x, color) = (rect.left() + INDICATOR_TEXT, text_color(enabled, p));
+    text_left(ui, x, rect.center().y, label, FONT_PX, Weight::Regular, color);
+    enabled && resp.clicked() && !checked
+}
+
 fn arrow_icon(ui: &Ui, button: Rect, icon: crate::icons::Icon, p: &Palette) {
-    if app_style() {
-        // The arrow sits in the subcontrol's contents, right of its 1 px left border.
-        let c = pos2(button.left() + 1.0 + (button.width() - 1.0) / 2.0, button.center().y);
-        super::widgets::icon(ui, Rect::from_center_size(c, vec2(12.0, 12.0)), icon, p.dark, 1.0);
-    }
+    super::widgets::icon(ui, Rect::from_center_size(button.center(), vec2(12.0, 12.0)), icon, p.dark, 1.0);
 }
 /// `QFontMetrics::lineSpacing` / `height` of the 9 pt UI font.
 pub const LINE: f32 = 16.0;
@@ -98,17 +161,34 @@ fn round_w(ui: &Ui, text: &str, weight: Weight) -> i32 {
     text_width(ui, text, FONT_PX, weight).round() as i32
 }
 
-/// `#PrimaryDownloaderButton` hover colour (`accent_pressed`).
-pub fn accent_pressed(p: &Palette) -> Color32 {
-    if p.dark { Color32::from_rgb(0x2f, 0x83, 0xd8) } else { Color32::from_rgb(0x0f, 0x5f, 0xba) }
-}
+/// `QPushButton` in `_modern_qss`: 22 px of contents, 3 × 12 px padding and a
+/// 1 px border. A button is its text and `BUTTON_SIDES` wide.
+pub const BUTTON_H: f32 = 30.0;
+pub const BUTTON_SIDES: f32 = 26.0;
+pub const BUTTON_RADIUS: f32 = 8.0;
+
+/// Line edits, combo boxes, spin boxes and date edits: 24 px of contents,
+/// 2 px padding and a 1 px border.
+pub const FIELD_H: f32 = 30.0;
+/// The height a spin box or date edit asks for, and takes when there is room.
+pub const SPIN_H: f32 = 33.0;
+const FIELD_RADIUS: f32 = 8.0;
+/// The arrow at the right of a field, inside its border.
+const ARROW_W: f32 = 22.0;
+/// Where a field's text starts: the border, the padding and Qt's 2 px margin.
+const FIELD_TEXT: f32 = 11.0;
+/// A combo box that can't be typed in draws its text without that margin.
+const COMBO_TEXT: f32 = 9.0;
+/// How far a field's text stays from the right edge, short of the arrow.
+const ARROW_INSET: f32 = ARROW_W + 3.0;
 
 // ---------------------------------------------------------------- specs
 
-/// A push button: text, 6×13 padding, 1 px border, min-height 32.
+/// A push button.
 pub fn button_spec(ui: &Ui, id: &'static str, text: &str, primary: bool) -> WidgetSpec {
     let weight = if primary { Weight::Semibold } else { Weight::Regular };
-    WidgetSpec::new(id, Size::new(ceil_w(ui, text, weight) + 28, 46), Policy::Minimum, Policy::Fixed).min_height(46)
+    let size = Size::new(ceil_w(ui, text, weight) + BUTTON_SIDES as i32, BUTTON_H as i32);
+    WidgetSpec::new(id, size, Policy::Minimum, Policy::Fixed).min_height(size.h)
 }
 
 /// A one-line `QLabel` (no padding).
@@ -172,31 +252,34 @@ pub fn status_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
 }
 
 pub fn line_edit_spec(id: &'static str) -> WidgetSpec {
-    WidgetSpec::new(id, Size::new(128, 42), Policy::Expanding, Policy::Fixed).min_hint(Size::new(50, 42)).min_height(42)
+    let h = FIELD_H as i32;
+    WidgetSpec::new(id, Size::new(124, h), Policy::Expanding, Policy::Fixed).min_hint(Size::new(46, h)).min_height(h)
 }
 
 /// A combo box sized to its longest item (`AdjustToContentsOnFirstShow`).
 pub fn combo_spec(ui: &Ui, id: &'static str, items: &[&str]) -> WidgetSpec {
     let w = items.iter().map(|t| round_w(ui, t, Weight::Regular)).max().unwrap_or(0);
-    WidgetSpec::new(id, Size::new(w + 72, 42), Policy::Preferred, Policy::Fixed).min_height(42)
+    WidgetSpec::new(id, Size::new(w + 57, FIELD_H as i32), Policy::Preferred, Policy::Fixed).min_height(FIELD_H as i32)
 }
 
 /// A combo box sized to `n` characters (`AdjustToMinimumContentsLengthWithIcon`).
 pub fn combo_len_spec(id: &'static str, n: i32) -> WidgetSpec {
-    WidgetSpec::new(id, Size::new(n * 7 + 93, 42), Policy::Preferred, Policy::Fixed).min_height(42)
+    WidgetSpec::new(id, Size::new(n * 7 + 78, FIELD_H as i32), Policy::Preferred, Policy::Fixed)
+        .min_height(FIELD_H as i32)
 }
 
 /// A date / date-time edit with a calendar popup, for a display format
 /// whose widest text is `sample`.
 pub fn date_spec(ui: &Ui, id: &'static str, sample: &str) -> WidgetSpec {
-    let w = round_w(ui, &format!("{sample} "), Weight::Regular) + 2 + 73;
-    WidgetSpec::new(id, Size::new(w, 45), Policy::Minimum, Policy::Fixed).min_height(42)
+    let w = round_w(ui, &format!("{sample} "), Weight::Regular) + 2 + 58;
+    WidgetSpec::new(id, Size::new(w, SPIN_H as i32), Policy::Minimum, Policy::Fixed).min_height(FIELD_H as i32)
 }
 
 /// A spin box or time edit (up/down buttons), widest text `sample`.
 pub fn spin_spec(ui: &Ui, id: &'static str, sample: &str) -> WidgetSpec {
-    let w = round_w(ui, sample, Weight::Regular) + 2 + 95;
-    WidgetSpec::new(id, Size::new(w, 45), Policy::Minimum, Policy::Fixed).min_height(42)
+    // A time edit is 2 px wider than a spin box with the same text.
+    let w = ceil_w(ui, sample, Weight::Regular) + if sample.contains(':') { 85 } else { 83 };
+    WidgetSpec::new(id, Size::new(w, SPIN_H as i32), Policy::Minimum, Policy::Fixed).min_height(FIELD_H as i32)
 }
 
 pub fn progress_spec(id: &'static str) -> WidgetSpec {
@@ -281,14 +364,13 @@ pub(crate) fn qt_box(ui: &Ui, rect: Rect, radius: f32, fill: Color32, border: Co
 /// clips it to the widget's device rectangle; egui would snap it to whole
 /// pixels.
 fn qt_box_in(ui: &Ui, widget: Rect, rect: Rect, radius: f32, fill: Color32, border: Color32) {
-    let shape = egui::epaint::RectShape::new(
-        rect,
-        CornerRadius::same(radius.round() as u8),
-        fill,
-        Stroke::new(1.0, border),
-        StrokeKind::Inside,
-    );
-    ui.painter().with_clip_rect(widget).add(shape.with_round_to_pixels(false));
+    ui.painter().with_clip_rect(widget).add(box_shape(rect, radius, fill, border));
+}
+
+fn box_shape(rect: Rect, radius: f32, fill: Color32, border: Color32) -> egui::epaint::RectShape {
+    let corners = CornerRadius::same(radius.round() as u8);
+    egui::epaint::RectShape::new(rect, corners, fill, Stroke::new(1.0, border), StrokeKind::Inside)
+        .with_round_to_pixels(false)
 }
 
 /// An antialiased fill exactly at `rect` (a stylesheet background or border
@@ -303,8 +385,8 @@ pub fn button(ui: &Ui, rect: Rect, id: Id, text: &str, primary: bool, enabled: b
     let down = resp.is_pointer_button_down_on();
     let (fill, border, color, weight) = match (primary, enabled) {
         (true, true) => {
-            let c = if resp.hovered() || down { accent_pressed(p) } else { p.accent };
-            (c, c, Color32::WHITE, Weight::Semibold)
+            let c = if resp.hovered() || down { p.accent_pressed } else { p.accent };
+            (c, c, p.on_accent, Weight::Semibold)
         }
         (true, false) => (p.surface_alt, p.border, p.muted, Weight::Semibold),
         (false, true) => {
@@ -315,11 +397,11 @@ pub fn button(ui: &Ui, rect: Rect, id: Id, text: &str, primary: bool, enabled: b
             } else {
                 p.surface_bg
             };
-            (fill, p.border, p.text, Weight::Regular)
+            (fill, if resp.has_focus() { p.accent } else { p.border }, p.text, Weight::Regular)
         }
         (false, false) => (p.surface_alt, p.border, p.disabled, Weight::Regular),
     };
-    qt_box(ui, rect, 10.0, fill, border);
+    qt_box(ui, rect, BUTTON_RADIUS, fill, border);
     super::widgets::text_center(ui, rect.center(), text, FONT_PX, weight, color);
     resp
 }
@@ -362,88 +444,49 @@ fn titled_frame(ui: &Ui, rect: Rect, frame_top: f32, radius: f32, title_x: f32, 
 }
 
 /// The field box of line edits, combos, date and spin boxes.
-fn field_box(ui: &Ui, rect: Rect, focused: bool, enabled: bool, p: &Palette) {
-    let _ = enabled;
-    qt_box(ui, rect, 10.0, p.input_bg, if focused { p.accent } else { p.border });
+pub(crate) fn field_box(ui: &Ui, rect: Rect, focused: bool, enabled: bool, p: &Palette) {
+    let fill = if enabled { p.input_bg } else { p.surface_alt };
+    qt_box(ui, rect, FIELD_RADIUS, fill, if focused && enabled { p.accent } else { p.border });
 }
 
-/// `::drop-down` of combos and calendar date edits: 26 px plus a 1 px left
-/// border, right corners rounded, over the field's own border
-/// (`subcontrol-origin: border`). Returns its rectangle.
-fn drop_down(ui: &Ui, rect: Rect, hovered: bool, p: &Palette) -> Rect {
-    let strip = Rect::from_min_max(pos2(rect.right() - 27.0, rect.top()), rect.max);
-    let painter = ui.painter().with_clip_rect(rect);
-    let fill = if hovered { p.hover } else { p.surface_alt };
-    // The left border under the background: a 1 px rectangle of its own
-    // would be drawn as an antialiased line, two device pixels wide.
-    fill_exact(
-        &painter,
-        Rect::from_min_max(strip.min, pos2(strip.left() + 2.0, strip.bottom())),
-        CornerRadius::ZERO,
-        p.border,
-    );
-    fill_exact(
-        &painter,
-        Rect::from_min_max(pos2(strip.left() + 1.0, strip.top()), strip.max),
-        CornerRadius { nw: 0, sw: 0, ne: 10, se: 10 },
-        fill,
-    );
+/// `::drop-down` of combos and calendar date edits: the arrow's place, inside
+/// the field's border.
+fn drop_down_rect(rect: Rect) -> Rect {
+    let inner = rect.shrink(1.0);
+    Rect::from_min_max(pos2(inner.right() - ARROW_W, inner.top()), inner.max)
+}
+
+fn drop_down(ui: &Ui, rect: Rect, hovered: bool, p: &Palette) {
+    let strip = drop_down_rect(rect);
+    if hovered {
+        fill_exact(ui.painter(), strip, CornerRadius { nw: 0, sw: 0, ne: 7, se: 7 }, p.hover);
+    }
     arrow_icon(ui, strip, crate::icons::Icon::ChevronDownSmall, p);
-    strip
 }
 
-/// The up and down buttons, each 26 px plus a 1 px left border, half the
-/// height with a 1 px gap. `QSpinBox` puts them over its border
-/// (`subcontrol-origin: border`, outer corners rounded, a bottom border on
-/// the up button); `QTimeEdit` inside it, square.
-fn step_rects(rect: Rect, over_frame: bool) -> [Rect; 2] {
-    let (frame, left) = if over_frame { (rect, rect.right() - 27.0) } else { (rect.shrink(1.0), rect.right() - 28.0) };
-    let half = (frame.height() / 2.0).floor();
+/// The up and down buttons of a spin box or time edit, inside its border,
+/// each half its height.
+pub(crate) fn step_rects(rect: Rect) -> [Rect; 2] {
+    let column = drop_down_rect(rect);
+    let half = (column.height() / 2.0).floor();
     [
-        Rect::from_min_max(pos2(left, frame.top()), pos2(frame.right(), frame.top() + half)),
-        Rect::from_min_max(pos2(left, frame.bottom() - half), frame.max),
+        Rect::from_min_max(column.min, pos2(column.right(), column.top() + half)),
+        Rect::from_min_max(pos2(column.left(), column.bottom() - half), column.max),
     ]
 }
 
-fn step_buttons(ui: &Ui, rect: Rect, over_frame: bool, hovered: [bool; 2], p: &Palette) {
-    let painter = ui.painter().with_clip_rect(rect);
-    let ppp = ui.ctx().pixels_per_point();
-    let snap = |v: f32| (v * ppp).round() / ppp;
-    for (i, b) in step_rects(rect, over_frame).into_iter().enumerate() {
-        let fill = if hovered[i] { p.hover } else { p.surface_alt };
-        // Borders go under the background, two pixels wide (see drop_down).
-        fill_exact(&painter, Rect::from_min_max(b.min, pos2(b.left() + 2.0, b.bottom())), CornerRadius::ZERO, p.border);
-        if over_frame {
-            let mut body = Rect::from_min_max(pos2(b.left() + 1.0, b.top()), b.max);
-            let radius = if i == 0 {
-                fill_exact(
-                    &painter,
-                    Rect::from_min_max(pos2(b.left(), b.bottom() - 2.0), b.max),
-                    CornerRadius::ZERO,
-                    p.border,
-                );
-                body.max.y -= 1.0;
-                CornerRadius { ne: 10, ..CornerRadius::ZERO }
-            } else {
-                CornerRadius { se: 10, ..CornerRadius::ZERO }
-            };
-            fill_exact(&painter, body, radius, fill);
-        } else {
-            // A square background is Qt's aliased fillRect: whole pixels.
-            let body =
-                Rect::from_min_max(pos2(snap(b.left() + 1.0), snap(b.top())), pos2(snap(b.right()), snap(b.bottom())));
-            fill_exact(&painter, body, CornerRadius::ZERO, fill);
+pub(crate) fn step_buttons(ui: &Ui, rect: Rect, hovered: [bool; 2], p: &Palette) {
+    use crate::icons::Icon::{ChevronDownSmall, ChevronUpSmall};
+    let corners = [CornerRadius { ne: 7, ..CornerRadius::ZERO }, CornerRadius { se: 7, ..CornerRadius::ZERO }];
+    for (i, button) in step_rects(rect).into_iter().enumerate() {
+        if hovered[i] {
+            fill_exact(ui.painter(), button, corners[i], p.hover);
         }
-        let mut contents = b;
-        if over_frame && i == 0 {
-            contents.max.y -= 1.0;
-        }
-        let icon = if i == 0 { crate::icons::Icon::ChevronUpSmall } else { crate::icons::Icon::ChevronDownSmall };
-        arrow_icon(ui, contents, icon, p);
+        arrow_icon(ui, button, [ChevronUpSmall, ChevronDownSmall][i], p);
     }
 }
 
-/// An editable text field; `text_x` is the text's inset. Returns the response.
+/// An editable text field. Returns the response.
 fn text_field(
     ui: &mut Ui,
     rect: Rect,
@@ -454,15 +497,13 @@ fn text_field(
     color: Color32,
 ) -> Response {
     let color = if HIDDEN_TEXT.with(|h| h.get()) { Color32::TRANSPARENT } else { color };
-    let inset = if app_style() { 13.0 } else { 11.0 };
     let field = Rect::from_min_max(
-        pos2(rect.left() + inset, rect.top() + 1.0),
+        pos2(rect.left() + FIELD_TEXT, rect.top() + 1.0),
         pos2(rect.right() - right_inset, rect.bottom() - 1.0),
     );
     ui.add_enabled_ui(enabled, |ui| {
         let mut style = (**ui.style()).clone();
         style.spacing.item_spacing = vec2(0.0, 0.0);
-        style.visuals.selection.bg_fill = Color32::from_rgb(0x14, 0x6f, 0xda);
         ui.set_style(style);
         ui.put(
             field,
@@ -494,7 +535,7 @@ pub fn line_edit(
     let resp = text_field(ui, rect, id, text, 11.0, enabled, color);
     if text.is_empty() {
         let ph = placeholder_color(p);
-        text_left(ui, rect.left() + 13.0, rect.center().y, placeholder, FONT_PX, Weight::Regular, ph);
+        text_left(ui, rect.left() + FIELD_TEXT, rect.center().y, placeholder, FONT_PX, Weight::Regular, ph);
     }
     resp.changed()
 }
@@ -644,15 +685,15 @@ pub fn combo(
     let color = text_color(enabled, p);
     match text {
         Some(t) => {
-            // SC_ComboBoxEditField: inside the 32 px right padding and the
-            // 26 px drop-down (Qt clips the label there).
-            let clip = Rect::from_min_max(rect.min, pos2(rect.right() - 59.0, rect.bottom()));
-            text_left_clipped(ui, clip, rect.left() + 11.0, rect.center().y, t, FONT_PX, Weight::Regular, color);
+            // SC_ComboBoxEditField: inside the 24 px right padding and the
+            // 22 px drop-down (Qt clips the label there).
+            let clip = Rect::from_min_max(rect.min, pos2(rect.right() - 47.0, rect.bottom()));
+            text_left_clipped(ui, clip, rect.left() + COMBO_TEXT, rect.center().y, t, FONT_PX, Weight::Regular, color);
         }
         None => {
             text_left(
                 ui,
-                rect.left() + 11.0,
+                rect.left() + COMBO_TEXT,
                 rect.center().y,
                 placeholder,
                 FONT_PX,
@@ -691,11 +732,11 @@ pub fn editable_combo(
     let edit_id = id.with("edit");
     let focused = ui.memory(|m| m.has_focus(edit_id));
     field_box(ui, rect, focused || open, enabled, p);
-    let strip_rect = Rect::from_min_max(pos2(rect.right() - 27.0, rect.top()), rect.max);
-    let strip_resp = ui.interact(strip_rect, id.with("strip"), if enabled { Sense::click() } else { Sense::hover() });
+    let strip_resp =
+        ui.interact(drop_down_rect(rect), id.with("strip"), if enabled { Sense::click() } else { Sense::hover() });
     drop_down(ui, rect, strip_resp.hovered() && enabled, p);
     let color = text_color(enabled, p);
-    let resp = text_field(ui, rect, edit_id, text, 33.0, enabled, color);
+    let resp = text_field(ui, rect, edit_id, text, ARROW_INSET, enabled, color);
     let mut changed = resp.changed();
     if strip_resp.clicked() && !items.is_empty() {
         open = !open;
@@ -815,8 +856,8 @@ pub fn datetime_edit(
     let mut open = ui.data(|d| d.get_temp::<bool>(popup)).unwrap_or(false);
     let focused = ui.memory(|m| m.has_focus(edit_id));
     field_box(ui, rect, focused || open, enabled, p);
-    let strip_rect = Rect::from_min_max(pos2(rect.right() - 27.0, rect.top()), rect.max);
-    let strip_resp = ui.interact(strip_rect, id.with("strip"), if enabled { Sense::click() } else { Sense::hover() });
+    let strip_resp =
+        ui.interact(drop_down_rect(rect), id.with("strip"), if enabled { Sense::click() } else { Sense::hover() });
     if calendar {
         drop_down(ui, rect, strip_resp.hovered() && enabled, p);
     }
@@ -825,7 +866,7 @@ pub fn datetime_edit(
     let shown = qt_format(*value, fmt);
     let mut text: String = ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| shown.clone());
     let color = text_color(enabled, p);
-    let resp = text_field(ui, rect, edit_id, &mut text, 33.0, enabled, color);
+    let resp = text_field(ui, rect, edit_id, &mut text, ARROW_INSET, enabled, color);
     // The section under the cursor: arrow keys and the wheel step it.
     let cursor = egui::TextEdit::load_state(ui.ctx(), edit_id)
         .and_then(|s| s.cursor.char_range())
@@ -875,10 +916,10 @@ pub fn datetime_edit(
     }
     if !calendar {
         // Up/down buttons step the current section (hours before a click).
-        let [up, down] = step_rects(rect, false);
+        let [up, down] = step_rects(rect);
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let buttons = [(ui.interact(up, id.with("up"), sense), 1), (ui.interact(down, id.with("down"), sense), -1)];
-        step_buttons(ui, rect, false, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
+        step_buttons(ui, rect, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
         for (b, delta) in &buttons {
             if b.clicked() {
                 *value = step_datetime(*value, if focused { section } else { Section::Hour }, *delta);
@@ -1142,10 +1183,10 @@ pub fn spin_box_step(
     let edit_id = id.with("edit");
     let focused = ui.memory(|m| m.has_focus(edit_id));
     field_box(ui, rect, focused, enabled, p);
-    let [up, down] = step_rects(rect, true);
+    let [up, down] = step_rects(rect);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let buttons = [(ui.interact(up, id.with("up"), sense), 1), (ui.interact(down, id.with("down"), sense), -1)];
-    step_buttons(ui, rect, true, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
+    step_buttons(ui, rect, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
     for (b, delta) in &buttons {
         if b.clicked() {
             *value += delta * step;
@@ -1156,7 +1197,7 @@ pub fn spin_box_step(
     let text_id = id.with("text");
     let mut text: String = ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| display(*value));
     let color = text_color(enabled, p);
-    let resp = text_field(ui, rect, edit_id, &mut text, 33.0, enabled, color);
+    let resp = text_field(ui, rect, edit_id, &mut text, ARROW_INSET, enabled, color);
     if resp.has_focus() {
         let t = text.trim().trim_end_matches(suffix.trim()).trim();
         if t == special {
@@ -1213,10 +1254,10 @@ pub fn double_spin_box(
     let edit_id = id.with("edit");
     let focused = ui.memory(|m| m.has_focus(edit_id));
     field_box(ui, rect, focused, enabled, p);
-    let [up, down] = step_rects(rect, true);
+    let [up, down] = step_rects(rect);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let buttons = [(ui.interact(up, id.with("up"), sense), 1.0), (ui.interact(down, id.with("down"), sense), -1.0)];
-    step_buttons(ui, rect, true, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
+    step_buttons(ui, rect, [0, 1].map(|i| buttons[i].0.hovered() && enabled), p);
     // QAbstractSpinBox rounds the stepped value to the decimals shown.
     let round = |v: f64| {
         let f = 10f64.powi(decimals as i32);
@@ -1241,7 +1282,7 @@ pub fn double_spin_box(
         )));
         state.store(ui.ctx(), edit_id);
     }
-    let resp = text_field(ui, rect, edit_id, &mut text, 33.0, enabled, color);
+    let resp = text_field(ui, rect, edit_id, &mut text, ARROW_INSET, enabled, color);
     if resp.has_focus() {
         let t = text.trim().trim_end_matches(suffix.trim()).trim();
         if let Ok(v) = t.parse::<f64>() {
@@ -1536,12 +1577,9 @@ pub fn splitter_handle(ui: &Ui, rect: Rect, id: Id) -> Response {
     resp
 }
 
-/// Text color for disabled vs enabled labels.
-/// A control's text colour. The app-wide stylesheet sets `color` on
-/// labels, fields, check boxes and radio buttons with no `:disabled` rule,
-/// so there they keep the text colour when disabled; only push buttons grey.
+/// The text colour of a field, check box or radio button.
 pub fn text_color(enabled: bool, p: &Palette) -> Color32 {
-    if enabled || app_style() { p.text } else { p.disabled }
+    if enabled { p.text } else { p.disabled }
 }
 
 /// The wheel over `area`: three 20 px lines a notch (`QScrollArea`).
@@ -1631,7 +1669,7 @@ pub fn plain_text_edit(
         ui.set_clip_rect(view.intersect(ui.clip_rect()));
         let mut style = (**ui.style()).clone();
         style.spacing.item_spacing = vec2(0.0, 0.0);
-        style.visuals.selection.bg_fill = Color32::from_rgb(0x14, 0x6f, 0xda);
+        style.visuals.selection.bg_fill = p.accent;
         style.visuals.selection.stroke.color = Color32::WHITE;
         ui.set_style(style);
         let top = view.top() + 4.0 - offset;

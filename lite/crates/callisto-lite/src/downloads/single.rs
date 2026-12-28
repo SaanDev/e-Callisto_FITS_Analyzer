@@ -653,7 +653,7 @@ mod tests {
         let mut d = DownloaderDialog::new(cache, &mut svc, None, source);
         d.single.date = chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
         d.single.request_stations(&svc);
-        let rig = Rig { d, svc, p: Palette::new(false, true), ready: false };
+        let rig = Rig { d, svc, p: Palette::new(false), ready: false };
         Harness::builder().with_size([1540.0, 980.0]).build_ui_state(
             |ui, r: &mut Rig| {
                 if !r.ready {

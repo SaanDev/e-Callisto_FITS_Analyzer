@@ -17,12 +17,11 @@ use egui::{Id, Ui, vec2};
 
 use crate::downloads::jobs::{Job, Reporter};
 use crate::downloads::{at, lay_out};
-use crate::fonts::Weight;
 use crate::i18n::{joined, mark, text, tr, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Container, GridLayout, Item, Layout, Policy, Size, WidgetSpec};
-use crate::ui::{qt, widgets};
+use crate::ui::qt;
 
 /// `_COLORMAP_OPTIONS`.
 pub const COLORMAPS: [&str; 11] =
@@ -410,14 +409,6 @@ impl BatchDialog {
     }
 
     fn layout(&self, ui: &Ui) -> Layout {
-        let check = |id: &'static str, text: &str| {
-            WidgetSpec::new(
-                id,
-                Size::new(widgets::text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 24, 17),
-                Policy::Minimum,
-                Policy::Fixed,
-            )
-        };
         let form = GridLayout::new([0; 4], 8, 10)
             .widget(qt::label_spec(ui, "in_label", tr("Input Folder")), 0, 0)
             .widget(qt::line_edit_spec("input"), 0, 1)
@@ -426,8 +417,8 @@ impl BatchDialog {
             .widget(qt::line_edit_spec("output"), 1, 1)
             .widget(qt::button_spec(ui, "out_browse", tr("Browse..."), false), 1, 2);
         let output = BoxLayout::h([9; 4], 6)
-            .widget(check("raw", tr("Raw")))
-            .widget(check("bg", tr("Background Subtracted")))
+            .widget(qt::check_spec(ui, "raw", tr("Raw")))
+            .widget(qt::check_spec(ui, "bg", tr("Background Subtracted")))
             .stretch(1);
         let process = GridLayout::new([9; 4], 8, 8)
             .widget(qt::label_spec(ui, "method_label", tr("Background Method")), 0, 0)
@@ -435,8 +426,8 @@ impl BatchDialog {
             .widget(qt::label_spec(ui, "cmap_label", tr("Colormap")), 1, 0)
             .widget(qt::combo_spec(ui, "cmap", &COLORMAPS), 1, 1);
         let aligned = GridLayout::new([9; 4], 8, 8)
-            .widget(check("use_range", tr("Use current display range")), 0, 0)
-            .widget(check("use_visual", tr("Use current visual settings")), 0, 1)
+            .widget(qt::check_spec(ui, "use_range", tr("Use current display range")), 0, 0)
+            .widget(qt::check_spec(ui, "use_visual", tr("Use current visual settings")), 0, 1)
             .widget(qt::button_spec(ui, "load_config", tr("Load View Config..."), false), 1, 0)
             .widget(qt::wrap_label_spec(ui, "loaded", &self.loaded_label, false), 1, 1);
         let group = |id: &'static str, l: Layout| {
@@ -469,10 +460,6 @@ impl BatchDialog {
     }
 
     pub fn frame(&mut self, ui: &mut Ui, env: &BatchEnv, p: &Palette) -> Option<BatchAction> {
-        qt::with_app_style(|| self.contents(ui, env, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, env: &BatchEnv, p: &Palette) -> Option<BatchAction> {
         let mut action = None;
         if self.poll() {
             action = Some(BatchAction::Close);
@@ -521,15 +508,15 @@ impl BatchDialog {
                 }
             }
         }
-        if crate::analysis::radio(ui, r("raw"), Id::new("batch_raw"), tr("Raw"), self.raw, idle, p) {
+        if qt::radio_button(ui, r("raw"), Id::new("batch_raw"), tr("Raw"), self.raw, idle, p) {
             self.raw = true;
         }
-        if crate::analysis::radio(ui, r("bg"), Id::new("batch_bg"), tr("Background Subtracted"), !self.raw, idle, p) {
+        if qt::radio_button(ui, r("bg"), Id::new("batch_bg"), tr("Background Subtracted"), !self.raw, idle, p) {
             self.raw = false;
         }
         // `_sync_background_method_enabled`.
         let method_on = idle && !self.raw;
-        qt::label(ui, r("method_label"), tr("Background Method"), qt::text_color(method_on, p));
+        qt::label(ui, r("method_label"), tr("Background Method"), p.text);
         let methods: Vec<String> = METHODS.iter().map(|m| tr(m.0).to_owned()).collect();
         if let Some(i) =
             qt::combo(ui, r("method"), Id::new("batch_method"), &methods, Some(self.method), "", method_on, p)
@@ -599,7 +586,7 @@ impl BatchDialog {
     /// Shows the dialog; a close while running cancels and closes after (`closeEvent`).
     pub fn show(&mut self, ctx: &egui::Context, env: &BatchEnv, p: &Palette) -> Option<BatchAction> {
         let mut action = None;
-        let size = self.size.unwrap_or(vec2(760.0, 626.0));
+        let size = self.size.unwrap_or(vec2(760.0, 536.0));
         crate::downloads::window(
             ctx,
             "batch_processing",

@@ -675,7 +675,7 @@ impl AnalyzerWindow {
             .add_stretched(Item::Widget(qt::combo_spec(ui, "model", &DensityModel::ALL.map(|m| m.label()))), 1);
         let fold_row = BoxLayout::h([0; 4], 6)
             .widget(qt::label_spec(ui, "fold_label", tr("Fold-number:")))
-            .widget(qt::combo_len_spec("fold", 2).min_width(107).max_width(107))
+            .widget(qt::combo_len_spec("fold", 2).min_width(92).max_width(92))
             .widget(qt::button_spec(ui, "calculate", tr("Calculate"), false));
         let equation_h = if self.equation.is_empty() { 29 } else { 30 };
         let mut v = BoxLayout::v([9; 4], 6)
@@ -694,7 +694,7 @@ impl AnalyzerWindow {
             .widget(WidgetSpec::new("table", Size::new(256, 224), Policy::Expanding, Policy::Fixed).min_height(224))
             .widget(qt::button_spec(ui, "save_graph", tr("Save Graph"), false))
             .widget(qt::button_spec(ui, "save_data", tr("Save Data"), false))
-            .widget(WidgetSpec::new("existing", Size::new(116, 17), Policy::Minimum, Policy::Fixed))
+            .widget(qt::check_spec(ui, "existing", tr("Existing Excel File")))
             .widget(line("extra_label"))
             .widget(qt::combo_spec(ui, "extra", &EXTRA_PLOTS.map(tr)))
             .widget(qt::button_spec(ui, "plot_extra", tr("Plot"), false))
@@ -706,7 +706,7 @@ impl AnalyzerWindow {
     // ------------------------------------------------------------ drawing
 
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Vec<WindowEvent> {
-        qt::with_app_style(|| self.contents(ui, p));
+        self.contents(ui, p);
         std::mem::take(&mut self.events)
     }
 

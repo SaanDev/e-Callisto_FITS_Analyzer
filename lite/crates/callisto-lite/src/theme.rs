@@ -4,8 +4,9 @@
 //! * app-wide: `src/ui/common/theme_manager.py`, `AppTheme._modern_qss`
 //! * sidebar surface: `src/ui/app/main_window.py`, `_sidebar_panel_qss`
 //! * sidebar cards: `src/ui/app/main_window.py`, `_modern_sidebar_qss`
-//! * Qt palette colours that show through (plot background, toolbar
-//!   separators): Qt's Fusion palettes and `AppTheme._dark_palette`.
+//! * Qt palette colours that show through (scroll areas, pop-ups, toolbar
+//!   separators): `AppTheme._modern_palette` in light mode and
+//!   `AppTheme._dark_palette` in dark mode.
 
 use crate::i18n::mark;
 use egui::Color32;
@@ -53,12 +54,17 @@ pub struct Palette {
     pub surface_alt: Color32,
     pub input_bg: Color32,
     pub border: Color32,
+    /// The outline of an empty check box or radio button.
+    pub control_line: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub hover: Color32,
     pub pressed: Color32,
     pub accent: Color32,
     pub accent_soft: Color32,
+    /// A button filled with the accent while the pointer is on it, and its text.
+    pub accent_pressed: Color32,
+    pub on_accent: Color32,
     pub disabled: Color32,
 
     // Sidebar surface and scrollbar (_sidebar_panel_qss).
@@ -81,9 +87,8 @@ pub struct Palette {
     pub control: Color32,
     pub control_hover: Color32,
 
-    /// Qt palette `Window`: the empty plot area and the toolbar separators.
-    pub qt_window: Color32,
-    /// The rest of the Qt palette (matplotlib figures, Fusion tab panes).
+    /// The Qt palette behind the stylesheet (scroll areas, pop-ups, toolbar
+    /// separators, matplotlib figures, Fusion tab panes).
     pub qt: QtPalette,
 
     /// Opacity Qt gives a disabled toolbar icon (QIcon::Disabled).
@@ -107,7 +112,7 @@ pub struct QtPalette {
 }
 
 impl QtPalette {
-    pub fn new(dark: bool, os_dark: bool) -> Self {
+    pub fn new(dark: bool) -> Self {
         if dark {
             // AppTheme._dark_palette.
             QtPalette {
@@ -121,28 +126,20 @@ impl QtPalette {
                 dark: hex(0x1e1e1e),
                 light: hex(0x787878),
             }
-        } else if os_dark {
-            // Fusion's standard palette, dark scheme.
-            QtPalette {
-                window: hex(0x323232),
-                window_text: hex(0xf0f0f0),
-                base: hex(0x242424),
-                button: hex(0x323232),
-                mid: hex(0x262626),
-                text: hex(0xf0f0f0),
-                highlight: hex(0x308cc6),
-                dark: hex(0x212121),
-                light: hex(0x4b4b4b),
-            }
         } else {
+            // AppTheme._modern_palette: the stylesheet's own colours, and
+            // Fusion's light shades for the roles it leaves alone. Never the
+            // operating system's scheme: light mode is light on a dark one too.
+            // `mid` only draws the FITS preview's grid, over a dark spectrum:
+            // dark, so that the lines don't cover the data.
             QtPalette {
-                window: hex(0xefefef),
-                window_text: hex(0x000000),
+                window: hex(0xf4f7fc),
+                window_text: hex(0x202a36),
                 base: hex(0xffffff),
-                button: hex(0xefefef),
-                mid: hex(0xb8b8b8),
-                text: hex(0x000000),
-                highlight: hex(0x308cc6),
+                button: hex(0xffffff),
+                mid: hex(0x262626),
+                text: hex(0x202a36),
+                highlight: hex(0x146fda),
                 dark: hex(0x9f9f9f),
                 light: hex(0xffffff),
             }
@@ -164,17 +161,7 @@ impl QtPalette {
 }
 
 impl Palette {
-    /// `os_dark` matters in light mode too: the full app then uses Fusion's
-    /// standard palette, which follows the operating system's scheme.
-    pub fn new(dark: bool, os_dark: bool) -> Self {
-        let qt_window = if dark {
-            hex(0x2b2b2b) // AppTheme._dark_palette
-        } else if os_dark {
-            hex(0x323232) // Fusion standard palette, dark scheme
-        } else {
-            hex(0xefefef) // Fusion standard palette, light scheme
-        };
-
+    pub fn new(dark: bool) -> Self {
         if dark {
             Self {
                 dark,
@@ -183,12 +170,15 @@ impl Palette {
                 surface_alt: hex(0x202b3b),
                 input_bg: hex(0x121a25),
                 border: hex(0x314055),
+                control_line: hex(0x64799a),
                 text: hex(0xe8eef8),
                 muted: hex(0x9db0c9),
                 hover: hex(0x29364a),
                 pressed: hex(0x334760),
                 accent: hex(0x4ea3ff),
                 accent_soft: hex(0x1f3650),
+                accent_pressed: hex(0x7dbbff),
+                on_accent: hex(0x0b1622),
                 disabled: hex(0x6f8098),
 
                 sidebar_panel: hex(0x151b24),
@@ -209,8 +199,7 @@ impl Palette {
                 control: hex(0x26313f),
                 control_hover: hex(0x2f3c4d),
 
-                qt_window,
-                qt: QtPalette::new(dark, os_dark),
+                qt: QtPalette::new(dark),
                 disabled_icon_alpha: 0.86,
             }
         } else {
@@ -221,12 +210,15 @@ impl Palette {
                 surface_alt: hex(0xf5f9ff),
                 input_bg: hex(0xffffff),
                 border: hex(0xd3dcea),
+                control_line: hex(0x8296ae),
                 text: hex(0x202a36),
                 muted: hex(0x61758f),
                 hover: hex(0xecf3ff),
                 pressed: hex(0xdfeaff),
                 accent: hex(0x146fda),
                 accent_soft: hex(0xe8f2ff),
+                accent_pressed: hex(0x0f5fba),
+                on_accent: hex(0xffffff),
                 disabled: hex(0x98a9bf),
 
                 sidebar_panel: hex(0xeef2f7),
@@ -247,8 +239,7 @@ impl Palette {
                 control: hex(0xf2f5f9),
                 control_hover: hex(0xe6ecf4),
 
-                qt_window,
-                qt: QtPalette::new(dark, os_dark),
+                qt: QtPalette::new(dark),
                 disabled_icon_alpha: 0.79,
             }
         }
@@ -257,11 +248,11 @@ impl Palette {
     /// Qt's `QColor::darker(110)` / `lighter(110)` of the palette window,
     /// which Fusion uses for toolbar separators.
     pub fn separator_dark(&self) -> Color32 {
-        scale(self.qt_window, 1.0 / 1.1)
+        scale(self.qt.window, 1.0 / 1.1)
     }
 
     pub fn separator_light(&self) -> Color32 {
-        scale(self.qt_window, 1.1)
+        scale(self.qt.window, 1.1)
     }
 
     /// Apply the colours egui's own widgets use (menus, popups, tooltips,
@@ -333,19 +324,54 @@ fn scale(c: Color32, f: f32) -> Color32 {
 mod tests {
     use super::*;
 
+    /// WCAG contrast ratio of two opaque colours.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let lum = |c: Color32| {
+            let ch = |v: u8| {
+                let v = v as f32 / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * ch(c.r()) + 0.7152 * ch(c.g()) + 0.0722 * ch(c.b())
+        };
+        let (x, y) = (lum(a).max(lum(b)), lum(a).min(lum(b)));
+        (x + 0.05) / (y + 0.05)
+    }
+
+    /// Light mode once took these areas from the operating system's dark
+    /// scheme, with the stylesheet's dark text on them.
+    #[test]
+    fn text_is_readable_on_every_palette_area() {
+        for dark in [false, true] {
+            let p = Palette::new(dark);
+            let areas = [
+                ("scroll areas", p.qt.window),
+                ("calendar and pop-up lists", p.qt.base),
+                ("table header", p.qt.fusion_button()),
+                ("tab panes", p.qt.tab_frame()),
+                ("page", p.page_bg),
+            ];
+            for (what, area) in areas {
+                for (text, color) in [("text", p.text), ("palette text", p.qt.text)] {
+                    let c = contrast(color, area);
+                    assert!(c >= 4.5, "{text} on {what}, dark {dark}: {c:.1}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn fusion_pane_matches_samples() {
-        // The preview window's tab pane in the light theme on a dark OS.
-        assert_eq!(QtPalette::new(false, true).tab_frame(), hex(0x3e3e3e));
+        // The full app's overview tab in light mode, on a dark-mode Windows.
+        assert_eq!(QtPalette::new(false).tab_frame(), hex(0xffffff));
     }
 
     #[test]
     fn separators_match_fusion_samples() {
-        // Measured on the full app's toolbar (lite/reference/windows).
-        let light_on_dark_os = Palette::new(false, true);
-        assert_eq!(light_on_dark_os.separator_dark(), hex(0x2d2d2d));
-        assert_eq!(light_on_dark_os.separator_light(), hex(0x373737));
-        let dark = Palette::new(true, true);
+        // Measured on the full app's toolbar.
+        let light = Palette::new(false);
+        assert_eq!(light.separator_dark(), hex(0xdee1e5));
+        assert_eq!(light.separator_light(), hex(0xffffff));
+        let dark = Palette::new(true);
         assert_eq!(dark.separator_dark(), hex(0x272727));
         assert_eq!(dark.separator_light(), hex(0x2f2f2f));
     }

@@ -109,7 +109,7 @@ fn shot(
         frames: 0,
     };
     let mut h = Harness::builder()
-        .with_size([760.0, 626.0])
+        .with_size([760.0, 536.0])
         .with_pixels_per_point(1.5)
         .wgpu_setup(callisto_lite::gpu::wgpu_options(GpuPreference::from_env()).wgpu_setup)
         .build_eframe(move |_| app);
@@ -155,7 +155,7 @@ fn main_window_env(theme: ThemeMode) -> BatchEnv {
 fn tools_windows_match_full_app() {
     let mut results = Vec::new();
     for (theme, name, dark) in [(ThemeMode::Light, "light", false), (ThemeMode::Dark, "dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         // The capture's scratch folders, as its line edits show them.
         let raw: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(lite_dir().join(format!("reference/windows/tools/dialog_batch_raw_{name}.json")))

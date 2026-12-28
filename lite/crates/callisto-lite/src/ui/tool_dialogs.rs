@@ -21,12 +21,6 @@ use crate::i18n::{mark, shown, tr, trf};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 
-/// `QCheckBox` size hint: the 17 px indicator, its spacing and the text.
-fn check_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
-    let w = text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
-    WidgetSpec::new(id, Size::new(w, 17), Policy::Minimum, Policy::Fixed)
-}
-
 /// A row of check boxes in a holder widget (`_pack_row`): 10 px apart, then a stretch.
 fn check_row(id: &'static str, specs: Vec<WidgetSpec>) -> Item {
     let mut row = BoxLayout::h([0; 4], 10);
@@ -130,10 +124,6 @@ impl FrequencyDialog {
 
     /// The contents; `Some(Some(MHz))` for Plot, `Some(None)` for Cancel.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<f64>> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<f64>> {
         let layout = self.layout(ui);
         let (g, o) = place(ui, &layout);
         let range = self.range_text();
@@ -168,7 +158,7 @@ impl FrequencyDialog {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<f64>> {
-        let size = self.size.unwrap_or(vec2(252.0, 141.0));
+        let size = self.size.unwrap_or(vec2(232.0, 113.0));
         super::dialogs::dialog_window(ctx, "lc_frequency", tr("Plot Light Curve"), size, p, None, |ui| {
             let want = window_size(&self.layout(ui), None);
             fit_window(ui, &mut self.size, want);
@@ -194,8 +184,8 @@ pub struct LightCurveSettingsDialog {
     size: Option<egui::Vec2>,
 }
 
-/// `resize(420, 376)`.
-const LIGHT_CURVE_SIZE: egui::Vec2 = vec2(420.0, 376.0);
+/// The width of `resize(420, 0)` and the height the fields need.
+const LIGHT_CURVE_SIZE: egui::Vec2 = vec2(420.0, 300.0);
 
 /// The line styles, as they are kept.
 const STYLES: [&str; 3] = [mark("solid"), mark("dashed"), mark("dotted")];
@@ -214,19 +204,19 @@ impl LightCurveSettingsDialog {
         let color = &self.settings.line_color;
         let color_spec = WidgetSpec::new(
             "color",
-            Size::new(text_width(ui, color, qt::FONT_PX, Weight::Regular).ceil() as i32 + 16, 42),
+            Size::new(text_width(ui, color, qt::FONT_PX, Weight::Regular).ceil() as i32 + 16, 32),
             Policy::Minimum,
             Policy::Fixed,
         )
-        .min_height(42);
+        .min_height(32);
         let form = FormLayout::new([0; 4], 8, 8)
             .row(
                 qt::label_spec(ui, "mode_label", tr("Mode")),
                 check_row(
                     "mode",
                     vec![
-                        check_spec(ui, "single", tr("Single light curve")),
-                        check_spec(ui, "multiple", tr("Multiple light curves")),
+                        qt::check_spec(ui, "single", tr("Single light curve")),
+                        qt::check_spec(ui, "multiple", tr("Multiple light curves")),
                     ],
                 ),
             )
@@ -243,7 +233,7 @@ impl LightCurveSettingsDialog {
             )
             .row(
                 qt::label_spec(ui, "labels_label", tr("Labels")),
-                Item::Widget(check_spec(ui, "labels", tr("Show frequency labels"))),
+                Item::Widget(qt::check_spec(ui, "labels", tr("Show frequency labels"))),
             );
         let buttons = BoxLayout::h([0; 4], 10)
             .stretch(1)
@@ -254,10 +244,6 @@ impl LightCurveSettingsDialog {
     }
 
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<SettingsAction> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<SettingsAction> {
         let layout = self.layout(ui);
         let (g, o) = place(ui, &layout);
         let before = self.settings.clone();
@@ -393,10 +379,10 @@ impl LightCurveSettingsDialog {
             "lc_settings",
             tr("Light Curve Settings"),
             LIGHT_CURVE_SIZE,
-            vec2(364.0, 376.0),
+            vec2(364.0, 300.0),
             p,
             |ui, close| {
-                let want = qt::with_app_style(|| window_size(&self.layout(ui), None)).max(LIGHT_CURVE_SIZE);
+                let want = window_size(&self.layout(ui), None).max(LIGHT_CURVE_SIZE);
                 fit_window(ui, &mut self.size, want);
                 action = self.frame(ui, p);
                 if close {
@@ -416,7 +402,7 @@ fn color_button(ui: &Ui, r: Rect, id: Id, name: &str, p: &Palette) -> bool {
     let fg =
         if hsl_lightness(c) > 150 { Color32::from_rgb(0x10, 0x10, 0x10) } else { Color32::from_rgb(0xf5, 0xf5, 0xf5) };
     let resp = ui.interact(r, id, egui::Sense::click());
-    widgets::qt_box(ui, r, 10.0, fill, Color32::from_rgb(0x80, 0x80, 0x80));
+    widgets::qt_box(ui, r, qt::BUTTON_RADIUS, fill, Color32::from_rgb(0x80, 0x80, 0x80));
     widgets::text_center(ui, r.center(), name, qt::FONT_PX, Weight::Regular, fg);
     let _ = p;
     resp.clicked()
@@ -520,16 +506,20 @@ impl TextAnnotationDialog {
             margins: [0; 4],
             layout: Box::new(color_row.into()),
         });
-        let font = WidgetSpec::new("font", Size::new(140, 42), Policy::Preferred, Policy::Fixed)
-            .min_hint(Size::new(274, 42))
-            .min_height(42);
+        let h = qt::FIELD_H as i32;
+        let font = WidgetSpec::new("font", Size::new(140, h), Policy::Preferred, Policy::Fixed)
+            .min_hint(Size::new(259, h))
+            .min_height(h);
         let form = FormLayout::new([0; 4], 8, 8)
             .row(qt::label_spec(ui, "text_label", tr("Text")), Item::Widget(qt::line_edit_spec("text")))
             .row(qt::label_spec(ui, "font_label", tr("Font")), Item::Widget(font))
             .row(qt::label_spec(ui, "size_label", tr("Font Size")), Item::Widget(qt::spin_spec(ui, "size", "72")))
             .row(
                 qt::label_spec(ui, "style_label", tr("Font Style")),
-                check_row("style", vec![check_spec(ui, "bold", tr("Bold")), check_spec(ui, "italic", tr("Italic"))]),
+                check_row(
+                    "style",
+                    vec![qt::check_spec(ui, "bold", tr("Bold")), qt::check_spec(ui, "italic", tr("Italic"))],
+                ),
             )
             .row(qt::label_spec(ui, "color_label", tr("Color")), color_holder);
         let buttons = BoxLayout::h([0; 4], 6)
@@ -541,10 +531,6 @@ impl TextAnnotationDialog {
 
     /// `Some(Some((text, style)))` on OK, `Some(None)` on Cancel.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<(String, TextStyle)>> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<(String, TextStyle)>> {
         let layout = self.layout(ui);
         let (g, o) = place(ui, &layout);
         for (id, text) in [
@@ -617,7 +603,7 @@ impl TextAnnotationDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<(String, TextStyle)>> {
         let id = format!("text_annotation:{}", self.title);
         let title = shown(&self.title).into_owned();
-        let size = self.window.unwrap_or(vec2(420.0, 305.0));
+        let size = self.window.unwrap_or(vec2(420.0, 260.0));
         super::dialogs::dialog_window(ctx, &id, &title, size, p, None, |ui| {
             // resize(420, 260), bounded by the layout's minimum.
             let want = window_size(&self.layout(ui), Some((420, 260)));

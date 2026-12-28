@@ -81,10 +81,6 @@ impl CitationDialog {
 
     /// The contents; false once closed.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> bool {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> bool {
         let r = ui.max_rect();
         let (w, h) = (r.width().round() as i32, r.height().round() as i32);
         let g = Self::layout(ui, w).layout_window(Size::new(w, h));

@@ -151,7 +151,7 @@ fn shot(name: &str, size: [f32; 2], p: Palette, draw: impl FnMut(&mut egui::Ui) 
 fn analysis_windows_match_full_app() {
     let mut results = Vec::new();
     for (theme, name, dark) in [(ThemeMode::Light, "light", false), (ThemeMode::Dark, "dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let mut h = isolated(theme);
         let app = h.state_mut();
         app.analysis.open_or_focus_max(&mut app.session, None, false, true, true);
@@ -204,7 +204,7 @@ fn analysis_windows_match_full_app() {
         let pp = p.clone();
         results.push((
             format!("dialog_ridge_settings_{name}"),
-            shot(&format!("dialog_ridge_settings_{name}"), [291.0, 244.0], p.clone(), move |ui| {
+            shot(&format!("dialog_ridge_settings_{name}"), [276.0, 191.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -266,7 +266,7 @@ const LABELS_BEFORE_AVERAGES: usize = 15;
 fn type_ii_window_matches_full_app() {
     let mut results = Vec::new();
     for (theme, name, dark) in [(ThemeMode::Light, "light", false), (ThemeMode::Dark, "dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let mut h = isolated(theme);
         let app = h.state_mut();
         app.analysis.open_or_focus_max(&mut app.session, None, false, true, true);
@@ -348,7 +348,7 @@ fn type_ii_window_matches_full_app() {
         let pp = p.clone();
         results.push((
             format!("dialog_type_ii_settings_{name}"),
-            shot(&format!("dialog_type_ii_settings_{name}"), [460.0, 822.0], p.clone(), move |ui| {
+            shot(&format!("dialog_type_ii_settings_{name}"), [460.0, 698.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));

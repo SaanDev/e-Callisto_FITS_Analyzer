@@ -213,7 +213,7 @@ impl Stage {
 
     /// Draws something that belongs to no state of the app.
     fn draw(&mut self, mut show: impl FnMut(&egui::Context, &Palette)) {
-        let p = Palette::new(false, true);
+        let p = Palette::new(false);
         for _ in 0..4 {
             DRAWN.with_borrow_mut(|d| {
                 d.windows.clear();

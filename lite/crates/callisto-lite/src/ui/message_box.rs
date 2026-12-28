@@ -243,16 +243,19 @@ impl MessageBox {
             g = g.widget(label_spec(ctx, "informative", info, true, INFORMATIVE_MARGIN, Policy::Minimum), 1, text_col);
         }
         let mut buttons = BoxLayout::h([0; 4], 6).stretch(1);
-        let details_w = [DETAILS_SHOW, DETAILS_HIDE].iter().map(|t| text_w(ctx, tr(t)) + 28).max().unwrap_or(0);
+        let (sides, height) = (qt::BUTTON_SIDES as i32, qt::BUTTON_H as i32);
+        let details_w = [DETAILS_SHOW, DETAILS_HIDE].iter().map(|t| text_w(ctx, tr(t)) + sides).max().unwrap_or(0);
         for (i, label) in self.shown_buttons() {
             let id = match i {
                 Some(i) => BUTTON_IDS[i.min(BUTTON_IDS.len() - 1)],
                 None => "details_button",
             };
             let spec = match i {
-                Some(_) => WidgetSpec::new(id, Size::new(text_w(ctx, label) + 28, 46), Policy::Minimum, Policy::Fixed)
-                    .min_height(46),
-                None => WidgetSpec::new(id, Size::new(details_w, 46), Policy::Fixed, Policy::Fixed),
+                Some(_) => {
+                    WidgetSpec::new(id, Size::new(text_w(ctx, label) + sides, height), Policy::Minimum, Policy::Fixed)
+                        .min_height(height)
+                }
+                None => WidgetSpec::new(id, Size::new(details_w, height), Policy::Fixed, Policy::Fixed),
             };
             buttons = buttons.widget(spec);
         }
@@ -344,7 +347,12 @@ impl MessageBox {
                 None => "details_button",
             };
             let Some(b) = rect(id) else { continue };
-            if qt::button(ui, b, Id::new(("message_box", id)), label, false, true, p).clicked() {
+            let resp = qt::button(ui, b, Id::new(("message_box", id)), label, false, true, p);
+            // The default button has the focus when the box opens.
+            if i.is_some() && i == self.default_index() && ui.memory(|m| m.focused().is_none()) {
+                resp.request_focus();
+            }
+            if resp.clicked() {
                 match i {
                     Some(i) => answer = Some(Answer::Button(i)),
                     None => {

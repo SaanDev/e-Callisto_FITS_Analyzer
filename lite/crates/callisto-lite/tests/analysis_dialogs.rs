@@ -94,14 +94,14 @@ fn shot(name: &str, size: [f32; 2], p: Palette, draw: impl FnMut(&mut egui::Ui) 
 fn analysis_dialogs_match_full_app() {
     let mut results = Vec::new();
     for (theme, dark) in [("light", false), ("dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let ui_family = SystemFonts::load().ui_family().unwrap_or("Segoe UI").to_owned();
         let mut d = FrequencyDialog::new(30.0, 89.93800354003906, None);
         let pp = p.clone();
         results.push((
             "dialog_lc_frequency",
             theme,
-            shot(&format!("dialog_lc_frequency_{theme}"), [252.0, 141.0], p.clone(), move |ui| {
+            shot(&format!("dialog_lc_frequency_{theme}"), [232.0, 113.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -110,7 +110,7 @@ fn analysis_dialogs_match_full_app() {
         results.push((
             "dialog_lc_settings",
             theme,
-            shot(&format!("dialog_lc_settings_{theme}"), [420.0, 376.0], p.clone(), move |ui| {
+            shot(&format!("dialog_lc_settings_{theme}"), [420.0, 300.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -128,7 +128,7 @@ fn analysis_dialogs_match_full_app() {
         results.push((
             "dialog_text_annotation",
             theme,
-            shot(&format!("dialog_text_annotation_{theme}"), [420.0, 305.0], p.clone(), move |ui| {
+            shot(&format!("dialog_text_annotation_{theme}"), [420.0, 260.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -151,7 +151,7 @@ fn analysis_dialogs_match_full_app() {
         results.push((
             "dialog_text_annotation_edit",
             theme,
-            shot(&format!("dialog_text_annotation_edit_{theme}"), [420.0, 305.0], p.clone(), move |ui| {
+            shot(&format!("dialog_text_annotation_edit_{theme}"), [420.0, 260.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -160,7 +160,7 @@ fn analysis_dialogs_match_full_app() {
         results.push((
             "dialog_color",
             theme,
-            shot(&format!("dialog_color_{theme}"), [653.0, 513.0], p.clone(), move |ui| {
+            shot(&format!("dialog_color_{theme}"), [623.0, 449.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));
@@ -171,7 +171,7 @@ fn analysis_dialogs_match_full_app() {
         results.push((
             "dialog_choose_label",
             theme,
-            shot(&format!("dialog_choose_label_{theme}"), [273.0, 138.0], p.clone(), move |ui| {
+            shot(&format!("dialog_choose_label_{theme}"), [258.0, 110.0], p.clone(), move |ui| {
                 d.frame(ui, &pp);
             }),
         ));

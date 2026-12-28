@@ -387,11 +387,11 @@ fn progress_size(ctx: &egui::Context, label: &str) -> egui::Vec2 {
             .x
         })
         .ceil();
-    vec2((w + 22.0).max(200.0), 11.0 * 2.0 + 26.0 + qt::LINE + 6.0 + 46.0 + 6.0)
+    vec2((w + 22.0).max(200.0), 11.0 * 2.0 + 26.0 + qt::LINE + 6.0 + qt::BUTTON_H + 6.0)
 }
 
-/// The dialog's contents at `size` (`QProgressDialogPrivate::layout`, with
-/// the spacing halved as it is at this height). Returns true for Cancel.
+/// The dialog's contents at `size` (`QProgressDialogPrivate::layout`).
+/// Returns true for Cancel.
 pub fn download_dialog_body(
     ui: &mut egui::Ui,
     label: &str,
@@ -400,12 +400,13 @@ pub fn download_dialog_body(
     p: &Palette,
 ) -> bool {
     let full = ui.max_rect();
-    let (sp, mb, bar_h) = (3.0, 5.0, 22.0);
-    let cancel_w = widgets::text_width(ui, tr("Cancel"), qt::FONT_PX, Weight::Regular).ceil() + 28.0;
-    let cancel_h = 46.0;
-    let cancel =
-        Rect::from_min_size(pos2(full.right() - 11.0 - cancel_w, full.bottom() - mb - 41.0), vec2(cancel_w, cancel_h));
-    let lh = full.height() - mb - bar_h - sp - (41.0 + sp);
+    let (sp, mb, bar_h) = (6.0, 11.0, 26.0);
+    let cancel_w = widgets::text_width(ui, tr("Cancel"), qt::FONT_PX, Weight::Regular).ceil() + qt::BUTTON_SIDES;
+    let cancel = Rect::from_min_size(
+        pos2(full.right() - 11.0 - cancel_w, full.bottom() - mb - qt::BUTTON_H),
+        vec2(cancel_w, qt::BUTTON_H),
+    );
+    let lh = full.height() - mb - bar_h - sp - (qt::BUTTON_H + sp);
     let label_rect = Rect::from_min_size(pos2(full.left() + 11.0, full.top()), vec2(full.width() - 22.0, lh));
     widgets::text_center(ui, label_rect.center(), label, qt::FONT_PX, Weight::Regular, p.text);
     let bar = Rect::from_min_size(pos2(full.left() + 11.0, full.top() + lh + sp), vec2(full.width() - 22.0, bar_h));
@@ -437,7 +438,7 @@ fn download_dialog(ctx: &egui::Context, d: &mut DownloadDialog, p: &Palette) -> 
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(bg)).show(ctx, |ui| {
-            if qt::with_app_style(|| download_dialog_body(ui, &label, &progress, enabled, p)) {
+            if download_dialog_body(ui, &label, &progress, enabled, p) {
                 cancel = true;
             }
         });

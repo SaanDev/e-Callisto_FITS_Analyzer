@@ -66,14 +66,6 @@ impl ExportDialog {
     }
 
     fn layout(&self, ui: &Ui) -> Layout {
-        let radio = |id: &'static str, text: &str| {
-            WidgetSpec::new(
-                id,
-                Size::new(widgets::text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 24, 17),
-                Policy::Minimum,
-                Policy::Fixed,
-            )
-        };
         let group = |id: &'static str, l: Layout| {
             Item::Container(Container {
                 spec: WidgetSpec::new(id, Size::new(0, 0), Policy::Preferred, Policy::Preferred),
@@ -82,8 +74,8 @@ impl ExportDialog {
             })
         };
         let layout_box = BoxLayout::v([9; 4], 6)
-            .widget(radio("visible", tr("Visible View")))
-            .widget(radio("grid", tr("Grid / Table Layout")));
+            .widget(qt::check_spec(ui, "visible", tr("Visible View")))
+            .widget(qt::check_spec(ui, "grid", tr("Grid / Table Layout")));
         let form = FormLayout::new([9; 4], 6, 6)
             .row(
                 qt::label_spec(ui, "columns_label", tr("Columns")),
@@ -103,7 +95,12 @@ impl ExportDialog {
             .add(group("grid_group", form.into()))
             .widget(qt::wrap_label_spec(ui, "note", NOTE, false).hidden(!self.grid))
             .add(Item::Container(Container {
-                spec: WidgetSpec::new("button_box", Size::new(113, 46), Policy::Expanding, Policy::Fixed),
+                spec: WidgetSpec::new(
+                    "button_box",
+                    Size::new(109, qt::BUTTON_H as i32),
+                    Policy::Expanding,
+                    Policy::Fixed,
+                ),
                 margins: [0; 4],
                 layout: Box::new(buttons.into()),
             }))
@@ -128,36 +125,16 @@ impl ExportDialog {
 
     /// `Some(Some(options))` on OK, `Some(None)` on Cancel or close.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<ExportOptions>> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<ExportOptions>> {
         let mut out = None;
         let layout = self.layout(ui);
         let (g, o) = lay_out(&layout, ui.max_rect());
         let r = |id: &str| at(&g, o, id);
         qt::group_box(ui, r("layout_group"), tr("Layout"), p);
         qt::group_box(ui, r("grid_group"), tr("Grid / Table Options"), p);
-        if crate::analysis::radio(
-            ui,
-            r("visible"),
-            Id::new("cmp_export_visible"),
-            tr("Visible View"),
-            !self.grid,
-            true,
-            p,
-        ) {
+        if qt::radio_button(ui, r("visible"), Id::new("cmp_export_visible"), tr("Visible View"), !self.grid, true, p) {
             self.grid = false;
         }
-        if crate::analysis::radio(
-            ui,
-            r("grid"),
-            Id::new("cmp_export_grid"),
-            tr("Grid / Table Layout"),
-            self.grid,
-            true,
-            p,
-        ) {
+        if qt::radio_button(ui, r("grid"), Id::new("cmp_export_grid"), tr("Grid / Table Layout"), self.grid, true, p) {
             self.grid = true;
         }
         // `grid_group.setEnabled(grid)`: the stylesheet keeps label and field text colours.
@@ -171,7 +148,7 @@ impl ExportDialog {
             // QFormLayout gives the label the row's height less the field's
             // padding; the text sits centred in the label's own box.
             let label = Rect::from_min_size(lr.min, vec2(lr.width(), lr.height().min(28.0)));
-            qt::label(ui, label, text, qt::text_color(on, p));
+            qt::label(ui, label, text, p.text);
         }
         let items: Vec<String> = [tr("Auto"), "2", "3", "4"].iter().map(|s| (*s).to_owned()).collect();
         if let Some(i) =

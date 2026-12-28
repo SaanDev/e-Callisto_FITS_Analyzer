@@ -6,10 +6,11 @@
 use callisto_core::radio::combine::{CombineOptions, FrequencyRelation, GapFill, Overlap};
 use callisto_core::radio::naming::basename;
 use callisto_core::radio::processing::RfiSettings;
-use egui::{Color32, Id, Rect, Sense, Ui, ViewportBuilder, ViewportId, pos2, vec2};
+use egui::{Color32, Id, Rect, Ui, ViewportBuilder, ViewportId, pos2, vec2};
 
 use super::message_box::{Answer, Icon, MessageBox, Role};
-use super::widgets::{self, ButtonKind};
+use super::qt::{FIELD_H, SPIN_H};
+use super::widgets;
 use crate::fonts::{Weight, ui_font};
 use crate::i18n::{mark, shown, tr, tr_note, trf};
 use crate::session::{Notice, NoticeKind, PendingCombine};
@@ -17,7 +18,7 @@ use crate::theme::Palette;
 
 const MARGIN: f32 = 12.0;
 const BUTTON_W: f32 = 88.0;
-const BUTTON_H: f32 = 32.0;
+const BUTTON_H: f32 = super::qt::BUTTON_H;
 
 /// Text wrapped to `width`, as a QLabel with word wrap lays it out.
 fn wrapped(ctx: &egui::Context, text: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
@@ -168,7 +169,8 @@ impl CombineOptionsDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<CombineOptions>> {
         let width = 520.0;
         let summary = self.summary();
-        let group_h = |rows: usize| 30.0 + rows as f32 * 40.0;
+        // Rows 6 px apart: a combo box, and in the second group a spin box too.
+        let group_h = |rows: usize| 38.0 + FIELD_H + if rows > 1 { 6.0 + SPIN_H } else { 0.0 };
         // As many lines as the text takes, which can be more than in English.
         let galley = wrapped(ctx, &summary, width - 2.0 * MARGIN, p.text);
         let mut height = MARGIN * 2.0 + 16.0 * (galley.rows.len() as f32) + 12.0 + BUTTON_H;
@@ -207,17 +209,17 @@ impl CombineOptionsDialog {
                     widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
-                        row + 16.0,
+                        row + FIELD_H / 2.0,
                         label_w - 6.0,
                         tr("Gap handling"),
                         12.0,
                         Weight::Regular,
                         p.text,
                     );
-                    let labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| tr(l)).collect();
-                    let r = Rect::from_min_size(pos2(field_x, row), vec2(field_w, 32.0));
-                    if let Some(i) = widgets::combo(ui, r, Id::new("combine_gap_fill"), &labels, self.gap_fill, true, p)
-                    {
+                    let labels = GAP_FILLS.map(|(_, l)| tr(l).to_owned());
+                    let r = Rect::from_min_size(pos2(field_x, row), vec2(field_w, FIELD_H));
+                    let (id, current) = (Id::new("combine_gap_fill"), Some(self.gap_fill));
+                    if let Some(i) = super::qt::combo(ui, r, id, &labels, current, "", true, p) {
                         self.gap_fill = i;
                     }
                     y += group_h(1) + 8.0;
@@ -227,63 +229,43 @@ impl CombineOptionsDialog {
                     widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
-                        row + 16.0,
+                        row + FIELD_H / 2.0,
                         label_w - 6.0,
                         tr("Overlap handling"),
                         12.0,
                         Weight::Regular,
                         p.text,
                     );
-                    let labels: Vec<&str> = overlap_labels.iter().map(String::as_str).collect();
-                    let r = Rect::from_min_size(pos2(field_x, row), vec2(field_w, 32.0));
-                    if let Some(i) = widgets::combo(ui, r, Id::new("combine_overlap"), &labels, self.overlap, true, p) {
+                    let r = Rect::from_min_size(pos2(field_x, row), vec2(field_w, FIELD_H));
+                    let (id, current) = (Id::new("combine_overlap"), Some(self.overlap));
+                    if let Some(i) = super::qt::combo(ui, r, id, &overlap_labels, current, "", true, p) {
                         self.overlap = i;
                     }
-                    let row2 = row + 40.0;
+                    let row2 = row + FIELD_H + 6.0;
                     widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
-                        row2 + 16.0,
+                        row2 + SPIN_H / 2.0,
                         label_w - 6.0,
                         tr("Connection frequency"),
                         12.0,
                         Weight::Regular,
                         p.text,
                     );
-                    let r = Rect::from_min_size(pos2(field_x, row2), vec2(field_w, 32.0));
-                    let enabled = self.overlap == 0;
-                    let (lo, hi) = self.connection_range;
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                        ui.add_enabled(
-                            enabled,
-                            egui::DragValue::new(&mut self.connection)
-                                .range(lo..=hi)
-                                .fixed_decimals(3)
-                                .suffix(" MHz")
-                                .speed(0.01),
-                        );
-                    });
-                    ui.allocate_rect(r, Sense::hover());
+                    let r = Rect::from_min_size(pos2(field_x, row2), vec2(field_w, SPIN_H));
+                    let (id, enabled) = (Id::new("combine_connection"), self.overlap == 0);
+                    let range = self.connection_range;
+                    widgets::spin_field(ui, r, id, &mut self.connection, range, 1.0, 3, " MHz", enabled, p);
                 }
                 let cancel = Rect::from_min_size(
                     pos2(full.right() - MARGIN - BUTTON_W, full.bottom() - MARGIN - BUTTON_H),
                     vec2(BUTTON_W, BUTTON_H),
                 );
                 let ok = cancel.translate(vec2(-BUTTON_W - 6.0, 0.0));
-                if widgets::push_button(ui, ok, Id::new("combine_ok"), tr("OK"), ButtonKind::Normal, true, p).clicked()
-                {
+                if widgets::dialog_button(ui, ok, Id::new("combine_ok"), tr("OK"), true, p).clicked() {
                     return Some(Some(self.options()));
                 }
-                if widgets::push_button(
-                    ui,
-                    cancel,
-                    Id::new("combine_cancel"),
-                    tr("Cancel"),
-                    ButtonKind::Normal,
-                    true,
-                    p,
-                )
-                .clicked()
+                if widgets::dialog_button(ui, cancel, Id::new("combine_cancel"), tr("Cancel"), true, p).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                 {
                     return Some(None);
@@ -317,8 +299,7 @@ impl HeaderViewer {
             let full = ui.max_rect().shrink(9.0);
             let save_w = widgets::dialog_button_width(ui, tr("Save as .txt"));
             let close_w = widgets::dialog_button_width(ui, tr("Close"));
-            let button_h = 46.0;
-            let text_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - button_h - 6.0));
+            let text_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - BUTTON_H - 6.0));
             widgets::qt_box(ui, text_rect, 10.0, p.input_bg, p.border);
             let inner = Rect::from_min_max(text_rect.min + vec2(9.0, 7.0), text_rect.max - vec2(9.0, 7.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
@@ -334,8 +315,8 @@ impl HeaderViewer {
                 });
             });
             let close =
-                Rect::from_min_size(pos2(full.right() - close_w, full.bottom() - button_h), vec2(close_w, button_h));
-            let save = Rect::from_min_size(pos2(close.left() - 6.0 - save_w, close.top()), vec2(save_w, button_h));
+                Rect::from_min_size(pos2(full.right() - close_w, full.bottom() - BUTTON_H), vec2(close_w, BUTTON_H));
+            let save = Rect::from_min_size(pos2(close.left() - 6.0 - save_w, close.top()), vec2(save_w, BUTTON_H));
             if widgets::dialog_button(ui, save, Id::new("header_save"), tr("Save as .txt"), true, p).clicked() {
                 return Some(HeaderViewerAction::Save);
             }
@@ -393,12 +374,12 @@ impl RfiDialog {
 
     pub fn show(&mut self, ctx: &egui::Context, masked_text: &str, p: &Palette) -> Option<RfiAction> {
         let masked_text = shown(masked_text).into_owned();
-        dialog_window(ctx, "rfi_cleaning", tr("RFI Cleaning"), vec2(420.0, 280.0), p, RfiAction::Close, |ui| {
+        dialog_window(ctx, "rfi_cleaning", tr("RFI Cleaning"), vec2(420.0, 264.0), p, RfiAction::Close, |ui| {
             let full = ui.max_rect().shrink(9.0);
             let mut y = full.top();
             let r = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), 23.0));
             let mut enabled = self.enabled;
-            if widgets::checkbox(ui, r, Id::new("rfi_enabled"), tr("Enable RFI cleaning"), &mut enabled, true, p) {
+            if super::qt::check_box(ui, r, Id::new("rfi_enabled"), tr("Enable RFI cleaning"), &mut enabled, true, p) {
                 self.enabled = enabled;
             }
             y += 23.0 + 6.0;
@@ -410,7 +391,7 @@ impl RfiDialog {
                 (tr("Percentile clip"), "rfi_pct", (90.0, 99.99), 0.1, 2),
             ];
             for (i, (label, key, range, step, decimals)) in rows.into_iter().enumerate() {
-                let r = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), 32.0));
+                let r = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), SPIN_H));
                 let width = label_w - 6.0;
                 widgets::text_left_in(ui, r.left(), r.center().y, width, label, 12.0, Weight::Regular, p.text);
                 let field = Rect::from_min_max(pos2(r.left() + label_w, r.top()), r.max);
@@ -421,18 +402,17 @@ impl RfiDialog {
                     _ => &mut self.percentile,
                 };
                 widgets::spin_field(ui, field, Id::new(key), value, range, step, decimals, "", true, p);
-                y += 32.0 + 6.0;
+                y += SPIN_H + 6.0;
             }
             widgets::text_left(ui, full.left(), y + 8.0, &masked_text, 12.0, Weight::Regular, p.text);
 
-            let h = 46.0;
-            let top = full.bottom() - h;
+            let top = full.bottom() - BUTTON_H;
             let mut x = full.left();
             let mut action = None;
             for (label, key) in [(tr("Preview"), "rfi_preview"), (tr("Apply"), "rfi_apply"), (tr("Reset"), "rfi_reset")]
             {
                 let w = widgets::dialog_button_width(ui, label);
-                let r = Rect::from_min_size(pos2(x, top), vec2(w, h));
+                let r = Rect::from_min_size(pos2(x, top), vec2(w, BUTTON_H));
                 if widgets::dialog_button(ui, r, Id::new(key), label, true, p).clicked() {
                     action = Some(match key {
                         "rfi_preview" => RfiAction::Preview(self.values()),
@@ -443,7 +423,7 @@ impl RfiDialog {
                 x += w + 6.0;
             }
             let w = widgets::dialog_button_width(ui, tr("Close"));
-            let r = Rect::from_min_size(pos2(full.right() - w, top), vec2(w, h));
+            let r = Rect::from_min_size(pos2(full.right() - w, top), vec2(w, BUTTON_H));
             if widgets::dialog_button(ui, r, Id::new("rfi_close"), tr("Close"), true, p).clicked() {
                 action = Some(RfiAction::Close);
             }
@@ -482,8 +462,8 @@ impl DisplayRangeDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<DisplayRangeResult>> {
         let has_ut = self.req.ut_start_sec.is_some();
         let lines = if has_ut { 2.0 } else { 3.0 };
-        let group_h = 7.0 + 12.0 + 32.0 + 6.0 + 32.0 + 12.0;
-        let height = 2.0 * 9.0 + lines * 22.0 + 29.0 + 3.0 * (group_h + 6.0) + 46.0;
+        let group_h = 7.0 + 12.0 + SPIN_H + 6.0 + SPIN_H + 12.0;
+        let height = 2.0 * 9.0 + lines * 22.0 + 29.0 + 3.0 * (group_h + 6.0) + BUTTON_H;
         dialog_window(ctx, "display_range", tr("Set Display Range"), vec2(420.0, height), p, None, |ui| {
             let full = ui.max_rect().shrink(9.0);
             let mut y = full.top();
@@ -521,8 +501,8 @@ impl DisplayRangeDialog {
             }
             y += 29.0;
             let form_rows = |ui: &mut Ui, inner: Rect| {
-                let a = Rect::from_min_size(inner.min, vec2(inner.width(), 32.0));
-                let b = Rect::from_min_size(pos2(inner.left(), inner.top() + 38.0), vec2(inner.width(), 32.0));
+                let a = Rect::from_min_size(inner.min, vec2(inner.width(), SPIN_H));
+                let b = a.translate(vec2(0.0, SPIN_H + 6.0));
                 widgets::text_left(
                     ui,
                     a.left(),
@@ -573,7 +553,8 @@ impl DisplayRangeDialog {
                 }
                 y += group_h + 6.0;
             }
-            let cancel = Rect::from_min_size(pos2(full.right() - BUTTON_W, full.bottom() - 46.0), vec2(BUTTON_W, 46.0));
+            let cancel =
+                Rect::from_min_size(pos2(full.right() - BUTTON_W, full.bottom() - BUTTON_H), vec2(BUTTON_W, BUTTON_H));
             let ok = cancel.translate(vec2(-BUTTON_W - 6.0, 0.0));
             if widgets::dialog_button(ui, ok, Id::new("dr_ok"), tr("OK"), true, p).clicked() {
                 let freq = (self.freq_start, self.freq_stop);
@@ -651,10 +632,6 @@ impl InputDialog {
 
     /// The contents; `Some(Some(value))` on OK, `Some(None)` on Cancel.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<String>> {
-        super::qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Option<Option<String>> {
         let layout = self.layout(ui);
         let r = ui.max_rect();
         let g = layout.layout_window(super::qlayout::Size::new(r.width().round() as i32, r.height().round() as i32));
@@ -701,7 +678,7 @@ impl InputDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<String>> {
         let id = format!("input:{}", self.title);
         let title = shown(&self.title).into_owned();
-        let size = self.window.unwrap_or(vec2(273.0, 138.0));
+        let size = self.window.unwrap_or(vec2(258.0, 110.0));
         dialog_window(ctx, &id, &title, size, p, None, |ui| {
             let hint = self.layout(ui).size_hint();
             let want = vec2(hint.w as f32, hint.h as f32);

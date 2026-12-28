@@ -213,7 +213,7 @@ fn downloader_matches_full_app() {
     let day = NaiveDate::from_ymd_opt(2026, 10, 7).unwrap();
     for (theme, dark) in [("light", false), ("dark", true)] {
         let _ = std::fs::remove_dir_all(&cache);
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let mut svc = StationService::online();
         // The capture's local UTC+5:30 edits: 04:00 UTC shows as 09:30.
         let state = DateTimeState {
@@ -310,7 +310,7 @@ fn learmonth_matches_full_app() {
     let cache = std::env::temp_dir().join(format!("lite_lm_test_{}", std::process::id()));
     for (theme, dark) in [("light", false), ("dark", true)] {
         let _ = std::fs::remove_dir_all(&cache);
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         let mut dialog = LearmonthDialog::new(cache.clone());
         dialog.set_when(NaiveDate::from_ymd_opt(2026, 10, 7).unwrap(), NaiveTime::from_hms_opt(0, 20, 0).unwrap());
         let mut ready = false;
@@ -356,7 +356,7 @@ fn previews_match_full_app() {
                 ],
             ),
         ] {
-            let p = Palette::new(dark, true);
+            let p = Palette::new(dark);
             let local: Vec<(String, String)> =
                 files.iter().map(|f| (fixtures().join(f).to_string_lossy().into_owned(), f.to_string())).collect();
             let (panels, _) = callisto_core::radio::downloader::build_preview_panels(&local);
@@ -385,7 +385,7 @@ fn previews_match_full_app() {
 #[ignore = "renders with wgpu; run explicitly"]
 fn import_progress_matches_full_app() {
     for (theme, dark) in [("light", false), ("dark", true)] {
-        let p = Palette::new(dark, true);
+        let p = Palette::new(dark);
         // MainWindow._show_import_progress_dialog with three files, one done.
         let progress = callisto_lite::ui::qt::Progress { min: 0, max: 3, value: 1, format: "%p%".into() };
         let mut ready = false;

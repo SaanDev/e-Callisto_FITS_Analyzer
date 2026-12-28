@@ -181,14 +181,9 @@ impl TypeIISettingsDialog {
     }
 
     fn color_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
-        // `padding: 4px 8px` and a 1 px border; the app's min-height 32.
+        // `padding: 4px 8px` and a 1 px border; the app's min-height 22.
         let w = widgets::text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 18;
-        WidgetSpec::new(id, Size::new(w, 42), Policy::Minimum, Policy::Fixed).min_height(42)
-    }
-
-    fn check_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
-        let w = widgets::text_width(ui, text, qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
-        WidgetSpec::new(id, Size::new(w, 17), Policy::Minimum, Policy::Fixed)
+        WidgetSpec::new(id, Size::new(w, 32), Policy::Minimum, Policy::Fixed).min_height(32)
     }
 
     fn layout(&self, ui: &Ui) -> Layout {
@@ -212,8 +207,8 @@ impl TypeIISettingsDialog {
                 prefix[0],
                 BoxLayout::h([0; 4], 8)
                     .widget(qt::spin_spec(ui, prefix[1], "48"))
-                    .widget(Self::check_spec(ui, prefix[2], tr("Bold")))
-                    .widget(Self::check_spec(ui, prefix[3], tr("Italic"))),
+                    .widget(qt::check_spec(ui, prefix[2], tr("Bold")))
+                    .widget(qt::check_spec(ui, prefix[3], tr("Italic"))),
             )
         };
         let text = FormLayout::new([10; 4], 8, 8)
@@ -272,10 +267,6 @@ impl TypeIISettingsDialog {
     }
 
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Vec<SettingsEvent> {
-        qt::with_app_style(|| self.contents(ui, p))
-    }
-
-    fn contents(&mut self, ui: &mut Ui, p: &Palette) -> Vec<SettingsEvent> {
         let mut events = Vec::new();
         let before = self.current_style();
         let layout = self.layout(ui);
@@ -404,7 +395,7 @@ impl TypeIISettingsDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Vec<SettingsEvent> {
         let mut events = Vec::new();
         let mut closed = false;
-        let size = vec2(460.0, 822.0);
+        let size = vec2(460.0, 698.0);
         crate::downloads::window(
             ctx,
             "type_ii_settings",
@@ -436,7 +427,7 @@ fn color_button(ui: &Ui, rect: Rect, id: Id, color: &str) -> bool {
     let lightness = (mx + mn) / 2;
     let fg = if lightness > 150 { Color32::from_rgb(0x10, 0x10, 0x10) } else { Color32::from_rgb(0xf5, 0xf5, 0xf5) };
     let resp = ui.interact(rect, id, egui::Sense::click());
-    qt::qt_box(ui, rect, 10.0, fill, Color32::from_rgb(0x80, 0x80, 0x80));
+    qt::qt_box(ui, rect, qt::BUTTON_RADIUS, fill, Color32::from_rgb(0x80, 0x80, 0x80));
     widgets::text_center(ui, rect.center(), color, qt::FONT_PX, Weight::Regular, fg);
     resp.clicked()
 }
