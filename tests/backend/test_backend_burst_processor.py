@@ -4,6 +4,8 @@ Backend tests for FITS combination helpers.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -13,6 +15,7 @@ from astropy.io import fits
 
 from src.backend.radio import burst_processor
 from src.backend.radio import fits_io
+from src.backend.radio.callisto_naming import station_from_name
 
 
 class FakeHDU:
@@ -181,6 +184,37 @@ def test_parse_filename_valid_and_invalid():
 
     with pytest.raises(ValueError):
         burst_processor.parse_filename("invalid.fit")
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("Malaysia_Banting_20240101_120000_59.fit.gz", ("Malaysia_Banting", "20240101", "120000", "59")),
+        ("A_B_C_20240101_120000_121500_01.fit", ("A_B_C", "20240101", "120000", "01")),
+        ("BIR_20240101_120000_121500_01.fit", ("BIR", "20240101", "120000", "01")),
+    ],
+)
+def test_parse_filename_keeps_underscores_of_the_station(name, expected):
+    assert burst_processor.parse_filename("C:/data/" + name) == expected
+
+
+def test_files_of_a_station_with_an_underscore_can_be_joined(monkeypatch):
+    paths = [f"Malaysia_Banting_20240101_{clock}_59.fit" for clock in ("120000", "121500")]
+    monkeypatch.setattr(
+        burst_processor,
+        "load_callisto_fits",
+        lambda path, memmap=False: SimpleNamespace(
+            data=np.ones((2, 3)), freqs=np.array([80.0, 70.0]), time=np.array([0.0, 1.0, 2.0]), header0=fits.Header()
+        ),
+    )
+    assert burst_processor.inspect_combination(paths)["valid"]
+    combined = burst_processor.combine_time(paths)
+    assert combined["filename"] == "Malaysia_Banting_20240101_combined_time"
+    assert station_from_name(combined["filename"]) == "Malaysia_Banting"
+
+
+def test_station_from_name_falls_back_to_the_first_part():
+    assert [station_from_name(n) for n in ("BIR_20240101_120000_01.fit", "my_plot.fit", "", "20240101_x")] == ["BIR", "my", "", "20240101"]
 
 
 def test_are_frequency_combinable_true(monkeypatch):
@@ -587,6 +621,58 @@ def test_combine_time_stitches_time_axis(monkeypatch):
     assert np.array_equal(result["time"], np.array([0, 1, 2, 3, 4, 5], dtype=float))
     assert result["filename"] == "STAT_20240101_combined_time"
     assert result["ut_start_sec"] == 10
+
+
+def _recordings(monkeypatch, *files):
+    """Files given as (file-name time, TIME-OBS, seconds recorded), one sample per second."""
+    loaded = {}
+    for index, (clock, start, seconds) in enumerate(files):
+        header = fits.Header()
+        if start:
+            header["TIME-OBS"] = start
+        loaded[f"STAT_20240101_{clock}_A.fit"] = SimpleNamespace(
+            data=np.full((2, seconds), index + 1, np.uint8),
+            freqs=np.array([200.0, 100.0]),
+            time=np.arange(seconds, dtype=float),
+            header0=header,
+        )
+    monkeypatch.setattr(burst_processor, "load_callisto_fits", lambda path, memmap=False: loaded[path])
+    return list(loaded)
+
+
+def test_missing_time_between_files_stays_empty(monkeypatch):
+    paths = _recordings(
+        monkeypatch, ("061500", "06:15:00.4", 500), ("063000", "06:30:00.3", 900), ("064500", "06:45:00.3", 900)
+    )
+    result = burst_processor.combine_time(paths)
+
+    data, time = result["data"], result["time"]
+    np.testing.assert_array_equal(time, np.arange(2700.0))
+    assert np.all(data[:, :500] == 1) and np.all(np.isnan(data[:, 500:900]))
+    assert np.all(data[:, 900:1800] == 2) and np.all(data[:, 1800:] == 3)
+    assert result["header0"]["NAXIS1"] == 2700
+
+
+@pytest.mark.parametrize(
+    "second_start, seconds",
+    [
+        ("06:30:00.7", 900),  # complete
+        ("06:30:01.9", 900),  # a slow clock, or a header without fractions
+        ("06:30:00", 905),  # longer than its slot
+        ("06:15:00", 500),  # a header that contradicts the file name
+        (None, 500),  # no start time at all
+    ],
+)
+def test_files_without_missing_time_are_joined_as_before(monkeypatch, second_start, seconds):
+    paths = _recordings(monkeypatch, ("061500", "06:15:00", seconds), ("063000", second_start, 900))
+    result = burst_processor.combine_time(paths)
+    np.testing.assert_array_equal(result["time"], np.arange(seconds + 900.0))
+    assert result["data"].dtype == np.uint8
+
+
+def test_missing_time_is_found_across_midnight(monkeypatch):
+    paths = _recordings(monkeypatch, ("234500", "23:45:00", 600), ("235959", "23:59:59", 900))
+    assert burst_processor.combine_time(paths)["data"].shape == (2, 899 + 900)
 
 
 def test_combine_time_sorts_across_midnight(monkeypatch):

@@ -74,7 +74,6 @@ from src.backend.radio.multi_station_comparison import (
     seconds_of_day_range_to_unwrapped,
     shared_extent,
 )
-from src.backend.radio.frequency_axis import masked_display_data
 from src.backend.session.measurements import MeasurementResult, calculate_two_point_measurement
 from src.backend.session.view_config import normalize_display_range, normalize_view_config, parse_view_config_json
 from src.ui.common.backend_texts import backend_text
@@ -1582,6 +1581,7 @@ class MultiStationComparisonDialog(QDialog):
                 extent=payload.pg_extent,
                 cmap=cmap,
                 gap_row_mask=payload.dataset.gap_row_mask,
+                freqs=payload.dataset.freqs,
                 levels=payload.levels,
                 title=payload.dataset.label,
                 x_label=x_label,
@@ -1645,6 +1645,7 @@ class MultiStationComparisonDialog(QDialog):
                 extent=payload.pg_extent,
                 cmap=comparison_cmap(str(visual.get("cmap") or "Custom")),
                 gap_row_mask=payload.dataset.gap_row_mask,
+                freqs=payload.dataset.freqs,
                 levels=payload.levels,
                 title=payload.dataset.label,
                 x_label=x_label,
@@ -1658,7 +1659,7 @@ class MultiStationComparisonDialog(QDialog):
             if image is None:
                 return False
             try:
-                image.set_data(masked_display_data(payload.display_data))
+                image.set_data(payload.image)
                 image.set_extent(payload.mpl_extent)
                 image.set_clim(float(payload.levels[0]), float(payload.levels[1]))
             except Exception:

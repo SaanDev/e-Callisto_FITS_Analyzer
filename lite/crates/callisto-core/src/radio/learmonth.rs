@@ -179,20 +179,20 @@ fn nominal_step_seconds(header: &[u8]) -> f64 {
 
 struct Prelude {
     initial_header: Vec<u8>,
-    start_freq1: u16,
-    end_freq2: u16,
+    /// Start and end of the two bands in MHz.
+    bands: [(f64, f64); 2],
 }
 
 fn read_prelude(reader: &mut impl Read) -> Result<Prelude> {
     let initial_header = read_exact(reader, HEADER_SIZE, "Learmonth initial header")?;
-    let u16be = |b: Vec<u8>| u16::from_be_bytes([b[0], b[1]]);
+    let u16be = |b: Vec<u8>| f64::from(u16::from_be_bytes([b[0], b[1]]));
     let start_freq1 = u16be(read_exact(reader, 2, "Learmonth channel-1 start frequency")?);
-    read_exact(reader, 2, "Learmonth channel-1 end frequency")?;
+    let end_freq1 = u16be(read_exact(reader, 2, "Learmonth channel-1 end frequency")?);
     read_exact(reader, 4, "Learmonth channel-1 trailer")?;
-    read_exact(reader, 2, "Learmonth channel-2 start frequency")?;
+    let start_freq2 = u16be(read_exact(reader, 2, "Learmonth channel-2 start frequency")?);
     let end_freq2 = u16be(read_exact(reader, 2, "Learmonth channel-2 end frequency")?);
     read_exact(reader, 4, "Learmonth channel-2 trailer")?;
-    Ok(Prelude { initial_header, start_freq1, end_freq2 })
+    Ok(Prelude { initial_header, bands: [(start_freq1, end_freq1), (start_freq2, end_freq2)] })
 }
 
 fn open(path: &Path) -> Result<std::io::BufReader<File>> {
@@ -300,6 +300,57 @@ fn seconds_of_day(t: NaiveDateTime) -> f64 {
     t.num_seconds_from_midnight() as f64 + t.nanosecond() as f64 / 1e9
 }
 
+const BAND_SAMPLES: usize = SAMPLE_COUNT / 2;
+const LEARMONTH_BANDS: [(f64, f64); 2] = [(25.0, 75.0), (75.0, 180.0)];
+/// `CORRECTED_KEY` of `learmonth_axis.py`.
+pub const CORRECTED_KEY: &str = "FREQCORR";
+
+/// `learmonth_frequencies`: MHz of every sample of a scan. The steps are even
+/// within a band, and the two bands have different steps.
+fn learmonth_frequencies(bands: &[(f64, f64); 2]) -> Vec<f64> {
+    bands
+        .iter()
+        .flat_map(|&(low, high)| (0..BAND_SAMPLES).map(move |i| low + i as f64 / BAND_SAMPLES as f64 * (high - low)))
+        .collect()
+}
+
+/// `correct_learmonth_frequencies`: earlier versions gave both bands one even
+/// scale. Such a file gets the right frequencies here, and its header with them.
+pub fn correct_learmonth_frequencies(header: &mut Header, freqs: Vec<f64>) -> Vec<f64> {
+    let is_learmonth = header.get_str("INSTRUME").is_some_and(|v| v.trim().eq_ignore_ascii_case("LEARMONTH"));
+    if !is_learmonth || freqs.len() != SAMPLE_COUNT {
+        return freqs;
+    }
+    let (low, high) = (LEARMONTH_BANDS[0].0, LEARMONTH_BANDS[1].1);
+    let down = freqs[0] > freqs[SAMPLE_COUNT - 1];
+    // An exported copy holds the scale in single precision.
+    let even = |i: usize| low + i as f64 * (high - low) / SAMPLE_COUNT as f64;
+    let is_even = (0..SAMPLE_COUNT).all(|i| {
+        let v = if down { freqs[SAMPLE_COUNT - 1 - i] } else { freqs[i] };
+        (v - even(i)).abs() <= 1e-3
+    });
+    if !is_even {
+        return freqs;
+    }
+    let mut right = learmonth_frequencies(&LEARMONTH_BANDS);
+    if down {
+        right.reverse();
+    }
+    let step = median(right.windows(2).map(|w| w[1] - w[0]).collect()).unwrap_or(0.0);
+    for (key, value) in [
+        ("CRVAL2", right[0]),
+        ("CDELT2", step),
+        ("FREQMIN", right[0].min(right[SAMPLE_COUNT - 1])),
+        ("FREQMAX", right[0].max(right[SAMPLE_COUNT - 1])),
+    ] {
+        if header.contains(key) {
+            header.set_value(key, HeaderValue::Float(value));
+        }
+    }
+    header.set(CORRECTED_KEY, HeaderValue::Bool(true), "Learmonth frequencies corrected on opening");
+    right
+}
+
 /// `write_learmonth_chunk_fit`: one chunk as an e-CALLISTO-like FIT file
 /// (uint8 image, high frequencies first, axes in a binary table).
 pub fn write_learmonth_chunk_fit(day_path: &Path, chunk: &LearmonthChunk, out_path: &Path) -> Result<PathBuf> {
@@ -313,8 +364,7 @@ pub fn write_learmonth_chunk_fit(day_path: &Path, chunk: &LearmonthChunk, out_pa
     }
     let start = scan_times[0];
     let times: Vec<f64> = scan_times.iter().map(|t| (*t - start).num_microseconds().unwrap() as f64 / 1e6).collect();
-    let step = (prelude.end_freq2 as f64 - prelude.start_freq1 as f64) / SAMPLE_COUNT as f64;
-    let mut freqs: Vec<f64> = (0..SAMPLE_COUNT).map(|i| prelude.start_freq1 as f64 + i as f64 * step).collect();
+    let mut freqs = learmonth_frequencies(&prelude.bands);
     // `(scans, 802)` stacked and transposed: row f is frequency f.
     let n = rows.len();
     let mut data: Vec<Vec<u8>> = (0..SAMPLE_COUNT).map(|f| rows.iter().map(|r| r[f]).collect()).collect();
@@ -433,14 +483,31 @@ mod tests {
         let res = crate::radio::fits_io::load_callisto_fits(&out).unwrap();
         assert_eq!(res.data.shape(), (802, 20));
         assert_eq!(res.time[1], 3.0);
-        assert!((res.freqs[0] - 179.8067331670823).abs() < 1e-12);
+        assert!((res.freqs[0] - (75.0 + 400.0 * 105.0 / 401.0)).abs() < 1e-12);
+        assert!((res.freqs[400] - 75.0).abs() < 1e-12 && (res.freqs[801] - 25.0).abs() < 1e-12);
+        assert!(!res.header0.contains(CORRECTED_KEY));
         let text = res.header0.to_text();
-        assert!(text.contains("CDELT2  = -0.19326683291770763 / Median step in frequency axis"));
+        assert!((res.header0.get_f64("CDELT2").unwrap() + 50.0 / 401.0).abs() < 1e-12);
         assert!(text.contains("OBJECT  = 'Sun     '           / Observed object"));
         assert_eq!(
             resolve_learmonth_url(NaiveDate::from_ymd_opt(2024, 5, 1).unwrap()),
             format!("{BASE_URL}24/LM240501.srs")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_with_the_old_scale_is_corrected() {
+        let mut h = Header::default();
+        h.set("INSTRUME", HeaderValue::Str("LEARMONTH".into()), "");
+        h.set("FREQMAX", HeaderValue::Float(179.8), "");
+        let old: Vec<f64> = (0..SAMPLE_COUNT).rev().map(|i| 25.0 + i as f64 * 155.0 / 802.0).collect();
+        let right = correct_learmonth_frequencies(&mut h, old.clone());
+        assert!((old[401] - right[401] - 27.4).abs() < 0.1);
+        assert_eq!((h.get_f64("FREQMAX"), h.get_bool(CORRECTED_KEY)), (Some(right[0]), Some(true)));
+        assert!(!h.contains("CRVAL2"));
+        // Corrected once, and never another receiver's even scale.
+        assert_eq!(correct_learmonth_frequencies(&mut h, right.clone()), right);
+        assert_eq!(correct_learmonth_frequencies(&mut Header::default(), old.clone()), old);
     }
 }

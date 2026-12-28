@@ -131,9 +131,11 @@ from src.backend.radio.frequency_axis import (
     matplotlib_extent,
     percentile_data_limits,
     pyqtgraph_extent,
+    rows_for_image,
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import build_combined_header, extract_ut_start_sec, load_callisto_fits
+from src.backend.radio.learmonth_axis import CORRECTED_KEY as LEARMONTH_CORRECTED_KEY
 from src.backend.radio.radio_figures import (
     GoesOverlay,
     GraphText,
@@ -156,6 +158,7 @@ from src.backend.space_weather.goes_overlay import (
 )
 from src.backend.session.measurements import MeasurementPoint, MeasurementResult, calculate_two_point_measurement
 from src.backend.radio.burst_processor import combine_compatible, combined_combine_options
+from src.backend.radio.callisto_naming import station_from_name
 from src.backend.radio.callisto_timeline import describe_timeline, trimmed_paths
 from src.backend.radio.density_models import DEFAULT_DENSITY_MODEL, density_model_label, normalize_density_model
 from src.ui.app.recent_files import (
@@ -5575,6 +5578,11 @@ class MainWindow(QMainWindow):
                 self._log_operation(f"{label}: {text}")
             return
 
+        header = getattr(self, "_fits_header0", None)
+        if header is not None and header.get(LEARMONTH_CORRECTED_KEY):
+            self.statusBar().showMessage(tr("Learmonth frequencies corrected. The file itself is unchanged."), 8000)
+            self._log_operation("Learmonth frequencies corrected on opening: the file gave both bands one even scale.")
+
         profile = getattr(self, "_artemis_profile", None)
         if profile is None:
             return
@@ -8077,7 +8085,7 @@ class MainWindow(QMainWindow):
         self.current_display_data = display_data
         self._current_plot_source_data = np.asarray(data)
         im = self.canvas.ax.imshow(
-            masked_display_data(display_data),
+            masked_display_data(rows_for_image(display_data, self.freqs)),
             aspect="auto",
             extent=matplotlib_extent(self.freqs, self.time, default_step=self._frequency_step_mhz),
             cmap=cmap,
@@ -8932,8 +8940,11 @@ class MainWindow(QMainWindow):
         )
         x0, x1, y0, y1 = (float(extent[0]), float(extent[1]), float(extent[2]), float(extent[3]))
         x = self._rendered_axis_centers(x0, x1, nx)
-        # imshow uses origin="upper" by default, so row 0 is rendered at the top edge.
-        y = self._rendered_axis_centers(y1, y0, ny)
+        # Every channel is drawn at its own frequency.
+        y = np.asarray(self.freqs, dtype=float).ravel()
+        if y.size != ny:
+            # imshow uses origin="upper" by default, so row 0 is rendered at the top edge.
+            y = self._rendered_axis_centers(y1, y0, ny)
         return x, y
 
     def on_lasso_select(self, verts):
@@ -9012,7 +9023,7 @@ class MainWindow(QMainWindow):
         )
 
         im = self.canvas.ax.imshow(
-            masked_display_data(display_burst),
+            masked_display_data(rows_for_image(display_burst, self.freqs)),
             aspect="auto",
             extent=matplotlib_extent(self.freqs, self.time, default_step=self._frequency_step_mhz),
             cmap=cmap,
@@ -9282,7 +9293,9 @@ class MainWindow(QMainWindow):
             log_bounds = self._positive_frequency_bounds()
 
         return SpectrumGraph(
-            image=SpectrumImage(display, extent, self._plot_cmap(), levels, colorbar_label),
+            image=SpectrumImage(
+                rows_for_image(display, self.freqs), extent, self._plot_cmap(), levels, colorbar_label
+            ),
             title=title,
             x_label=x_label,
             y_label=y_label,
@@ -9366,9 +9379,10 @@ class MainWindow(QMainWindow):
 
     def _recommend_bitpix_for_export(self, data: np.ndarray) -> int:
         """
-        Recommend a FITS BITPIX (8/16/32) based on the data range.
+        Recommend a FITS BITPIX (8/16/32, or -32 for decimals) based on the data.
 
         CALLISTO raw files are typically 8-bit, but combined/processed data can exceed that.
+        Whole numbers cannot hold decimals (3.7 dB) or empty samples, so those stay floats.
         JavaViewer cannot read BITPIX=-64, so we avoid float64 exports.
         """
         try:
@@ -9378,6 +9392,8 @@ class MainWindow(QMainWindow):
             finite = np.isfinite(arr)
             if not np.any(finite):
                 return 16
+            if not np.all(finite) or np.any(arr != np.rint(arr)):
+                return -32
             mn = float(np.nanmin(arr))
             mx = float(np.nanmax(arr))
         except Exception:
@@ -9570,11 +9586,10 @@ class MainWindow(QMainWindow):
 
         # Choose BITPIX for compatibility (JavaViewer does not support BITPIX=-64)
         from_image = getattr(self, "_image_source", None) is not None
-        # Values read from an image are not whole numbers.
         rec_bitpix = -32 if from_image else self._recommend_bitpix_for_export(data_to_save)
         bitpix_items = [
             tr("Auto (Recommended: {rec_bitpix})").format(rec_bitpix=rec_bitpix),
-            *([tr("-32 (32-bit float)")] if from_image else []),
+            tr("-32 (32-bit float)"),
             tr("8 (unsigned byte)"),
             tr("16 (signed int16)"),
             tr("32 (signed int32)"),
@@ -13962,11 +13977,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, tr("Export Provenance Failed"), str(e))
 
     def _analysis_station_name(self) -> str:
-        name = str(getattr(self, "filename", "") or "")
-        if not name:
-            return ""
-        token = os.path.basename(name).split("_")[0]
-        return token.strip()
+        return station_from_name(str(getattr(self, "filename", "") or ""))
 
     def _analysis_date_obs(self) -> str:
         obs_date = self._extract_observation_date()

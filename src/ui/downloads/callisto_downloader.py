@@ -35,6 +35,7 @@ from src.backend.radio.callisto_archive import (
 )
 from src.backend.radio.callisto_naming import parse_callisto_archive_filename
 from src.backend.radio.fits_io import load_callisto_fits
+from src.backend.radio.frequency_axis import rows_for_image
 from src.backend.radio.spectral_overview import (
     SPECTRAL_OVERVIEW_FIGURE_SIZE,
     SpectralOverviewCancelled,
@@ -708,7 +709,7 @@ def _build_plotutil_preview_figure(data, freqs, times):
 
         extent = [tmin, tmax, fmin, fmax]
         im = ax.imshow(
-            data,
+            rows_for_image(data, freqs),
             aspect="auto",
             extent=extent,
             origin=origin,

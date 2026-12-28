@@ -144,13 +144,9 @@ impl Session {
         if o.is_empty() { self.default_graph_title(&self.current_plot_type) } else { o.to_owned() }
     }
 
-    /// `_analysis_station_name`: the file name's first `_` field.
+    /// `_analysis_station_name`: what stands before the date in the file name.
     pub(super) fn analysis_station_name(&self) -> String {
-        let name = self.filename();
-        if name.is_empty() {
-            return String::new();
-        }
-        basename(name).split('_').next().unwrap_or("").trim().to_owned()
+        station_from_name(self.filename())
     }
 
     /// `_analysis_date_obs`: the header's DATE-OBS as a date.
@@ -596,7 +592,7 @@ impl Session {
     ) -> Option<callisto_core::mpl::spectrum_figures::SpectrumGraph> {
         use callisto_core::mpl::spectrum_figures::SpectrumGraph;
         use callisto_core::mpl::type_ii_figures::SpectrumImage;
-        use callisto_core::radio::frequency_axis::frequency_gap_spans;
+        use callisto_core::radio::frequency_axis::{frequency_gap_spans, rows_for_image};
 
         let d = self.data.as_ref()?;
         if source.rows == 0 || source.cols == 0 {
@@ -648,7 +644,7 @@ impl Session {
 
         Some(SpectrumGraph {
             image: SpectrumImage {
-                data: display,
+                data: rows_for_image(&display, &d.freqs),
                 extent,
                 cmap: Colormap::by_name(&self.graph.cmap),
                 levels,

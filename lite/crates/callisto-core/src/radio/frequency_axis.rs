@@ -2,6 +2,8 @@
 //! edges of frequency axes, invalid rows, display limits, and the log
 //! frequency axis (ticks and row resampling).
 
+use std::sync::Arc;
+
 use super::array::Array2;
 use super::numeric::{nanmedian, percentile_sorted};
 
@@ -127,6 +129,60 @@ pub fn pyqtgraph_extent(freqs: &[f64], time: &[f64], default_step: Option<f64>) 
 pub fn matplotlib_extent(freqs: &[f64], time: &[f64], default_step: Option<f64>) -> Option<[f64; 4]> {
     let [x0, x1, first, last] = pyqtgraph_extent(freqs, time, default_step)?;
     Some([x0, x1, last, first])
+}
+
+/// Rows are not repeated beyond this many samples, so a whole day stays light to draw.
+const MAX_EVEN_SAMPLES: usize = 16_000_000;
+
+/// `even_frequency_rows`: the channel to draw at every step of an even MHz
+/// scale, or `None` when the channels are evenly spaced. An image has rows of
+/// equal height, so one row per channel puts those of an uneven table at wrong
+/// frequencies.
+pub fn even_frequency_rows(freqs: &[f64], columns: usize) -> Option<Vec<usize>> {
+    let n = freqs.len();
+    if n < 3 || freqs.iter().any(|f| !f.is_finite()) {
+        return None;
+    }
+    let down = freqs[0] > freqs[n - 1];
+    let table: Vec<f64> = if down { freqs.to_vec() } else { freqs.iter().rev().copied().collect() };
+    // Of channels that repeat one frequency (the test rows that end a CALLISTO
+    // file) only the first can be shown: the sort is stable.
+    let mut channels: Vec<(f64, usize)> = table.iter().enumerate().map(|(i, f)| (-f, i)).collect();
+    channels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    channels.dedup_by(|later, first| later.0 == first.0);
+    let mut steps: Vec<f64> = channels.windows(2).map(|w| w[1].0 - w[0].0).filter(|s| *s > STEP_EPS).collect();
+    steps.sort_by(f64::total_cmp);
+    let edges = frequency_edges(&table, 1.0);
+    let (low, high) = (-edges[0], -edges[n]);
+    if steps.is_empty() || high <= low {
+        return None;
+    }
+    let middles: Vec<f64> = channels.windows(2).map(|w| 0.5 * (w[1].0 + w[0].0)).collect();
+    let rows = |count: usize| -> Vec<usize> {
+        (0..count)
+            .map(|i| {
+                let centre = low + (i as f64 + 0.5) * (high - low) / count as f64;
+                channels[middles.partition_point(|m| *m < centre)].1
+            })
+            .collect()
+    };
+    if rows(n).iter().enumerate().all(|(i, r)| i == *r) {
+        return None;
+    }
+    // Two rows for a narrow channel; wide ones take as many as they need.
+    let wanted = (2.0 * (high - low) / percentile_sorted(&steps, 10.0)?).ceil();
+    let most = (4 * n).min(n.max(MAX_EVEN_SAMPLES / columns.max(1)));
+    let index = rows((wanted.min(most as f64) as usize).max(n));
+    Some(if down { index } else { index.into_iter().rev().map(|i| n - 1 - i).collect() })
+}
+
+/// `rows_for_image`: `data` as an image has to hold it to show every channel
+/// at its own frequency.
+pub fn rows_for_image(data: &Arc<Array2>, freqs: &[f64]) -> Arc<Array2> {
+    match even_frequency_rows(freqs, data.cols) {
+        Some(rows) if data.rows == freqs.len() => Arc::new(data.take_rows(&rows)),
+        _ => data.clone(),
+    }
 }
 
 /// Rows with no finite value, or marked in `gap_row_mask`.
@@ -466,6 +522,34 @@ pub fn resample_rows_to_log_frequency(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uneven_tables_are_drawn_at_their_own_frequencies() {
+        let mut table: Vec<f64> = (0..20).map(|i| 400.0 - 10.0 * i as f64).collect();
+        table.extend((0..150).map(|i| 200.0 - i as f64));
+        table.extend([50.0; 8]);
+        let reversed: Vec<f64> = table.iter().rev().copied().collect();
+        for freqs in [&table, &reversed] {
+            let rows = even_frequency_rows(freqs, 40).unwrap();
+            let edges = frequency_edges(freqs, 1.0);
+            let (top, bottom) = (edges[0], *edges.last().unwrap());
+            for (i, r) in rows.iter().enumerate() {
+                let drawn = top + (i as f64 + 0.5) * (bottom - top) / rows.len() as f64;
+                let nearest = freqs.iter().map(|f| (f - drawn).abs()).fold(f64::INFINITY, f64::min);
+                assert!(((freqs[*r] - drawn).abs() - nearest).abs() < 1e-9);
+            }
+            assert!(freqs.iter().all(|f| rows.iter().any(|r| freqs[*r] == *f)));
+        }
+        // Of the rows that repeat 50 MHz, the one next to 51 MHz is shown.
+        assert_eq!(even_frequency_rows(&table, 40).unwrap().last(), Some(&170));
+        assert_eq!(even_frequency_rows(&reversed, 40).unwrap()[0], 7);
+        // A whole day is not multiplied, and an even table is left alone.
+        assert_eq!(even_frequency_rows(&table, 345_600).unwrap().len(), table.len());
+        let even: Vec<f64> = (0..200).map(|i| ((80.0 - i as f64 * 0.3) * 10.0).round() / 10.0).collect();
+        assert!(even_frequency_rows(&even, 40).is_none());
+        assert!(even_frequency_rows(&[50.0; 3], 40).is_none() && even_frequency_rows(&[80.0, 20.0], 40).is_none());
+        assert!(even_frequency_rows(&[80.0, f64::NAN, 20.0], 40).is_none());
+    }
 
     #[test]
     fn steps_edges_and_direction() {

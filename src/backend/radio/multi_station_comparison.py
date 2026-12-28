@@ -27,6 +27,7 @@ from src.backend.radio.frequency_axis import (
     masked_display_data,
     matplotlib_extent,
     pyqtgraph_extent,
+    rows_for_image,
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import extract_ut_start_sec, load_callisto_fits
@@ -104,6 +105,11 @@ class ComparisonPanelPayload:
     mpl_extent: tuple[float, float, float, float]
     pg_extent: tuple[float, float, float, float]
     levels: tuple[float, float]
+
+    @property
+    def image(self) -> np.ma.MaskedArray:
+        """What ``imshow`` draws within ``mpl_extent``."""
+        return masked_display_data(rows_for_image(self.display_data, self.dataset.freqs))
 
 
 def _is_finite_float(value: Any) -> bool:
@@ -738,7 +744,7 @@ def render_comparison_figure(
     for ax, payload in zip(axes, panel_payloads):
         item = payload.dataset
         image = ax.imshow(
-            masked_display_data(payload.display_data),
+            payload.image,
             aspect="auto",
             extent=payload.mpl_extent,
             cmap=cmap,
@@ -844,7 +850,7 @@ def render_comparison_grid_figure(
         item = payload.dataset
         warnings.extend(item.warnings)
         image = ax.imshow(
-            masked_display_data(payload.display_data),
+            payload.image,
             aspect="auto",
             extent=payload.mpl_extent,
             cmap=cmap,

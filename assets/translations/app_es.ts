@@ -871,6 +871,10 @@
         <translation>Moderno</translation>
     </message>
     <message>
+        <source>Learmonth frequencies corrected. The file itself is unchanged.</source>
+        <translation>Frecuencias de Learmonth corregidas. El archivo no se ha modificado.</translation>
+    </message>
+    <message>
         <source>dB is off because this file was read from an image. The conversion belongs to a receiver.</source>
         <translation>dB está desactivado porque este archivo se leyó de una imagen. La conversión corresponde a un receptor.</translation>
     </message>

@@ -17,8 +17,8 @@ use callisto_core::plot::image::{ImageData, Placement, render, render_colorbar};
 use callisto_core::plot::{Axis, AxisDraw, Colormap, Line, Orientation, TextAlign, TickText};
 use callisto_core::radio::array::Array2;
 use callisto_core::radio::frequency_axis::{
-    axis_edges, finite_data_limits, format_frequency_mhz, log_frequency_ticks_mhz, resample_row_mask_to_log_frequency,
-    resample_rows_to_log_frequency,
+    axis_edges, even_frequency_rows, finite_data_limits, format_frequency_mhz, log_frequency_ticks_mhz,
+    resample_row_mask_to_log_frequency, resample_rows_to_log_frequency,
 };
 use egui::epaint::TextShape;
 use egui::{
@@ -511,6 +511,13 @@ impl PlotCanvas {
                 self.log_freq = true;
             }
         }
+        if !self.log_freq
+            && u.freqs.len() == u.data.rows
+            && let Some(rows) = even_frequency_rows(u.freqs, u.data.cols)
+        {
+            gap = gap.filter(|g| g.len() == u.data.rows).map(|g| rows.iter().map(|&r| g[r]).collect());
+            data = Some(u.data.take_rows(&rows));
+        }
         let data = data.map_or_else(|| u.data.clone(), Arc::new);
 
         self.axis_ylim = Some((y0.min(y1), y0.max(y1)));
@@ -521,7 +528,7 @@ impl PlotCanvas {
         // Thresholds win over the data's own range, which is then not needed.
         let limits = match u.levels {
             Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => Some((lo, hi)),
-            _ => finite_data_limits(&data.data),
+            _ => finite_data_limits(if self.log_freq { &data.data } else { &u.data.data }),
         };
         match limits {
             None => self.image = None,

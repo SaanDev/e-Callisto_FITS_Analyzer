@@ -18,7 +18,7 @@ use crate::radio::batch::{BatchFigureSpec, format_ut_tick};
 use crate::radio::comparison::{
     Alignment, PanelPayload, comparison_colormap, dataset_extent, grid_dimensions, ut_tick,
 };
-use crate::radio::frequency_axis::frequency_edges;
+use crate::radio::frequency_axis::{frequency_edges, rows_for_image};
 use crate::radio::processing::{BackgroundMethod, PLOTUTIL_DB_SCALE, subtract_background};
 use crate::radio::spectral_overview::{DISPLAY_LIMITS, OverviewResult, SECONDS_PER_PANEL};
 
@@ -108,7 +108,7 @@ pub fn preview_figure(data: &Array2, freqs: &[f64], times: &[f64], width: f64, h
         ([-0.5, cols - 0.5, -0.5, rows - 0.5], false, (-0.5, cols - 0.5), (0.0, rows - 1.0))
     };
     let image = Image {
-        data: Arc::new(db),
+        data: rows_for_image(&Arc::new(db), freqs),
         extent,
         origin_upper,
         cmap: inferno,
@@ -174,7 +174,7 @@ pub fn batch_figure(spec: &BatchFigureSpec) -> Figure {
     }
     let [x0, x1, bottom, top] = spec.extent;
     let image = Image {
-        data: Arc::new(spec.display.clone()),
+        data: rows_for_image(&Arc::new(spec.display.clone()), &spec.freqs),
         extent: spec.extent,
         origin_upper: true,
         cmap,
@@ -276,7 +276,7 @@ pub fn comparison_grid_figure(payloads: &[PanelPayload], o: &GridOptions) -> Fig
         ax.ylim = (ext[2], ext[3]);
         ax.facecolor = Some(WHITE);
         ax.images = vec![Image {
-            data: p.display.clone(),
+            data: rows_for_image(&p.display, &p.dataset.freqs),
             extent: p.mpl_extent,
             origin_upper: true,
             cmap,
@@ -364,7 +364,7 @@ pub fn overview_figure(result: &OverviewResult, width: f64, height: f64) -> Figu
             let x1 = if inside.len() == 1 { stop.min(x0 + 1.0) } else { t[*inside.last().unwrap()] };
             let edges = frequency_edges(&seg.freqs, 1.0);
             images.push(Image {
-                data: Arc::new(panel),
+                data: rows_for_image(&Arc::new(panel), &seg.freqs),
                 extent: [x0, x1, edges[edges.len() - 1], edges[0]],
                 origin_upper: true,
                 cmap: viridis,

@@ -20,6 +20,7 @@ from src.backend.radio.artemis import (
     normalize_artemis_axes,
 )
 from src.backend.radio.image_spectrum import complete_image_header
+from src.backend.radio.learmonth_axis import correct_learmonth_frequencies
 
 
 @dataclass(frozen=True)
@@ -246,6 +247,7 @@ def preview_callisto_fits(filepath: str, *, memmap: bool = False) -> FitsPreview
                 header0, freq_arr, time_arr, sample_count=nx
             )
             time_source = "artemis"
+        freq_arr = correct_learmonth_frequencies(header0, freq_arr)
 
         return FitsPreviewResult(
             freqs=freq_arr,
@@ -339,6 +341,7 @@ def load_callisto_fits(filepath: str, *, memmap: bool = False) -> FitsLoadResult
             freqs, time, _ = normalize_artemis_axes(
                 header0, freqs, time, sample_count=int(data.shape[1])
             )
+        freqs = correct_learmonth_frequencies(header0, freqs)
 
         return FitsLoadResult(data=data, freqs=freqs, time=time, header0=header0)
 

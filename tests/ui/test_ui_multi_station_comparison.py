@@ -158,7 +158,7 @@ def test_time_frequency_grid_renders_as_one_friendly_combined_view(tmp_path: Pat
     active = dialog._active_datasets()
     assert len(active) == 1
     assert active[0].combine_type == "time_frequency"
-    assert active[0].data.shape == (7, 8)
+    assert active[0].data.shape == (7, 904)
     assert "Combined time + frequency view" in dialog.status_label.text()
     dialog.close()
 

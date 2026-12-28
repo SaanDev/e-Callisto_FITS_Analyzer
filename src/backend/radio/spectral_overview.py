@@ -22,6 +22,7 @@ from src.backend.radio.frequency_axis import (
     masked_display_data,
     orient_frequency_axis,
     orient_frequency_rows,
+    rows_for_image,
     transparent_bad_cmap,
 )
 
@@ -387,7 +388,7 @@ def render_spectral_overview_figure(result: SpectralOverviewResult) -> Figure:
                 x1 = float(panel_times[-1])
             edges = frequency_edges(segment.freqs)
             ax.imshow(
-                masked_display_data(panel_data),
+                masked_display_data(rows_for_image(panel_data, segment.freqs)),
                 aspect="auto",
                 extent=[x0, x1, float(edges[-1]), float(edges[0])],
                 origin="upper",

@@ -31,6 +31,13 @@ def _strip_fits_suffix(filename: str) -> str:
     return stem
 
 
+def station_from_name(name: str) -> str:
+    """The station of a file or dataset name: what stands before the date, underscores included."""
+    parts = _strip_fits_suffix(name).split("_")
+    end = next((i for i, part in enumerate(parts) if i and _DATE_RE.match(part)), 1)
+    return "_".join(parts[:end]).strip()
+
+
 def parse_callisto_archive_filename(filename: str) -> tuple[str, datetime, str]:
     """Return station, UTC timestamp, receiver id parsed from a CALLISTO archive filename."""
     base = os.path.basename(str(filename or "")).strip()

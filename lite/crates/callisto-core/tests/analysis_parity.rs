@@ -278,7 +278,7 @@ fn lasso(c: &mut Checker, name: &str, case: &Value, out: &Path) {
     let extent = matplotlib_extent(&freqs, &time, Some(step)).unwrap();
     c.values(name, "extent", &extent, &nums(&case["extent"]), 1e-12, 1e-12);
     let verts: Vec<(f64, f64)> = case["verts"].as_array().unwrap().iter().map(|v| (num(&v[0]), num(&v[1]))).collect();
-    let mask = lasso_mask(&verts, extent, data.rows, data.cols);
+    let mask = lasso_mask(&verts, extent, &freqs, data.rows, data.cols);
     let got: Vec<f64> = mask.iter().map(|m| *m as i32 as f64).collect();
     c.values(name, "mask", &got, &vector(out, &case["mask"]), 0.0, 0.0);
 }

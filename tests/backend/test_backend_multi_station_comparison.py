@@ -362,9 +362,9 @@ def test_combined_comparison_dataset_from_time_combinable_paths(tmp_path: Path):
     assert combined is not None
     assert combined.combine_type == "time"
     assert combined.label == "STAT - 2026-01-01"
-    assert combined.data.shape == (3, 8)
+    assert combined.data.shape == (3, 904)
     assert combined.time[0] == pytest.approx(0.0)
-    assert combined.time[-1] == pytest.approx(7.0)
+    assert combined.time[-1] == pytest.approx(903.0)
     assert combined.sources == (str(a), str(b))
 
 
@@ -382,7 +382,7 @@ def test_grouped_time_combinable_paths_return_one_combined_dataset_per_station(t
 
     assert [dataset.label for dataset in grouped] == ["STA - 2026-01-01", "STB - 2026-01-01"]
     assert [dataset.combine_type for dataset in grouped] == ["time", "time"]
-    assert [dataset.data.shape for dataset in grouped] == [(3, 8), (3, 8)]
+    assert [dataset.data.shape for dataset in grouped] == [(3, 904), (3, 904)]
 
 
 def test_grouped_frequency_combinable_paths_return_one_combined_dataset_per_station(tmp_path: Path):
@@ -419,7 +419,7 @@ def test_complete_time_frequency_grid_returns_one_combined_station_dataset(tmp_p
     assert len(combined) == 1
     assert combined[0].combine_type == "time_frequency"
     assert combined[0].label == "STAT - 2026-01-01"
-    assert combined[0].data.shape == (7, 8)
+    assert combined[0].data.shape == (7, 904)
     assert combined[0].sources == (
         str(paths[1]),
         str(paths[0]),

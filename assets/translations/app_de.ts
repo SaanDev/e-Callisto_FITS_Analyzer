@@ -871,6 +871,10 @@
         <translation>Modern</translation>
     </message>
     <message>
+        <source>Learmonth frequencies corrected. The file itself is unchanged.</source>
+        <translation>Learmonth-Frequenzen korrigiert. Die Datei selbst bleibt unverändert.</translation>
+    </message>
+    <message>
         <source>dB is off because this file was read from an image. The conversion belongs to a receiver.</source>
         <translation>dB ist aus, weil diese Datei aus einem Bild gelesen wurde. Die Umrechnung gehört zu einem Empfänger.</translation>
     </message>

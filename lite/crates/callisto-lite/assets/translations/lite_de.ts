@@ -370,6 +370,10 @@
         <translation>Die Anfrage an das Learmonth-Archiv ist mit HTTP {status} fehlgeschlagen.</translation>
     </message>
     <message>
+        <source>Learmonth frequencies corrected. The file itself is unchanged.</source>
+        <translation>Learmonth-Frequenzen korrigiert. Die Datei selbst bleibt unverändert.</translation>
+    </message>
+    <message>
         <source>Local FITS file does not exist: {path}</source>
         <translation>Die lokale FITS-Datei existiert nicht: {path}</translation>
     </message>

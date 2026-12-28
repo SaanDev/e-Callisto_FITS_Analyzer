@@ -1,5 +1,5 @@
 //! File → Export As → Export to FIT (`MainWindow.export_to_fits`): the data
-//! on show cast to BITPIX 8, 16 or 32, under the source file's header (its
+//! on show cast to BITPIX 8, 16, 32 or -32, under the source file's header (its
 //! structural keywords dropped), with the source's extensions copied and
 //! its axis table rewritten for the current time and frequency axes — as
 //! astropy writes the file.
@@ -11,11 +11,15 @@ use anyhow::{Context, Result, bail};
 use crate::fits::{Card, FitsFile, Header, HeaderValue, hdu_bytes};
 use crate::radio::array::Array2;
 
-/// `_recommend_bitpix_for_export`: the smallest integer type the data fit.
+/// `_recommend_bitpix_for_export`: the smallest integer type the data fit, or
+/// -32 for decimals and empty samples, which whole numbers cannot hold.
 pub fn recommend_bitpix(data: &[f32]) -> i32 {
     let finite: Vec<f32> = data.iter().copied().filter(|v| v.is_finite()).collect();
     if finite.is_empty() {
         return 16;
+    }
+    if finite.len() < data.len() || finite.iter().any(|v| v.fract() != 0.0) {
+        return -32;
     }
     // `np.nanmin` / `np.nanmax`: infinities count.
     let lo = data.iter().copied().filter(|v| !v.is_nan()).fold(f32::INFINITY, f32::min) as f64;
@@ -31,7 +35,7 @@ pub fn recommend_bitpix(data: &[f32]) -> i32 {
 
 /// `_cast_data_for_bitpix`: non-finite values to 0, rounded half to even,
 /// clipped to the type; big-endian bytes, and the data's min and max.
-/// -32 keeps the values as they are, for spectra read from an image.
+/// -32 keeps the values as they are.
 pub fn cast_for_bitpix(data: &[f32], bitpix: i32) -> Result<(Vec<u8>, f64, f64)> {
     if bitpix == -32 {
         let (min, max) = super::frequency_axis::finite_data_limits(data).unwrap_or((0.0, 0.0));

@@ -7,6 +7,8 @@ from __future__ import annotations
 import numpy as np
 
 from src.backend.radio.frequency_axis import (
+    even_frequency_rows,
+    rows_for_image,
     axis_edges,
     finite_data_limits,
     frequency_edges,
@@ -104,3 +106,40 @@ def test_percentile_data_limits_ignore_non_finite_values():
     finite = np.array([0.0, 10.0, 20.0, 30.0], dtype=float)
     assert vmin == np.percentile(finite, 5.0)
     assert vmax == np.percentile(finite, 98.0)
+
+
+# Two scales with different steps and the repeated test rows of a CALLISTO file.
+UNEVEN = np.concatenate([np.arange(400.0, 200.0, -10.0), np.arange(200.0, 50.0, -1.0), np.full(8, 50.0)])
+
+
+def _drawn_at(freqs, rows):
+    """The frequency each image row is drawn at."""
+    edges = matplotlib_extent(freqs, np.arange(2.0))[2:]
+    top, bottom = edges[1], edges[0]
+    return top + (np.arange(len(rows)) + 0.5) * (bottom - top) / len(rows)
+
+
+def test_even_tables_are_drawn_as_they_are():
+    data = np.arange(12.0).reshape(6, 2)
+    for freqs in (np.linspace(80.0, 20.0, 6), np.linspace(20.0, 80.0, 6), np.round(np.linspace(80.0, 20.0, 200), 1)):
+        assert even_frequency_rows(freqs) is None
+    assert rows_for_image(data, np.linspace(80.0, 20.0, 6)) is data
+    assert even_frequency_rows(np.array([50.0, 50.0, 50.0])) is None
+    assert even_frequency_rows(np.array([80.0, np.nan, 20.0])) is None
+    assert even_frequency_rows(np.array([80.0, 20.0])) is None
+
+
+def test_uneven_tables_are_drawn_at_their_own_frequencies():
+    for freqs in (UNEVEN, UNEVEN[::-1]):
+        rows = even_frequency_rows(freqs)
+        drawn = _drawn_at(freqs, rows)
+        nearest = np.abs(freqs[None, :] - drawn[:, None]).min(axis=1)
+        np.testing.assert_allclose(np.abs(freqs[rows] - drawn), nearest, atol=1e-9)
+        assert set(np.unique(freqs)) == set(freqs[rows])
+        # Of the rows that repeat 50 MHz, the one next to 51 MHz is shown.
+        assert set(rows[freqs[rows] == 50.0]) == {int(np.flatnonzero(freqs == 51.0)[0]) + (1 if freqs is UNEVEN else -1)}
+
+
+def test_a_long_observation_is_not_multiplied():
+    assert len(even_frequency_rows(UNEVEN)) > 2 * UNEVEN.size
+    assert len(even_frequency_rows(UNEVEN, columns=345_600)) == UNEVEN.size

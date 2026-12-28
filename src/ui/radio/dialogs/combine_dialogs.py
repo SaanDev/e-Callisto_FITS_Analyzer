@@ -43,6 +43,7 @@ from src.backend.radio.frequency_axis import (
     frequency_gap_spans,
     masked_display_data,
     matplotlib_extent,
+    rows_for_image,
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import build_combined_header, extract_ut_start_sec, load_callisto_fits, preview_callisto_fits
@@ -377,7 +378,7 @@ class CombineFitsDialog(QDialog):
             )
         )
         image = ax.imshow(
-            masked_display_data(data),
+            masked_display_data(rows_for_image(data, freqs)),
             aspect="auto",
             extent=matplotlib_extent(freqs, time_axis, default_step=frequency_step),
             cmap=cmap,
@@ -613,7 +614,7 @@ class CombineFrequencyDialog(QDialog):
                 mcolors.LinearSegmentedColormap.from_list("custom", [(0.0, 'blue'), (0.5, 'red'), (1.0, 'yellow')])
             )
             im = ax.imshow(
-                masked_display_data(self.combined_data),
+                masked_display_data(rows_for_image(self.combined_data, self.combined_freqs)),
                 aspect="auto",
                 extent=matplotlib_extent(
                     self.combined_freqs,

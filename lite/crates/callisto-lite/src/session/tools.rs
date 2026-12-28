@@ -303,7 +303,7 @@ impl Session {
             return;
         }
         let Some(extent) = matplotlib_extent(&d.freqs, &d.time, d.frequency_step_mhz) else { return };
-        let mask = lasso::lasso_mask(verts, extent, nr.rows, nr.cols);
+        let mask = lasso::lasso_mask(verts, extent, &d.freqs, nr.rows, nr.cols);
         self.tools.lasso_mask = Some(mask.clone());
         self.tools.lasso_active = false;
         self.tools.pending_isolation = Some(mask);

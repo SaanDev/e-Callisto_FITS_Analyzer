@@ -366,6 +366,10 @@
         <translation>La consulta del repositorio de Learmonth falló con HTTP {status}.</translation>
     </message>
     <message>
+        <source>Learmonth frequencies corrected. The file itself is unchanged.</source>
+        <translation>Frecuencias de Learmonth corregidas. El archivo no se ha modificado.</translation>
+    </message>
+    <message>
         <source>Local FITS file does not exist: {path}</source>
         <translation>El archivo FITS local no existe: {path}</translation>
     </message>

@@ -758,7 +758,7 @@ impl ComparisonWindow {
             y_label: "Frequency [MHz]".into(),
             colorbar_label: unit,
             view,
-            freqs: &[],
+            freqs: &p.dataset.freqs,
             log_freq: false,
         });
         canvas.set_time_mode(ut, Some(0.0));

@@ -175,6 +175,55 @@ def finite_data_limits(data: np.ndarray) -> tuple[float, float] | tuple[None, No
     return vmin, vmax
 
 
+#: Rows are not repeated beyond this many samples, so a whole day stays light to draw.
+_MAX_EVEN_SAMPLES = 16_000_000
+
+
+def even_frequency_rows(freqs: np.ndarray, columns: int = 1) -> np.ndarray | None:
+    """The channel to draw at every step of an even MHz scale; None if the channels are evenly spaced.
+
+    An image has rows of equal height, so drawing the channels one per row puts
+    those of an uneven table at wrong frequencies. The rows fill the same edges
+    as ``matplotlib_extent`` and run in the same direction as ``freqs``.
+    """
+    arr = np.asarray(freqs, dtype=float).ravel()
+    if arr.size < 3 or not np.all(np.isfinite(arr)):
+        return None
+    down = bool(arr[0] > arr[-1])
+    table = arr if down else arr[::-1]
+    # Of channels that repeat one frequency (the test rows that end a CALLISTO
+    # file) only the first can be shown.
+    values, first = np.unique(-table, return_index=True)
+    steps = np.diff(values)
+    steps = steps[steps > _STEP_EPS]
+    edges = -frequency_edges(table)
+    low, high = float(edges[0]), float(edges[-1])
+    if steps.size == 0 or high <= low:
+        return None
+    middles = 0.5 * (values[1:] + values[:-1])
+
+    def channels(count: int) -> np.ndarray:
+        centres = low + (np.arange(count) + 0.5) * (high - low) / count
+        return first[np.searchsorted(middles, centres)]
+
+    if np.array_equal(channels(arr.size), np.arange(arr.size)):
+        return None
+    # Two rows for a narrow channel; wide ones take as many as they need.
+    wanted = int(np.ceil(2.0 * (high - low) / float(np.percentile(steps, 10))))
+    most = min(4 * arr.size, max(arr.size, _MAX_EVEN_SAMPLES // max(1, int(columns))))
+    index = channels(int(np.clip(wanted, arr.size, most)))
+    return index if down else (arr.size - 1 - index)[::-1]
+
+
+def rows_for_image(data: np.ndarray, freqs: np.ndarray) -> np.ndarray:
+    """``data`` as an image has to hold it to show every channel at its own frequency."""
+    arr = np.asarray(data)
+    if arr.ndim != 2 or arr.shape[0] != np.size(freqs):
+        return arr
+    rows = even_frequency_rows(freqs, arr.shape[1])
+    return arr if rows is None else arr[rows]
+
+
 def percentile_data_limits(
     data: np.ndarray,
     lower_percentile: float = 5.0,

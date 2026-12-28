@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 
 pytest.importorskip("requests")
-pytest.importorskip("astropy")
+fits = pytest.importorskip("astropy.io.fits")
 
-from src.backend.radio.fits_io import load_callisto_fits
+from src.backend.radio.fits_io import load_callisto_fits, preview_callisto_fits
 from src.backend.radio.learmonth import (
     LearmonthNotFoundError,
     download_learmonth_day,
@@ -23,6 +23,7 @@ from src.backend.radio.learmonth import (
     resolve_learmonth_url,
     write_learmonth_chunk_fit,
 )
+from src.backend.radio.learmonth_axis import CORRECTED_KEY, learmonth_frequencies
 from tests.helpers.learmonth import build_test_learmonth_srs, make_scan_rows
 
 
@@ -123,3 +124,58 @@ def test_write_learmonth_chunk_fit_reorients_frequency_axis_descending(tmp_path)
     assert result.data[-1, 0] == scan_a[0]
     assert result.data[0, 1] == scan_b[-1]
     assert result.data[-1, 1] == scan_b[0]
+
+
+def test_each_band_has_its_own_even_frequency_steps(tmp_path):
+    """The archive's description: datum n of a band is at start + n * (end - start) / 401."""
+    rows = make_scan_rows(datetime(2024, 4, 1), [0, 3])
+    day_path = build_test_learmonth_srs(tmp_path / "LM240401.srs", rows)
+    chunk = list_learmonth_chunks(day_path)[0]
+    result = load_callisto_fits(write_learmonth_chunk_fit(day_path, chunk, tmp_path / "LEARMONTH_20240401_000000_01.fit"))
+
+    upwards = result.freqs[::-1]
+    assert upwards[0] == 25.0 and upwards[401] == 75.0
+    np.testing.assert_allclose(np.diff(upwards[:401]), 50.0 / 401.0)
+    np.testing.assert_allclose(np.diff(upwards[401:]), 105.0 / 401.0)
+    assert np.all(np.diff(upwards) > 0.0)
+    assert result.header0["FREQMIN"] == upwards[0] and result.header0["FREQMAX"] == upwards[-1]
+    assert CORRECTED_KEY not in result.header0
+
+
+def _old_learmonth_file(path, *, dtype=np.float64, instrument="LEARMONTH"):
+    """A file as the app wrote it with one even scale over both bands."""
+    freqs = (25.0 + np.arange(802) * 155.0 / 802.0)[::-1]
+    header = fits.Header()
+    header["INSTRUME"], header["TIME-OBS"], header["DATE-OBS"] = instrument, "00:00:00", "2024/04/01"
+    header["CRVAL2"], header["CDELT2"] = freqs[0], freqs[1] - freqs[0]
+    header["FREQMIN"], header["FREQMAX"] = freqs[-1], freqs[0]
+    code = "D" if dtype is np.float64 else "E"
+    table = fits.BinTableHDU.from_columns([
+        fits.Column("Time", f"3{code}", array=np.array([[0.0, 3.0, 6.0]], dtype)),
+        fits.Column("Frequency", f"802{code}", array=freqs[None].astype(dtype)),
+    ])
+    fits.HDUList([fits.PrimaryHDU(np.ones((802, 3), np.uint8), header), table]).writeto(path)
+    return freqs
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_a_file_converted_with_the_old_scale_is_corrected_when_opened(tmp_path, dtype):
+    path = tmp_path / "LEARMONTH_20240401_000000_01.fit"
+    old = _old_learmonth_file(path, dtype=dtype)
+    before = path.read_bytes()
+
+    result, preview = load_callisto_fits(path), preview_callisto_fits(path)
+    np.testing.assert_allclose(result.freqs[::-1], learmonth_frequencies())
+    np.testing.assert_allclose(preview.freqs, result.freqs)
+    assert old[401] - result.freqs[401] == pytest.approx(27.4, abs=0.1)
+    assert result.header0[CORRECTED_KEY] is True
+    assert result.header0["FREQMAX"] == result.freqs.max() and result.header0["CRVAL2"] == result.freqs[0]
+    assert path.read_bytes() == before
+
+
+def test_other_files_with_an_even_scale_keep_it(tmp_path):
+    path = tmp_path / "OTHER_20240401_000000_01.fit"
+    old = _old_learmonth_file(path, instrument="CALLISTO")
+    result = load_callisto_fits(path)
+    np.testing.assert_allclose(result.freqs, old)
+    assert CORRECTED_KEY not in result.header0

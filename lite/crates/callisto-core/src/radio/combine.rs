@@ -29,6 +29,8 @@ const GAP_FILL_EDGE_ROWS: usize = 4;
 const GAP_FILL_BACKGROUND_PERCENTILE: f64 = 25.0;
 pub const MIN_CONSECUTIVE_SECONDS: f64 = 750.0;
 pub const MAX_CONSECUTIVE_SECONDS: f64 = 1050.0;
+/// A shorter hole between two files comes from clocks and rounded headers, not from missing data.
+const MIN_TIME_GAP_SECONDS: f64 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CombineType {
@@ -386,6 +388,20 @@ struct Segment {
     frequency_step_mhz: Option<f64>,
 }
 
+/// `_missing_columns`: how many samples are missing between two consecutive
+/// files, by the start times in their headers.
+fn missing_columns(previous: &Segment, segment: &Segment, step: f64) -> usize {
+    let start = |s: &Segment| s.header0.as_ref().and_then(extract_ut_start_sec);
+    let (Some(a), Some(b)) = (start(previous), start(segment)) else { return 0 };
+    let apart = (b - a).rem_euclid(86400.0);
+    // Start times that contradict the sequence of the files say nothing about a gap.
+    if !(MIN_CONSECUTIVE_SECONDS..=MAX_CONSECUTIVE_SECONDS).contains(&apart) {
+        return 0;
+    }
+    let gap = apart - (previous.time[previous.time.len() - 1] - previous.time[0] + step);
+    if gap > MIN_TIME_GAP_SECONDS.max(2.0 * step) { (gap / step).round_ties_even() as usize } else { 0 }
+}
+
 fn stitch_time_segments(
     segments: Vec<Segment>,
     combine_type: CombineType,
@@ -401,6 +417,8 @@ fn stitch_time_segments(
     let reference_step = first.frequency_step_mhz;
     let header0 = first.header0.clone();
     let mut time = Vec::new();
+    // Blank columns before a segment, for time that no file covers.
+    let mut blanks = vec![None; segments.len()];
     for (index, seg) in segments.iter().enumerate() {
         if seg.data.rows != seg.freqs.len() || seg.data.cols != seg.time.len() {
             bail!(
@@ -429,10 +447,16 @@ fn stitch_time_segments(
                 _ => bail!("Frequency channel spacing mismatch in {}.", seg.label),
             }
         }
-        let shift = time.last().unwrap() + step;
+        let last: f64 = *time.last().unwrap();
+        let missing = missing_columns(&segments[index - 1], seg, step);
+        if missing > 0 {
+            blanks[index] = Some(Array2::filled(seg.data.rows, missing, f32::NAN));
+            time.extend((1..=missing).map(|i| last + step * i as f64));
+        }
+        let shift = last + step * (missing + 1) as f64;
         time.extend(seg.time.iter().map(|t| t + shift));
     }
-    let parts: Vec<&Array2> = segments.iter().map(|s| &s.data).collect();
+    let parts: Vec<&Array2> = blanks.iter().zip(&segments).flat_map(|(b, s)| b.iter().chain([&s.data])).collect();
     let data = Array2::concat_cols(&parts);
     let mut header =
         build_combined_header(header0.as_ref(), combine_type.key(), &sources, data.shape(), &reference_freqs, &time);
@@ -1168,4 +1192,62 @@ pub fn group_combinable_paths(paths: &[String], combine: bool, options: CombineO
 /// Source paths as `PathBuf`s.
 pub fn source_paths(c: &Combined) -> Vec<PathBuf> {
     c.sources.iter().map(PathBuf::from).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One sample per second, recorded from `start`.
+    fn recording(start: Option<&str>, seconds: usize, value: f32) -> Segment {
+        let mut header = Header::default();
+        if let Some(start) = start {
+            header.set("TIME-OBS", HeaderValue::Str(start.into()), "");
+        }
+        Segment {
+            data: Array2::filled(2, seconds, value),
+            freqs: vec![200.0, 100.0],
+            time: (0..seconds).map(|i| i as f64).collect(),
+            label: String::new(),
+            header0: Some(header),
+            gap_row_mask: None,
+            frequency_step_mhz: None,
+        }
+    }
+
+    fn join(segments: Vec<Segment>) -> Combined {
+        stitch_time_segments(segments, CombineType::Time, String::new(), Vec::new()).unwrap()
+    }
+
+    #[test]
+    fn missing_time_between_files_stays_empty() {
+        let c = join(vec![
+            recording(Some("06:15:00.4"), 500, 1.0),
+            recording(Some("06:30:00.3"), 900, 2.0),
+            recording(Some("06:45:00.3"), 900, 3.0),
+        ]);
+        assert_eq!(c.time, (0..2700).map(f64::from).collect::<Vec<_>>());
+        for row in c.data.rows_iter() {
+            assert!(row[..500].iter().all(|v| *v == 1.0) && row[500..900].iter().all(|v| v.is_nan()));
+            assert!(row[900..1800].iter().all(|v| *v == 2.0) && row[1800..].iter().all(|v| *v == 3.0));
+        }
+        let c = join(vec![recording(Some("23:45:00"), 600, 1.0), recording(Some("23:59:59"), 900, 2.0)]);
+        assert_eq!(c.data.cols, 899 + 900);
+    }
+
+    #[test]
+    fn files_without_missing_time_are_joined_as_before() {
+        // Complete, a slow clock, too long, a header against the file name, no start time.
+        for (start, seconds) in [
+            (Some("06:30:00.7"), 900),
+            (Some("06:30:01.9"), 900),
+            (Some("06:30:00"), 905),
+            (Some("06:15:00"), 500),
+            (None, 500),
+        ] {
+            let c = join(vec![recording(Some("06:15:00"), seconds, 1.0), recording(start, 900, 2.0)]);
+            assert_eq!(c.data.cols, seconds + 900, "{start:?}");
+            assert!(c.data.data.iter().all(|v| v.is_finite()));
+        }
+    }
 }

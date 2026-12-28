@@ -22,6 +22,7 @@ from src.backend.radio.frequency_axis import (
     finite_data_limits,
     masked_display_data,
     matplotlib_extent,
+    rows_for_image,
     transparent_bad_cmap,
 )
 from src.backend.radio.noise_reduction import subtract_background_rows
@@ -275,7 +276,7 @@ def save_background_subtracted_png(
     try:
         ax = fig.add_subplot(111)
         im = ax.imshow(
-            masked_display_data(display_data),
+            masked_display_data(rows_for_image(display_data, freq_arr)),
             aspect="auto",
             extent=matplotlib_extent(freq_arr, time_arr),
             cmap=cmap,

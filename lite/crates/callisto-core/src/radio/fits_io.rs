@@ -12,6 +12,7 @@ use anyhow::Result;
 
 use super::array::Array2;
 use super::artemis;
+use super::learmonth::correct_learmonth_frequencies;
 use crate::fits::{FitsFile, Header, HeaderValue};
 
 #[derive(Clone, Debug)]
@@ -95,7 +96,7 @@ pub fn load_callisto_fits(path: &Path) -> Result<FitsLoadResult> {
 }
 
 pub fn load_from(fits: &FitsFile) -> Result<FitsLoadResult> {
-    let header0 = fits.hdus[0].header.clone();
+    let mut header0 = fits.hdus[0].header.clone();
     let (rows, cols, values) = fits.read_primary_array()?;
     let mut data = Array2::new(rows, cols, values);
 
@@ -131,6 +132,7 @@ pub fn load_from(fits: &FitsFile) -> Result<FitsLoadResult> {
 
     // ARTEMIS-IV stores UT hours on the time axis; rebase once, here.
     let (t, _) = artemis::normalize_artemis_axes(&header0, t, data.cols);
+    let f = correct_learmonth_frequencies(&mut header0, f);
 
     Ok(FitsLoadResult { data, freqs: f, time: t, header0, headers: header_list(fits) })
 }
@@ -138,7 +140,7 @@ pub fn load_from(fits: &FitsFile) -> Result<FitsLoadResult> {
 /// Axes and shape without decoding the image.
 pub fn preview_callisto_fits(path: &Path) -> Result<FitsPreviewResult> {
     let fits = FitsFile::open(path)?;
-    let header0 = fits.hdus[0].header.clone();
+    let mut header0 = fits.hdus[0].header.clone();
     let mut nx = header0.get_i64("NAXIS1").unwrap_or(0).max(0) as usize;
     let mut ny = header0.get_i64("NAXIS2").unwrap_or(0).max(0) as usize;
 
@@ -185,6 +187,7 @@ pub fn preview_callisto_fits(path: &Path) -> Result<FitsPreviewResult> {
         time = artemis::normalize_artemis_axes(&header0, time, nx).0;
         time_source = "artemis";
     }
+    let freqs = correct_learmonth_frequencies(&mut header0, freqs);
     Ok(FitsPreviewResult { freqs, time, header0, data_shape: (ny, nx), freq_source, time_source })
 }
 

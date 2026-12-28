@@ -40,6 +40,8 @@ COMBINE_FREQUENCY = "frequency"
 COMBINE_TIME_FREQUENCY = "time_frequency"
 MIN_CONSECUTIVE_SECONDS = 750.0
 MAX_CONSECUTIVE_SECONDS = 1050.0
+#: A shorter hole between two files comes from clocks and rounded headers, not from missing data.
+MIN_TIME_GAP_SECONDS = 2.0
 
 def load_fits(filepath):
     res = load_callisto_fits(filepath, memmap=False)
@@ -79,9 +81,14 @@ def parse_filename(filepath):
     if len(parts) < 4:
         raise ValueError(f"Invalid CALLISTO filename format: {base}")
 
-    station = parts[0]
-    date = parts[1]
-    time = parts[2]
+    # A station may contain underscores itself (Malaysia_Banting): it ends where date and time begin.
+    begin = next(
+        (i for i in range(1, len(parts) - 2) if re.fullmatch(r"\d{8}", parts[i]) and re.fullmatch(r"\d{6}", parts[i + 1])),
+        1,
+    )
+    station = "_".join(parts[:begin])
+    date = parts[begin]
+    time = parts[begin + 1]
     receiver_id = parts[-1]
 
     return station, date, time, receiver_id
@@ -938,6 +945,20 @@ def _normalized_gap_mask(value, row_count: int):
     return mask
 
 
+def _missing_columns(previous: dict, segment: dict, step: float) -> int:
+    """How many samples are missing between two consecutive files, by the start times in their headers."""
+    starts = [extract_ut_start_sec(item.get("header0", None)) for item in (previous, segment)]
+    if None in starts:
+        return 0
+    apart = (starts[1] - starts[0]) % 86400.0
+    # Start times that contradict the sequence of the files say nothing about a gap.
+    if not (MIN_CONSECUTIVE_SECONDS <= apart <= MAX_CONSECUTIVE_SECONDS):
+        return 0
+    time_axis = np.asarray(previous["time"], dtype=float).ravel()
+    gap = apart - (float(time_axis[-1] - time_axis[0]) + step)
+    return int(round(gap / step)) if gap > max(MIN_TIME_GAP_SECONDS, 2.0 * step) else 0
+
+
 def _stitch_time_segments(segments, *, combine_type: str, filename: str, sources) -> dict:
     if len(segments) < 2:
         raise ValueError("Need at least two time segments to combine.")
@@ -989,8 +1010,13 @@ def _stitch_time_segments(segments, *, combine_type: str, filename: str, sources
             except (TypeError, ValueError):
                 raise ValueError(f"Frequency channel spacing mismatch in {label}.")
 
-        shift = float(combined_time[-1]) + step
-        adjusted_time = time_axis + shift
+        last = float(combined_time[-1])
+        missing = _missing_columns(segments[index - 1], segment, step)
+        if missing:
+            blank = np.full((freqs.size, missing), np.nan, dtype=np.float32)
+            combined_data = np.concatenate((combined_data, blank), axis=1)
+            combined_time = np.concatenate((combined_time, last + step * np.arange(1, missing + 1)))
+        adjusted_time = time_axis + last + step * (missing + 1)
         combined_data = np.concatenate((combined_data, data), axis=1)
         combined_time = np.concatenate((combined_time, adjusted_time))
 

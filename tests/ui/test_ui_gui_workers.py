@@ -70,7 +70,7 @@ def test_downloader_import_worker_combines_local_fits_across_midnight(tmp_path):
     assert failed == []
     assert finished[0]["kind"] == "combined"
     assert finished[0]["combined"]["combine_type"] == "time"
-    assert finished[0]["combined"]["data"].shape == (2, 4)
+    assert finished[0]["combined"]["data"].shape == (2, 322)  # 960 s at 3 s, and the last two samples
 
 
 def test_downloader_import_worker_requests_options_for_frequency_combine(tmp_path):

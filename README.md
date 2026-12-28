@@ -636,6 +636,7 @@ Features:
 - Download the raw Learmonth daily archive file when needed
 - Convert selected Learmonth chunks into FIT files
 - Import converted Learmonth FIT files directly into the Analyzer for the same noise reduction, visualization, and analysis workflow used by e-CALLISTO data
+- Learmonth FIT files converted by versions before 3.4.0 held frequencies up to 27.5 MHz too high; they are corrected when opened, without changing the file
 
 ### STEREO/SWAVES Radio Spectrograph
 
@@ -671,7 +672,7 @@ Open **File → Combine FITS Files...** for a unified workflow that detects time
 Merge frequency bands with matching time bases. Frequency combining now has improved gap filling and overlap handling before the combined result is imported. When selected files contain a frequency gap or overlap, the app prompts for combine options. Gaps can be filled with interpolated background, average edge background, zeros, or a gray-hatched blank region. Overlapping bands can be split at a connection frequency, kept from the low band, kept from the high band, or rejected. The selected gap/overlap handling is retained in the combined dataset metadata where applicable.
 
 ### **Combine Time**
-Merge consecutive time segments from the same station and focus code. Consecutive observations may continue across UTC midnight.
+Merge consecutive time segments from the same station and focus code. Consecutive observations may continue across UTC midnight. When a recording stops more than 2 seconds before the next file begins, the missing time stays blank, so later times are right.
 
 ### **Combine Time + Frequency**
 Merge a complete grid containing two or more consecutive timestamps and two or more focus codes. Every timestamp must contain the same focus-code set. The Analyzer first merges the frequency bands at each timestamp using one shared gap/overlap policy, verifies that every result has the same frequency grid, and then appends the results in time order. Incomplete grids, duplicate timestamp/focus pairs, non-consecutive timestamps, and incompatible axes are rejected with a detailed message.
@@ -721,6 +722,8 @@ Export options:
 Path:
 
 - **File → Export As → Export to FIT**
+
+**Auto** saves data with decimals or blank samples as 32-bit floating point, and data without decimals as 8, 16 or 32-bit whole numbers. Choose 8, 16 or 32 if another program needs whole numbers; values are then rounded.
 
 ---
 

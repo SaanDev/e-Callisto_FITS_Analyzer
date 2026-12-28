@@ -88,6 +88,12 @@ Such a file has the header key `IMGDATA = T`. Ask `describe_image_source(header)
 
 Lite has the same rules in `callisto-core/src/radio/image_source.rs`, but no import window and no clipping warnings.
 
+## Frequency and time axes
+
+- **Drawing:** many receivers have uneven channel steps, and an image has rows of equal height. Pass data through `rows_for_image(data, freqs)` in `src/backend/radio/frequency_axis.py` wherever they are drawn with `matplotlib_extent()`, and give the fast plot the `freqs`. Data, masks and peaks keep the channels of the file.
+- **Joined files:** `_stitch_time_segments()` in `src/backend/radio/burst_processor.py` fills time that no file covers with NaN columns. Calculations have to accept them.
+- **Learmonth:** `src/backend/radio/learmonth_axis.py` has the two bands. `load_callisto_fits()` corrects files that an earlier version wrote with one even scale, and marks the header in memory with `FREQCORR`.
+
 ## Window text and translations
 
 Window text goes through `tr("...")` from `src/ui/common/i18n.py`, with values filled in afterwards: `tr("Saved {path}").format(path=path)`. An f-string inside `tr()` is never translated. Text from `src/backend` stays in English there and is translated where a window shows it, with `src/ui/common/backend_texts.py`. Saved files, exports and plots stay in English.

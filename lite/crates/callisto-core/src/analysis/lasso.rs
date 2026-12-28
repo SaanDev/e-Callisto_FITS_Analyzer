@@ -53,11 +53,11 @@ pub fn rendered_axis_centers(start: f64, stop: f64, count: usize) -> Vec<f64> {
 }
 
 /// `on_lasso_select`'s mask over a `rows × cols` spectrogram drawn with
-/// matplotlib `extent` `[x0, x1, y0, y1]` (row 0 at the top edge `y1`).
-pub fn lasso_mask(verts: &[(f64, f64)], extent: [f64; 4], rows: usize, cols: usize) -> Vec<bool> {
+/// matplotlib `extent` `[x0, x1, y0, y1]`, every channel at its own frequency.
+pub fn lasso_mask(verts: &[(f64, f64)], extent: [f64; 4], freqs: &[f64], rows: usize, cols: usize) -> Vec<bool> {
     let polygon = polygon_from_lasso(verts);
     let x = rendered_axis_centers(extent[0], extent[1], cols);
-    let y = rendered_axis_centers(extent[3], extent[2], rows);
+    let y = if freqs.len() == rows { freqs.to_vec() } else { rendered_axis_centers(extent[3], extent[2], rows) };
     let points: Vec<(f64, f64)> = y.iter().flat_map(|&yy| x.iter().map(move |&xx| (xx, yy))).collect();
     contains_points(&polygon, &points)
 }

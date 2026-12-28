@@ -27,6 +27,29 @@ fn scratch(name: &str) -> PathBuf {
     d.join(name)
 }
 
+/// Whether two FITS files are the same. Decimal samples may differ by rounding:
+/// the full app converts joined files to dB in 64 bits, Lite in 32.
+fn same_fits(a: &[u8], b: &[u8]) -> bool {
+    let header = |x: &[u8]| {
+        let cards = x.chunks(80).position(|c| c.starts_with(b"END     ")).unwrap() + 1;
+        (cards * 80).div_ceil(2880) * 2880
+    };
+    let card = |key: &str| {
+        let c = a.chunks(80).find(|c| c.starts_with(format!("{key:<8}=").as_bytes())).unwrap();
+        String::from_utf8_lossy(&c[10..30]).trim().parse::<i64>().unwrap()
+    };
+    if a.len() != b.len() || header(a) != header(b) || card("BITPIX") != -32 {
+        return a == b;
+    }
+    let (start, len) = (header(a), (card("NAXIS1") * card("NAXIS2") * 4) as usize);
+    let samples = |x: &[u8]| -> Vec<f32> {
+        x[start..start + len].as_chunks::<4>().0.iter().map(|c| f32::from_be_bytes(*c)).collect()
+    };
+    a[..start] == b[..start]
+        && a[start + len..] == b[start + len..]
+        && samples(a).iter().zip(samples(b)).all(|(x, y)| (x - y).abs() <= 2e-5 || (x.is_nan() && y.is_nan()))
+}
+
 /// The differences between two JSON values, as paths.
 fn diff(a: &Json, b: &Json, path: &str, out: &mut Vec<String>) {
     match (a, b) {
@@ -300,7 +323,7 @@ fn projects_round_trip_like_the_full_app() {
         s.export_fits(&out, bitpix).unwrap();
         let (lite, full) =
             (std::fs::read(&out).unwrap(), std::fs::read(dir.join(format!("{name}_export.fit"))).unwrap());
-        if lite != full {
+        if !same_fits(&lite, &full) {
             let first = lite.iter().zip(&full).position(|(a, b)| a != b).unwrap_or(lite.len().min(full.len()));
             let card = |b: &[u8]| {
                 String::from_utf8_lossy(&b[first / 80 * 80..(first / 80 * 80 + 80).min(b.len())]).into_owned()

@@ -13,6 +13,16 @@ The band-splitting calculation is more accurate, so B, and with it the B-versus-
 - **Averages where both bands were picked.** X and the averages use the time both bands cover, instead of extending the lower fit. When the bands do not overlap, the window says so.
 - **Errors.** X, M<sub>A</sub>, V<sub>A</sub> and B have ± errors from the scatter of the points and the Analyzer's shock-speed error. The uncertainty of the density model is not included. Two points on a band leave no scatter, so no error is given.
 
+## Some frequencies and times differ from earlier versions
+
+Five older faults are fixed, in the full app and in Lite. The first three can change results that depend on a frequency or a time.
+
+- **Learmonth frequencies.** The spectrograph has two bands, 25–75 and 75–180 MHz, with [different channel steps](https://sws.bom.gov.au/World_Data_Centre/2/8/8). The app gave both one step, which put frequencies up to 27.5 MHz too high. New conversions are right, and files converted by earlier versions are corrected when you open them; the files themselves are not changed. **Saved projects keep their old frequencies:** drift rates and shock speeds from Learmonth data should be measured again from the file.
+- **Channels at their own frequency.** Plots drew the channels evenly spaced, although many receivers use uneven steps. In a HUMAIN file, a burst at 50 to 150 MHz appeared at about 75 to 230 MHz; most stations differ by a few MHz. Every plot and saved figure now follows the frequency table of the file. The lasso cuts out the channels you surround in the new picture. Points, annotations and drift lines placed by hand on such a plot in earlier versions have the frequencies of the old picture. The test rows at the end of a file, which all have the same frequency, are no longer visible; the data still contain them.
+- **Missing time between files.** When a recording stopped early, the next file was joined directly to it, and everything after it appeared too early. Gaps of more than 2 seconds now stay blank. Complete files are joined as before.
+- **Decimals in Export to FIT.** **Auto** rounded processed data to whole numbers, so 3.7 dB was saved as 4. It now saves data with decimals or blank samples as 32-bit floating point. Files without decimals are saved as before, and the whole-number formats are still in the list.
+- **Station names with an underscore**, such as Malaysia_Banting, were cut at the underscore, and their files could not be combined.
+
 ## How far a Type II result can be trusted
 
 - **Compare Models.** A card in the band-splitting window lists the shock speed, V<sub>A</sub> and B of the event for all five density models, for the initial and the average shock speed, and the range between them. X and M<sub>A</sub> do not depend on the model, and B changes only through the shock speed.

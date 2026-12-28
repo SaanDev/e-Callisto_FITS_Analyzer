@@ -18,6 +18,7 @@ import requests
 from astropy.io import fits
 
 from src.backend.radio.frequency_axis import orient_frequency_rows
+from src.backend.radio.learmonth_axis import learmonth_frequencies
 
 
 BASE_URL = "https://downloads.sws.bom.gov.au/wdc/wdc_spec/data/learmonth/raw/"
@@ -215,7 +216,7 @@ def write_learmonth_chunk_fit(
         raise LearmonthArchiveError("Learmonth chunk did not contain any scan samples.")
 
     times = _build_time_axis(scan_times)
-    freqs = _build_frequency_axis(file_meta["start_freq1"], file_meta["end_freq2"])
+    freqs = learmonth_frequencies(file_meta["bands"])
     data, freqs = orient_frequency_rows(data, freqs)
     header = _build_primary_header(
         chunk=chunk,
@@ -248,16 +249,15 @@ def _read_prelude(handle) -> tuple[bytes, dict[str, Any]]:
     initial_header = _read_exact(handle, HEADER_SIZE, "Learmonth initial header")
 
     start_freq1 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-1 start frequency"), "big")
-    _end_freq1 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-1 end frequency"), "big")
+    end_freq1 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-1 end frequency"), "big")
     _read_exact(handle, 4, "Learmonth channel-1 trailer")
 
-    _start_freq2 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-2 start frequency"), "big")
+    start_freq2 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-2 start frequency"), "big")
     end_freq2 = int.from_bytes(_read_exact(handle, 2, "Learmonth channel-2 end frequency"), "big")
     _read_exact(handle, 4, "Learmonth channel-2 trailer")
 
     return initial_header, {
-        "start_freq1": start_freq1,
-        "end_freq2": end_freq2,
+        "bands": ((start_freq1, end_freq1), (start_freq2, end_freq2)),
         "nominal_step": _nominal_step_seconds(initial_header),
     }
 
@@ -286,11 +286,6 @@ def _read_chunk_data(path: Path, chunk: LearmonthChunk) -> tuple[list[datetime],
 
     data = np.stack(rows, axis=0).T.astype(np.uint8, copy=False)
     return scan_times, data
-
-
-def _build_frequency_axis(start_freq1: int, end_freq2: int) -> np.ndarray:
-    step = (float(end_freq2) - float(start_freq1)) / float(SAMPLE_COUNT)
-    return np.array([float(start_freq1) + (idx * step) for idx in range(SAMPLE_COUNT)], dtype=float)
 
 
 def _build_time_axis(scan_times: list[datetime]) -> np.ndarray:

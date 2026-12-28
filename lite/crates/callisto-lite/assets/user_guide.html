@@ -76,14 +76,14 @@ on the right, the live cursor readout (time, frequency, intensity) and the updat
 <table>
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td><b>Open</b> (<code>Ctrl+O</code>)</td><td>Load one FITS file, or automatically combine a compatible multi-file time, frequency, or time + frequency selection.</td></tr>
-<tr><td><b>Combine FITS Files...</b></td><td>Select, validate, preview, and import time-only, frequency-only, or complete timestamp × focus-code grid combinations.</td></tr>
+<tr><td><b>Combine FITS Files...</b></td><td>Select, validate, preview, and import time-only, frequency-only, or complete timestamp × focus-code grid combinations. When a recording stops before the next file begins, the missing time stays blank, so later times are right.</td></tr>
 <tr><td><b>Open Project</b> (<code>Ctrl+Shift+O</code>)</td><td>Reopen a saved <code>.efaproj</code> project: the spectrum with its view, processing, annotations and analysis, and the analysis windows it needs. Projects written by the full e-CALLISTO FITS Analyzer open too; the parts Lite does not show (solar images, GCS fits, the geomagnetic response) are kept and written back unchanged when you save.</td></tr>
 <tr><td><b>Save Project</b> (<code>Ctrl+S</code>)</td><td>Save everything in one file: the radio spectrum with its view, thresholds, units, colormap, styling and analysis.</td></tr>
 <tr><td><b>Save Project As</b> (<code>Ctrl+Shift+S</code>)</td><td>Save the project to a new file.</td></tr>
 <tr><td><b>Recover Last Session</b></td><td>Restore the most recent autosave snapshot after a crash.</td></tr>
 <tr><td><b>Generate Project Report</b></td><td>Build a consolidated PDF with the data source, header, processing, analysis and Type II results, the spectra and the fits. Every graph in the report is drawn in the OriginPro style, in light mode.</td></tr>
 <tr><td><b>Export &#8594; Export Figure</b> (<code>Ctrl+E</code>)</td><td>Save the current plot, with its zoom and overlays, as PNG, PDF, EPS, SVG, TIFF, or JPG. The file is an OriginPro-style graph in light mode (Arial, closed black frame, inward ticks on all four sides, framed color scale) with your Graph Properties titles and font sizes; the plot on screen keeps its own look.</td></tr>
-<tr><td><b>Export &#8594; Export to FIT</b> (<code>Ctrl+F</code>)</td><td>Write processed data (raw, background-subtracted, or combined) as a new FITS file.</td></tr>
+<tr><td><b>Export &#8594; Export to FIT</b> (<code>Ctrl+F</code>)</td><td>Write processed data (raw, background-subtracted, or combined) as a new FITS file. <b>Auto</b> keeps decimals and blank samples as 32-bit floating point, and uses whole numbers only for data without decimals. Choose 8, 16 or 32 if another program needs whole numbers; values are then rounded.</td></tr>
 <tr><td><b>Export &#8594; Export Provenance Report</b></td><td>Write Markdown and JSON summaries of the source, processing, RFI, annotations, and operation log.</td></tr>
 <tr><td><b>Export &#8594; Export Analysis Log</b></td><td>Write CSV and text summaries of fit parameters and derived shock metrics.</td></tr>
 </table>
@@ -249,7 +249,9 @@ the explicit <b>Compare</b> button.</li>
 median_dB baseline, with per-focus-code preview tabs, and export it.</li>
 </ul>
 <p>The separate <b>Learmonth</b> downloader loads or downloads the Learmonth daily archive, converts selected
-chunks to FIT, and imports them for the same workflow used with e-CALLISTO data.</p>
+chunks to FIT, and imports them for the same workflow used with e-CALLISTO data. The two bands, 25&#8211;75 and
+75&#8211;180 MHz, have different channel steps. Files converted by earlier versions gave both bands one step, which put
+frequencies up to 27.5 MHz too high; they are corrected when you open them, and the status bar says so.</p>
 
 <a name="shortcuts"></a>
 <h2>A. Keyboard shortcuts</h2>

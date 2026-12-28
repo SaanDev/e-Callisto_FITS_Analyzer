@@ -49,3 +49,15 @@ def test_rfi_config_dict_contract():
     assert cfg["percentile_clip"] == 99.2
     assert cfg["masked_channel_indices"] == [1, 5]
     assert cfg["applied"] is False
+
+
+def test_blank_columns_stay_blank_and_do_not_touch_their_neighbours():
+    rng = np.random.default_rng(3)
+    first, second = rng.normal(10.0, 1.0, (20, 30)), rng.normal(10.0, 1.0, (20, 25))
+    joined = np.concatenate([first, np.full((20, 8), np.nan), second], axis=1)
+
+    options = dict(kernel_time=5, kernel_freq=3, channel_z_threshold=1e9, percentile_clip=100.0)
+    cleaned = clean_rfi(joined, **options).data
+    np.testing.assert_array_equal(np.isnan(cleaned), np.isnan(joined))
+    np.testing.assert_array_equal(cleaned[:, :30], clean_rfi(first, **options).data)
+    np.testing.assert_array_equal(cleaned[:, 38:], clean_rfi(second, **options).data)

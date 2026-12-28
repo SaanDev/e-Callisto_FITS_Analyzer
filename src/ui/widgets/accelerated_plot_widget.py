@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from src.backend.radio.frequency_axis import (
     axis_edges,
+    even_frequency_rows,
     finite_data_limits,
     format_frequency_mhz,
     invalid_row_mask,
@@ -1833,6 +1834,7 @@ class AcceleratedPlotWidget(QWidget):
             return
 
         x0, x1, y0, y1 = (float(extent[0]), float(extent[1]), float(extent[2]), float(extent[3]))
+        limits = finite_data_limits(arr)
 
         # Log mode needs uniformly log-spaced rows, because the image is placed
         # with a plain rectangle that maps rows linearly onto the axis.
@@ -1866,6 +1868,13 @@ class AcceleratedPlotWidget(QWidget):
                     gap_row_mask, freqs, bounds=bounds
                 )
                 self._log_freq = True
+                limits = finite_data_limits(arr)
+        if freqs is not None and not self._log_freq and np.size(freqs) == arr.shape[0]:
+            rows = even_frequency_rows(freqs, arr.shape[1])
+            if rows is not None:
+                if gap_row_mask is not None and np.size(gap_row_mask) == arr.shape[0]:
+                    gap_row_mask = np.asarray(gap_row_mask, dtype=bool).ravel()[rows]
+                arr = arr[rows]
 
         arr = np.ascontiguousarray(arr, dtype=np.float32)
         image_rect = QRectF(x0, y0, x1 - x0, y1 - y0)
@@ -1880,7 +1889,7 @@ class AcceleratedPlotWidget(QWidget):
         }
         self._apply_log_frequency_ticks()
 
-        vmin, vmax = finite_data_limits(arr)
+        vmin, vmax = limits
         if levels is not None:
             try:
                 level_min, level_max = float(levels[0]), float(levels[1])

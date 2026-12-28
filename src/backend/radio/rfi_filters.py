@@ -48,11 +48,16 @@ def _ensure_odd(v: int) -> int:
 def _median2d(arr: np.ndarray, kernel_freq: int, kernel_time: int) -> np.ndarray:
     if _median_filter is None:
         return arr.copy()
-    return _median_filter(
-        arr,
-        size=(_ensure_odd(kernel_freq), _ensure_odd(kernel_time)),
-        mode="nearest",
-    )
+    size = (_ensure_odd(kernel_freq), _ensure_odd(kernel_time))
+    blank = np.all(np.isnan(arr), axis=0)
+    if not np.any(blank):
+        return _median_filter(arr, size=size, mode="nearest")
+    # Blank columns stand for missing time: filter each stretch of data on its own.
+    out = arr.copy()
+    edges = np.flatnonzero(np.diff(np.concatenate(([True], blank, [True])).astype(np.int8)))
+    for start, stop in zip(edges[::2], edges[1::2]):
+        out[:, start:stop] = _median_filter(arr[:, start:stop], size=size, mode="nearest")
+    return out
 
 
 def _mask_hot_channels(data: np.ndarray, z_thresh: float) -> list[int]:

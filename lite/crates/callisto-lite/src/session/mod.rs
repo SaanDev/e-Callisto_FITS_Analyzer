@@ -32,7 +32,7 @@ use callisto_core::radio::frequency_axis::{
     finite_data_limits, frequency_edges, invalid_row_mask, matplotlib_extent, percentile_data_limits, pyqtgraph_extent,
 };
 use callisto_core::radio::image_source::{ImageSource, describe_image_source, is_image_header};
-use callisto_core::radio::naming::basename;
+use callisto_core::radio::naming::{basename, station_from_name};
 use callisto_core::radio::processing::{self, BackgroundMethod, PLOTUTIL_DB_SCALE};
 use callisto_core::radio::timeline::TimelineState;
 
@@ -604,6 +604,13 @@ impl Session {
         }
         if artemis_bg {
             self.show_message("ARTEMIS-IV — opened background subtracted", 8000);
+        }
+        let header = self.data.as_ref().and_then(|d| d.header0.as_ref());
+        if header.is_some_and(|h| h.contains(callisto_core::radio::learmonth::CORRECTED_KEY)) {
+            self.log_operation(
+                "Learmonth frequencies corrected on opening: the file gave both bands one even scale.".to_owned(),
+            );
+            self.show_message("Learmonth frequencies corrected. The file itself is unchanged.", 8000);
         }
         if let Some(image) = &self.image {
             let line = format!("Read from the image {} (intensity unit {})", image.file_name, image.unit);

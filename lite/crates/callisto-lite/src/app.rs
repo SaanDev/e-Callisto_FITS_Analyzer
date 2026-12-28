@@ -1304,15 +1304,13 @@ Please choose another folder such as Documents or Desktop."
                 }
                 Some(data) => {
                     let rec = self.session.recommended_bitpix(&data);
-                    let mut items = vec![
+                    let items = vec![
                         trf!("Auto (Recommended: {rec_bitpix})", rec_bitpix = rec),
+                        tr("-32 (32-bit float)").to_owned(),
                         tr("8 (unsigned byte)").to_owned(),
                         tr("16 (signed int16)").to_owned(),
                         tr("32 (signed int32)").to_owned(),
                     ];
-                    if !self.session.db_available() {
-                        items.insert(1, tr("-32 (32-bit float)").to_owned());
-                    }
                     self.input = Some((
                         dialogs::InputDialog::item(
                             "Export FITS - BITPIX",

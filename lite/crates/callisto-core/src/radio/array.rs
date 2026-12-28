@@ -63,6 +63,15 @@ impl Array2 {
         Self { rows: self.rows, cols: self.cols, data }
     }
 
+    /// `arr[rows]`
+    pub fn take_rows(&self, rows: &[usize]) -> Self {
+        let mut data = Vec::with_capacity(rows.len() * self.cols);
+        for &r in rows {
+            data.extend_from_slice(self.row(r));
+        }
+        Self { rows: rows.len(), cols: self.cols, data }
+    }
+
     /// `np.concatenate(parts, axis=1)`; all parts must have the same row count.
     pub fn concat_cols(parts: &[&Array2]) -> Self {
         let rows = parts.first().map_or(0, |p| p.rows);

@@ -419,6 +419,29 @@ fn ensure_odd(v: usize) -> usize {
     if v.is_multiple_of(2) { v + 1 } else { v }
 }
 
+/// `_median2d`: blank columns stand for missing time, so each stretch of data
+/// between them is filtered on its own.
+fn median_between_blanks(arr: &Array2, kernel_freq: usize, kernel_time: usize) -> Array2 {
+    let blank: Vec<bool> = (0..arr.cols).map(|c| (0..arr.rows).all(|r| arr.get(r, c).is_nan())).collect();
+    if !blank.contains(&true) {
+        return median_filter(arr, kernel_freq, kernel_time);
+    }
+    let mut out = arr.clone();
+    let mut start = 0;
+    for run in blank.chunk_by(|a, b| a == b) {
+        let end = start + run.len();
+        if !run[0] {
+            let part = arr.rows_iter().flat_map(|row| &row[start..end]).copied().collect();
+            let part = median_filter(&Array2::new(arr.rows, run.len(), part), kernel_freq, kernel_time);
+            for r in 0..arr.rows {
+                out.row_mut(r)[start..end].copy_from_slice(part.row(r));
+            }
+        }
+        start = end;
+    }
+    out
+}
+
 /// `scipy.ndimage.median_filter(arr, size=(kf, kt), mode="nearest")`.
 pub fn median_filter(arr: &Array2, kernel_freq: usize, kernel_time: usize) -> Array2 {
     let (kf, kt) = (ensure_odd(kernel_freq), ensure_odd(kernel_time));
@@ -596,7 +619,7 @@ pub fn clean_rfi(data: &Array2, s: RfiSettings) -> RfiResult {
     if !s.enabled {
         return RfiResult { data: data.clone(), masked_channel_indices: Vec::new() };
     }
-    let mut filtered = median_filter(data, s.kernel_freq, s.kernel_time);
+    let mut filtered = median_between_blanks(data, s.kernel_freq, s.kernel_time);
     let masked = mask_hot_channels(data, s.channel_z_threshold);
     repair_masked_channels(&mut filtered, &masked);
     if s.percentile_clip > 0.0 && s.percentile_clip < 100.0 {
@@ -657,6 +680,20 @@ mod tests {
             }
         }
         assert!(fast.data.iter().zip(&slow.data).all(|(x, y)| x.to_bits() == y.to_bits()));
+    }
+
+    #[test]
+    fn blank_columns_stay_blank_and_do_not_touch_their_neighbours() {
+        let value = |i: usize| ((i * 37) % 101) as f32;
+        let part = |cols: usize| Array2::new(6, cols, (0..6 * cols).map(value).collect());
+        let (a, b) = (part(9), part(7));
+        let joined = Array2::concat_cols(&[&a, &Array2::filled(6, 4, f32::NAN), &b]);
+        let out = median_between_blanks(&joined, 3, 3);
+        let (fa, fb) = (median_filter(&a, 3, 3), median_filter(&b, 3, 3));
+        for r in 0..6 {
+            assert_eq!((&out.row(r)[..9], &out.row(r)[13..]), (fa.row(r), fb.row(r)));
+            assert!(out.row(r)[9..13].iter().all(|v| v.is_nan()));
+        }
     }
 
     #[test]
