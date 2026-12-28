@@ -86,6 +86,9 @@ class ImageCanvas(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # A graphics view takes every drag for its items; a dropped picture is for the window.
+        self.setAcceptDrops(False)
+        self.viewport().setAcceptDrops(False)
         self._size = (0, 0)
         self._regions: list[Region] = []
         self._markers: list[Marker] = []

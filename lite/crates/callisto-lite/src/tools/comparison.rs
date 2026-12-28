@@ -756,7 +756,7 @@ impl ComparisonWindow {
             title: p.dataset.label.clone(),
             x_label: if ut { "Time [UT]" } else { "Time [s]" }.into(),
             y_label: "Frequency [MHz]".into(),
-            colorbar_label: unit.into(),
+            colorbar_label: unit,
             view,
             freqs: &[],
             log_freq: false,
@@ -2048,8 +2048,6 @@ impl ComparisonWindow {
         action
     }
 }
-
-/// "dB" is a unit; the other one is a word.
 
 fn group(id: &'static str, l: Layout) -> Item {
     Item::Container(Container {

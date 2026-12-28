@@ -396,6 +396,36 @@ def close_bands(line):
     return rgb
 
 
+def test_an_excluded_part_of_one_band_keeps_the_values_of_another():
+    """Two plots of the same burst, 40 to 80 MHz over 20 to 50 MHz, the lower one drawn finer."""
+    pictures = []
+    for count, low, high in ((40, 40.0, 80.0), (60, 20.0, 50.0)):
+        edges, freqs, times = grid(count, low, high)
+        image, _pixel, axes = draw(np.full((count, 300), 4.0), times, edges)
+        pictures.append((image, settings_for(image, axes)))
+    (upper, settings), (lower, second) = pictures
+    down = upper.height
+    band = second.bands[0]
+    box = im.Box(band.box.x0, band.box.y0 + down, band.box.x1, band.box.y1 + down)
+    points = tuple(im.AxisPoint(point.pixel + down, point.value) for point in band.points)
+    both = im.SourceImage(rgb=np.vstack([upper.rgb, lower.rgb]), name="both.png", sha256="0")
+    # From 50 MHz down to 45 MHz, where the upper plot has data too.
+    hole = im.Box(box.x0 + 100, box.y0, box.x0 + 200, box.y0 + box.height // 6)
+    spectrum = im.convert_image(
+        both, im.replace(settings, bands=(settings.bands[0], im.FrequencyBand(box, points)), excluded=(hole,))
+    )
+    assert np.all(np.isfinite(spectrum.data))
+    np.testing.assert_allclose(spectrum.data, 4.0, atol=0.1)
+
+
+def test_a_picture_without_any_data_is_refused():
+    edges, freqs, times = grid()
+    image, _pixel, axes = draw(burst(freqs, times), times, edges)
+    everything = im.Box(0, 0, image.width, image.height)
+    with pytest.raises(im.ImageSpectrumError, match="Nothing is left"):
+        im.convert_image(image, settings_for(image, axes, excluded=(everything,)))
+
+
 def test_bands_that_stand_close_are_told_apart():
     assert [area.frame for area in im.find_plot_areas(close_bands(True))] == [im.Box(80, 50, 580, 198), im.Box(80, 202, 580, 350)]
 
@@ -445,6 +475,62 @@ def test_file_without_date_or_clock_times(tmp_path):
     assert source.unit == im.RELATIVE_UNIT and not source.calibrated
 
 
+def test_a_start_just_before_midnight_stays_on_its_day():
+    edges, freqs, times = grid()
+    image, _pixel, axes = draw(burst(freqs, times), times, edges)
+    spectrum = im.convert_image(image, settings_for(image, axes, observed_on=date(2020, 1, 2)))
+    header = im.build_header(im.replace(spectrum, start_seconds=86399.9997))
+    assert (header["DATE-OBS"], header["TIME-OBS"]) == ("2020-01-02", "23:59:59.999")
+
+
+def test_letters_that_a_header_cannot_hold():
+    assert im.ascii_text("Zürich") == "Zurich"
+    assert im.ascii_text("µV m⁻¹") == "uV m-1"
+    assert im.ascii_text("太陽 A") == "?? A"
+
+
+def test_a_file_with_damaged_settings_still_opens(tmp_path):
+    edges, freqs, times = grid()
+    image, _pixel, axes = draw(burst(freqs, times), times, edges)
+    path = tmp_path / "x_img.fit"
+    im.write_image_spectrum(im.convert_image(image, settings_for(image, axes)), path)
+    text = '{"colours": null}'
+    with fits.open(path) as hdul:
+        # As in a file from before the colours were kept in the header.
+        for card in [key for key in hdul[0].header if key.startswith("IMGCLR")]:
+            del hdul[0].header[card]
+        column = fits.Column(name="SETTINGS", format=f"{len(text)}A", array=np.array([text]))
+        settings = fits.BinTableHDU.from_columns([column], name=im.SETTINGS_EXTENSION)
+        fits.HDUList([hdul[0].copy(), hdul[1].copy(), settings]).writeto(tmp_path / "y_img.fit")
+    loaded = load_callisto_fits(tmp_path / "y_img.fit")
+    assert im.describe_image_source(loaded.header0).colours == ()
+    assert im.read_settings(tmp_path / "y_img.fit") is None
+
+
+def test_joined_images_with_other_limits_keep_their_range_and_clipping():
+    def header(strong, span):
+        out = fits.Header()
+        out[im.IMAGE_SOURCE_KEY], out["IMGCAL"], out["BUNIT"] = True, True, "dB"
+        out["IMGMAX"], out["IMGSPAN"] = strong, span
+        return out
+
+    first, second = header(10.0, 12.0), header(20.0, 20.0)
+    combined = first.copy()
+    im.describe_combined_images(combined, [first, second])
+    source = im.describe_image_source(combined)
+    assert source.value_range == (-2.0, 20.0)
+    data = np.zeros((9, 18))
+    data[3:6, 3:6] = 10.0  # the end of the first image's colours
+    data[3:6, 12:15] = 20.0
+    assert source.clipped(data).sum() == 18
+    im.forget_clipping(combined)
+    assert not im.describe_image_source(combined).clipped(data).any()
+    # Images with the same limits need no limit of their own.
+    same = first.copy()
+    im.describe_combined_images(same, [first, first])
+    assert "IMGCLIP" not in same and im.describe_image_source(same).value_range == (-2.0, 10.0)
+
+
 def test_other_headers_are_not_image_files():
     assert im.describe_image_source(None) is None
     assert im.describe_image_source({"ORIGIN": "Someone"}) is None
@@ -459,7 +545,7 @@ def test_clock_text(text, seconds):
     assert im.parse_clock(text) == pytest.approx(seconds)
 
 
-@pytest.mark.parametrize("text", ["", "6.5", "25:00", "06:61", "06:15:75", "-1:00", "06:15:20:10", "abc"])
+@pytest.mark.parametrize("text", ["", "6.5", "25:00", "24:10", "06:61", "06:15:75", "-1:00", "06:15:20:10", "abc"])
 def test_clock_text_that_is_refused(text):
     with pytest.raises(im.ImageSpectrumError):
         im.parse_clock(text)
@@ -503,6 +589,15 @@ def test_files_that_are_no_picture(tmp_path):
     Image.new("RGB", (4, 4)).save(tiny, format="PNG")
     with pytest.raises(im.ImageSpectrumError):
         im.load_image(tiny.getvalue())
+
+
+def test_missing_values_of_a_measured_picture_are_dark():
+    values = np.tile(np.linspace(-3.0, 5.0, 40, dtype=np.float32), (30, 1))
+    values[2, 3], values[4, 5] = np.nan, np.inf
+    buffer = io.BytesIO()
+    Image.fromarray(values).save(buffer, format="TIFF")
+    rgb = im.load_image(buffer.getvalue()).rgb
+    assert (rgb[2, 3, 0], rgb[4, 5, 0], rgb[0, 0, 0], rgb[0, -1, 0]) == (0, 0, 0, 255)
 
 
 def test_bar_values_come_from_its_labels():

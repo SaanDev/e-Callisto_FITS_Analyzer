@@ -208,7 +208,7 @@ pub fn export_fits_bytes(e: &FitsExport) -> Result<Vec<u8>> {
     hdr.cards.retain(|c| c.value.is_none() || !structural.iter().any(|k| c.key.eq_ignore_ascii_case(k)));
     if e.plot_type != "Raw" {
         // `forget_clipping`: the end of an image's colour scale means nothing for processed values.
-        hdr.cards.retain(|c| !["IMGMAX", "IMGSPAN"].contains(&c.key.trim()));
+        hdr.cards.retain(|c| !["IMGMAX", "IMGSPAN", "IMGCLIP"].contains(&c.key.trim()));
     }
     header_history(&mut hdr, "Exported by e-CALLISTO FITS Analyzer");
     header_history(&mut hdr, &format!("Export plot type: {}", e.plot_type));

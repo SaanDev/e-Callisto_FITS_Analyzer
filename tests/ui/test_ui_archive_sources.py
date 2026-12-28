@@ -314,6 +314,33 @@ def test_a_late_result_of_a_superseded_request_is_ignored(app, archive, monkeypa
         loader.deleteLater()
 
 
+def test_a_cleared_cache_is_not_filled_by_a_lookup_still_running(app, archive, monkeypatch):
+    """Otherwise a lookup left over from one test answers the next one."""
+    started, release = threading.Event(), threading.Event()
+
+    def slow(_day, _source_id=DEFAULT_SOURCE_ID):
+        started.set()
+        release.wait(3.0)
+        return ["OLD"]
+
+    monkeypatch.setattr(archive_stations, "fetch_stations_for_day", slow)
+    first = archive_stations.ArchiveStationLoader(delay_ms=0)
+    first.request([DAY])
+    _wait_until(started.is_set)
+    first.cancel()
+    archive_stations.clear_station_cache()
+
+    monkeypatch.setattr(archive_stations, "fetch_stations_for_day", lambda _day, _source_id=DEFAULT_SOURCE_ID: ["NEW"])
+    second = archive_stations.ArchiveStationLoader(delay_ms=0)
+    found = []
+    second.loaded.connect(found.append)
+    second.request([DAY])
+    release.set()
+    _wait_until(lambda: second.state() == "loaded")
+    QTest.qWait(50)
+    assert found == [["NEW"]]
+
+
 def test_a_late_result_of_the_previous_server_never_reaches_a_loader(app, archive, monkeypatch):
     release = threading.Event()
 

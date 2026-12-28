@@ -83,7 +83,7 @@ Such a file has the header key `IMGDATA = T`. Ask `describe_image_source(header)
 
 - **Units:** the file has its own unit, and no dB (`_db_available()` in the main window, `IMAGE_HAS_NO_DB` elsewhere).
 - **Colours:** the header carries the picture's colours (`IMGCLR1`…). The main window registers them with Matplotlib as `IMAGE_CMAP` ("From Image") while the file is open, and `_display_levels()` gives the picture's range until thresholds are set or the data are processed.
-- **Mixing:** `check_sources_match(headers)` refuses files from an image together with files from a receiver.
+- **Mixing:** `check_sources_match(headers)` refuses files from an image together with files from a receiver. `describe_combined_images()` gives a joined file the names of all its images, their whole range, and in `IMGCLIP` the lowest value at which one of them was cut off.
 - **Peaks:** `ImagePicks` in `src/backend/radio/image_picks.py` knows where the picture is clipped. Points there are not snapped, and `image_point_notes()` in `src/ui/radio/image_notes.py` gives the warnings that the analysis windows show.
 
 Lite has the same rules in `callisto-core/src/radio/image_source.rs`, but no import window and no clipping warnings.

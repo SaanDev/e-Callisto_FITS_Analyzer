@@ -135,6 +135,8 @@ class _ArchiveStationService(QObject):
         if keys is None:
             self._stations.clear()
             self._errors.clear()
+            # A lookup still running would fill the cleared cache again.
+            self._pending.clear()
             return
         for key in keys:
             self._stations.pop(key, None)

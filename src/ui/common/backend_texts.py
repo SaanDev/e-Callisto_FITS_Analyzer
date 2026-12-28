@@ -378,6 +378,10 @@ BACKEND_MESSAGES = (
     QT_TRANSLATE_NOOP("", "This image has no palette. Choose another colour scale."),
     QT_TRANSLATE_NOOP("", "The colour scale needs at least two colours."),
     QT_TRANSLATE_NOOP("", "Mark the plot area first."),
+    QT_TRANSLATE_NOOP(
+        "", "Nothing is left of the data. Check the plot area, the excluded areas and the colours."
+    ),
+    QT_TRANSLATE_NOOP("", "unknown image format"),
     QT_TRANSLATE_NOOP("", "Time must increase from left to right."),
     QT_TRANSLATE_NOOP("", "The plot area is too small."),
     QT_TRANSLATE_NOOP("", "The frequency axis reaches zero or below. Check its values and the plot area."),

@@ -19,8 +19,8 @@ import pyqtgraph as pg
 from astropy.io import fits
 from matplotlib.colorbar import Colorbar
 from PIL import Image
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QEvent, QMimeData, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from src.backend.radio import image_spectrum as im
@@ -29,7 +29,7 @@ from src.backend.session.presets import build_preset
 from src.ui.app.gui_workers import BatchProcessWorker
 from src.ui.app.main_window import MainWindow
 from src.ui.radio import image_layouts
-from src.ui.radio.dialogs.image_import_dialog import DRAW_AREA, DRAW_EXCLUDED, ImageImportDialog
+from src.ui.radio.dialogs.image_import_dialog import DRAW_AREA, DRAW_EXCLUDED, ImageImportDialog, _short
 from src.ui.radio.dialogs.type_ii_band_splitting_dialog import TypeIIBandSplittingDialog
 from src.ui.radio.image_notes import image_point_notes
 from src.ui.widgets.collapsible_sections import is_group_expanded, set_group_expanded
@@ -269,6 +269,63 @@ def test_a_picture_on_the_clipboard_can_be_pasted(tmp_path):
         assert not dialog.paste()
     finally:
         dialog.close()
+
+
+def test_a_picture_can_be_dropped_on_every_part_of_the_window(tmp_path):
+    _app()
+    path, _axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog()
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(path)])
+    try:
+        for part in (dialog.canvas.viewport(), dialog.preview, dialog.side_panel.widget()):
+            dialog._image = None
+            place = part.rect().center()
+            options = (Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            entered = QDragEnterEvent(place, *options)
+            QApplication.sendEvent(part, entered)
+            assert entered.isAccepted()
+            QApplication.sendEvent(part, QDropEvent(place.toPointF(), *options))
+            assert dialog._image is not None and dialog._image.name == "plot.png"
+    finally:
+        dialog.close()
+
+
+def test_a_file_name_cannot_make_a_folder(tmp_path):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+    try:
+        _fill_in(dialog, axes)
+        dialog.convert_now()
+        dialog.name_edit.setText("burst 06/15 a:b")
+        assert dialog.convert_and_open()
+        assert [found.name for found in tmp_path.glob("**/*.fit")] == ["burst 06_15 a_b.fit"]
+    finally:
+        dialog.close()
+
+
+def test_a_conversion_that_fails_says_so(tmp_path, monkeypatch):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+
+    def fail(*_args):
+        raise MemoryError
+
+    try:
+        _fill_in(dialog, axes)
+        monkeypatch.setattr(im, "convert_image", fail)
+        assert not dialog.convert_and_open()
+        assert "MemoryError" in dialog.need_label.text()
+        assert not list(tmp_path.glob("*.fit"))
+    finally:
+        dialog.close()
+
+
+def test_large_numbers_are_written_out():
+    assert _short(13825.4, 4) == "13825" and _short(100.0, 2) == "100"
+    assert _short(79.996, 4) == "80" and _short(0.0123, 2) == "0.012"
 
 
 def test_a_file_that_exists_is_replaced_only_after_asking(tmp_path, monkeypatch):

@@ -302,7 +302,14 @@ pub fn comparison_grid_figure(payloads: &[PanelPayload], o: &GridOptions) -> Fig
         && let Some(first) = payloads.first()
     {
         let image = colorbar_image(&cmap, first.levels.0, first.levels.1);
-        bars.push(colorbar_axes([0.905, 0.16, 0.018, 0.66], None, image, BLACK, Label::new(unit.as_str(), 9.0, BLACK), 8.0));
+        bars.push(colorbar_axes(
+            [0.905, 0.16, 0.018, 0.66],
+            None,
+            image,
+            BLACK,
+            Label::new(unit.as_str(), 9.0, BLACK),
+            8.0,
+        ));
     }
     axes.extend(bars);
     let suptitle = FigText {

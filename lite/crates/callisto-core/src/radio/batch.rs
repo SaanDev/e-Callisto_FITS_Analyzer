@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use super::array::Array2;
 use super::artemis::db_scale_for_header;
-use super::image_source::{IMAGE_HAS_NO_DB, is_image_header, linear_unit_for_header};
 use super::fits_io::{FitsLoadResult, extract_ut_start_sec};
 use super::frequency_axis::{finite_data_limits, matplotlib_extent};
+use super::image_source::{IMAGE_HAS_NO_DB, is_image_header, linear_unit_for_header};
 use super::processing::{BackgroundMethod, DEFAULT_DB_SCALE, PLOTUTIL_DB_SCALE, subtract_background};
 use crate::view_config::ViewConfig;
 

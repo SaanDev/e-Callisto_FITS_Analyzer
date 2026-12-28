@@ -16,7 +16,7 @@ use chrono::NaiveDateTime;
 use super::array::Array2;
 use super::fits_io::{self, FitsLoadResult, build_combined_header, extract_ut_start_sec, preview_callisto_fits};
 use super::frequency_axis::{frequency_step_mhz, orient_frequency_axis, orient_frequency_rows};
-use super::image_source::check_sources_match;
+use super::image_source::{check_sources_match, describe_combined_images};
 use super::naming::{basename, normalize_focus_code, parse_filename};
 use super::numeric::{allclose, linspace};
 use crate::fits::{Header, HeaderValue};
@@ -434,8 +434,9 @@ fn stitch_time_segments(
     }
     let parts: Vec<&Array2> = segments.iter().map(|s| &s.data).collect();
     let data = Array2::concat_cols(&parts);
-    let header =
+    let mut header =
         build_combined_header(header0.as_ref(), combine_type.key(), &sources, data.shape(), &reference_freqs, &time);
+    describe_combined_images(&mut header, &segments.iter().filter_map(|s| s.header0.as_ref()).collect::<Vec<_>>());
     Ok(Combined {
         ut_start_sec: header0.as_ref().and_then(extract_ut_start_sec),
         data,
@@ -931,6 +932,7 @@ pub fn combine_frequency(paths: &[String], options: CombineOptions) -> Result<Co
     let sources: Vec<String> = p.blocks.iter().map(|b| b.path.clone()).collect();
     let step = p.frequency_step_mhz;
     let mut header = build_combined_header(Some(&p.header0), "frequency", &sources, p.data.shape(), &p.freqs, &p.time);
+    describe_combined_images(&mut header, &p.blocks.iter().map(|b| &b.header0).collect::<Vec<_>>());
     let (fmin, fmax) = finite_min_max(&p.freqs);
     header.set("CRVAL2", HeaderValue::Float(p.freqs[0]), "Value on axis 2 [MHz]");
     header.set("CRPIX2", HeaderValue::Float(1.0), "Reference pixel for axis 2");

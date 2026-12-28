@@ -34,6 +34,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -165,7 +166,10 @@ def load_image(source: str | os.PathLike[str] | bytes, *, name: str | None = Non
             rgb, index, palette = _picture_arrays(picture)
     except ImageSpectrumError:
         raise
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
+    except UnidentifiedImageError as exc:
+        # Pillow's own text names an object in memory.
+        raise ImageSpectrumError("The image could not be read: unknown image format") from exc
+    except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
         raise ImageSpectrumError(f"The image could not be read: {exc}") from exc
     if min(rgb.shape[:2]) < 16:
         raise ImageSpectrumError("The image is too small to hold a spectrum.")
@@ -192,10 +196,11 @@ def _picture_arrays(picture) -> tuple[np.ndarray, np.ndarray | None, np.ndarray 
     if picture.mode in ("I", "F") or picture.mode.startswith("I;16"):
         # 16-bit greyscale: keep the range that is used.
         values = np.asarray(picture, dtype=float)
-        low, high = float(np.nanmin(values)), float(np.nanmax(values))
+        known = np.isfinite(values)
         grey = np.zeros(values.shape, dtype=np.uint8)
-        if high > low:
-            grey = np.round((values - low) / (high - low) * 255.0).astype(np.uint8)
+        if known.any() and np.ptp(values[known]) > 0.0:
+            low, high = float(values[known].min()), float(values[known].max())
+            grey[known] = np.round((values[known] - low) / (high - low) * 255.0).astype(np.uint8)
         return np.repeat(grey[:, :, None], 3, axis=2), None, None
     if "A" in picture.getbands() or "transparency" in picture.info:
         clear = Image.new("RGBA", picture.size, (255, 255, 255, 255))
@@ -603,9 +608,10 @@ def parse_clock(text: Any) -> float:
     if any("." in part for part in parts[:-1]) or (len(parts) == 1 and "." in parts[0]):
         raise ImageSpectrumError("Give the time as HH:MM or HH:MM:SS.")
     hours, minutes, seconds = (float(part) for part in parts + ["0"] * (3 - len(parts)))
-    if hours > 24 or minutes >= 60 or seconds >= 60:
+    total = hours * 3600.0 + minutes * 60.0 + seconds
+    if total > DAY_SECONDS or minutes >= 60 or seconds >= 60:
         raise ImageSpectrumError("Give the time as HH:MM or HH:MM:SS.")
-    return hours * 3600.0 + minutes * 60.0 + seconds
+    return total
 
 
 def format_clock(seconds: float, *, decimals: int = 0) -> str:
@@ -1212,6 +1218,8 @@ def convert_image(image: SourceImage, settings: ImageImportSettings) -> ImageSpe
     x0, x1 = min(part[0].x0 for part in parts), max(part[0].x1 for part in parts)
     seconds = time_fit.values(np.arange(x0, x1))
     level, freqs, step, finest = _join_bands(parts, x0, x1)
+    if not np.any(np.isfinite(level)):
+        raise ImageSpectrumError("Nothing is left of the data. Check the plot area, the excluded areas and the colours.")
 
     scale = settings.colours
     if scale.calibrated:
@@ -1377,7 +1385,9 @@ def _join_bands(parts: Sequence[tuple], x0: int, x1: int) -> tuple[np.ndarray, n
         extent = (stop - start)[:, None]
         with np.errstate(invalid="ignore", divide="ignore"):
             mean = np.where(have >= 0.5 * extent, value / have, np.nan)
-        joined[inside, box.x0 - x0 : box.x1 - x0] = mean
+        # Where this band is empty, the values of a coarser one stay.
+        across = slice(box.x0 - x0, box.x1 - x0)
+        joined[inside, across] = np.where(np.isnan(mean), joined[inside, across], mean)
     return joined, 0.5 * (grid[:-1] + grid[1:]), step, finest
 
 
@@ -1478,9 +1488,14 @@ def suggested_fit_name(spectrum_settings: ImageImportSettings, start_seconds: fl
     return f"{station}_{settings.observed_on:%Y%m%d}_{clock}_img{code}.fit"
 
 
+#: Plain letters for signs that have no simpler form of their own.
+_PLAIN = str.maketrans({"\u03bc": "u", "\u2212": "-", "\u2013": "-", "\u00b0": "deg", "\u00df": "ss", "\u00f8": "o", "\u00d8": "O"})
+
+
 def ascii_text(value: Any, limit: int | None = None) -> str:
-    """FITS headers hold plain ASCII only."""
-    text = str(value or "").encode("ascii", "replace").decode("ascii")
+    """FITS headers hold plain ASCII only. Letters lose their accents, and a micro sign becomes ``u``."""
+    text = unicodedata.normalize("NFKD", str(value or "")).translate(_PLAIN)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).encode("ascii", "replace").decode("ascii")
     text = "".join(ch if 32 <= ord(ch) < 127 else " " for ch in text).strip()
     return text if limit is None else text[:limit].rstrip()
 
@@ -1528,7 +1543,7 @@ def complete_image_header(header: Any, hdul: Any) -> None:
     try:
         raw = json.loads(str(hdul[SETTINGS_EXTENSION].data["SETTINGS"][0]))
         _write_colours(header, ColourScale.from_dict(raw["colours"]))
-    except (KeyError, IndexError, TypeError, ValueError):
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
         pass
 
 
@@ -1550,7 +1565,9 @@ def build_header(spectrum: ImageSpectrum) -> fits.Header:
     if settings.observed_on is not None:
         header["DATE-OBS"] = (settings.observed_on.isoformat(), "Date observation starts")
     if spectrum.start_seconds is not None:
-        header["TIME-OBS"] = (format_clock(spectrum.start_seconds, decimals=3), "Time observation starts (UT)")
+        # Rounded up to midnight it would belong to the next day.
+        start = min(float(spectrum.start_seconds), DAY_SECONDS - 0.001)
+        header["TIME-OBS"] = (format_clock(start, decimals=3), "Time observation starts (UT)")
     header["BUNIT"] = (spectrum.unit, "Intensity unit")
     header["CTYPE1"] = ("TIME [UT]" if spectrum.start_seconds is not None else "TIME [s]", "Title of axis 1")
     header["CRPIX1"] = (1, "Reference pixel of axis 1")
@@ -1610,7 +1627,7 @@ def read_settings(path: str | os.PathLike[str]) -> ImageImportSettings | None:
         with fits.open(path, memmap=False) as hdul:
             text = str(hdul[SETTINGS_EXTENSION].data["SETTINGS"][0])
         return ImageImportSettings.from_dict(json.loads(text))
-    except (OSError, KeyError, IndexError, TypeError, ValueError):
+    except (AttributeError, OSError, KeyError, IndexError, TypeError, ValueError):
         return None
 
 
@@ -1632,6 +1649,8 @@ class ImageSource:
     #: Value and length of the colour scale; None in a header without them.
     strong_value: float | None = None
     scale_span: float | None = None
+    #: The lowest value at which one of several joined images was cut off; None for ``strong_value``.
+    clip_value: float | None = None
     rows_per_channel: float = 1.0
     #: The colours of the picture, from the lowest value to the highest.
     colours: tuple[tuple[int, int, int], ...] = ()
@@ -1653,8 +1672,9 @@ class ImageSource:
         values = np.asarray(data, dtype=float)
         if values.ndim != 2 or self.strong_value is None or not self.scale_span:
             return np.zeros(values.shape, dtype=bool)
+        limit = self.strong_value if self.clip_value is None else self.clip_value
         with np.errstate(invalid="ignore"):
-            mask = values >= self.strong_value - _END_OF_SCALE * 1.01 * self.scale_span
+            mask = values >= limit - _END_OF_SCALE * 1.01 * self.scale_span
         if not mask.any():
             return mask
         from scipy import ndimage
@@ -1692,7 +1712,7 @@ def is_image_header(header: Any) -> bool:
 
 def forget_clipping(header: fits.Header) -> None:
     """For a file with processed values, where the end of the colour scale means nothing any more."""
-    for key in ("IMGMAX", "IMGSPAN"):
+    for key in ("IMGMAX", "IMGSPAN", "IMGCLIP"):
         header.remove(key, ignore_missing=True)
 
 
@@ -1722,6 +1742,7 @@ def describe_image_source(header: Any) -> ImageSource | None:
         at_top=number("IMGTOP"),
         strong_value=number("IMGMAX") if "IMGMAX" in header else None,
         scale_span=number("IMGSPAN") if "IMGSPAN" in header else None,
+        clip_value=number("IMGCLIP") if "IMGCLIP" in header else None,
         rows_per_channel=max(1.0, number("IMGROWS")),
         colours=_read_colours(header),
     )
@@ -1750,6 +1771,15 @@ def describe_combined_images(header: fits.Header, headers: Sequence[Any]) -> Non
     header["IMGFILL"] = round(sum(image.filled for image in images) / len(images), 3)
     header["IMGEMPTY"] = round(sum(image.empty for image in images) / len(images), 3)
     header["IMGTOP"] = round(sum(image.at_top for image in images) / len(images), 3)
+    ranges = [image.value_range for image in images]
+    if any(limits is None for limits in ranges):
+        return
+    low, high = min(limits[0] for limits in ranges), max(limits[1] for limits in ranges)
+    header["IMGMAX"], header["IMGSPAN"] = high, high - low
+    # A joined file has one limit: rather a warning too many than a clipped peak without one.
+    clip = min(image.strong_value if image.clip_value is None else image.clip_value for image in images)
+    if clip < high:
+        header["IMGCLIP"] = (clip, "Lowest value at which an image was cut off")
 
 
 def with_station(settings: ImageImportSettings, hints: NameHints) -> ImageImportSettings:

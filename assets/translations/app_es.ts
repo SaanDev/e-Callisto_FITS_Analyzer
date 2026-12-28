@@ -4162,6 +4162,14 @@ el Sol; los mapas plate-carrée se reproyectan solos a áreas iguales.</translat
         <translation>Marque primero el área del gráfico.</translation>
     </message>
     <message>
+        <source>Nothing is left of the data. Check the plot area, the excluded areas and the colours.</source>
+        <translation>No queda ningún dato. Compruebe el área del gráfico, las áreas excluidas y los colores.</translation>
+    </message>
+    <message>
+        <source>unknown image format</source>
+        <translation>formato de imagen desconocido</translation>
+    </message>
+    <message>
         <source>Time must increase from left to right.</source>
         <translation>El tiempo debe aumentar de izquierda a derecha.</translation>
     </message>
@@ -7456,7 +7464,7 @@ University of Colombo, Sri Lanka
     </message>
     <message>
         <source>not loaded</source>
-        <extracomment>Threads still running, kept alive independently of the widget that started them. A QThread destroyed while running aborts the process, and Python is free to collect a widget&apos;s attributes the moment the widget goes away. Colormaps offered per panel. Grey first: it is the default for every load. The colormap every panel shows when frames are loaded. Difference modes, in the order they appear in the shared toolbar. The names go into the image captions, which are exported, so they stay in English. The view mode every panel starts in, and returns to whenever frames load. Date format for the per-channel range editors. Points around the drawn solar limb. Emitted when this panel&apos;s frames change, so the window can re-derive the shared time span and the observer separations. Emitted with a status line for the window&apos;s shared status bar. Emitted when a fetch starts or ends, so the window can show busy state. The cursor&apos;s helioprojective position over this image, or (None, None). The archive&apos;s frame just before ``frames[0]``: the running-difference reference for the first frame, which is never displayed itself. Display ranges, which only change with the frame, mode or sliders. The percentile behind each costs ~15 ms on a 1024-pixel frame. Set by the window: the cap on frames per channel for a range fetch. Archive listing times behind the loaded frames, plus the previous frame&apos;s. The JP2 disk cache is keyed by them, so they name the exact files a project embeds and replay the listing when it reopens.</extracomment>
+        <extracomment>Threads still running, each with its worker, kept alive independently of the widget that started them. A QThread destroyed while running aborts the process, and Python is free to collect a widget&apos;s attributes the moment the widget goes away. Colormaps offered per panel. Grey first: it is the default for every load. The colormap every panel shows when frames are loaded. Difference modes, in the order they appear in the shared toolbar. The names go into the image captions, which are exported, so they stay in English. The view mode every panel starts in, and returns to whenever frames load. Date format for the per-channel range editors. Points around the drawn solar limb. Emitted when this panel&apos;s frames change, so the window can re-derive the shared time span and the observer separations. Emitted with a status line for the window&apos;s shared status bar. Emitted when a fetch starts or ends, so the window can show busy state. The cursor&apos;s helioprojective position over this image, or (None, None). The archive&apos;s frame just before ``frames[0]``: the running-difference reference for the first frame, which is never displayed itself. Display ranges, which only change with the frame, mode or sliders. The percentile behind each costs ~15 ms on a 1024-pixel frame. Set by the window: the cap on frames per channel for a range fetch. Archive listing times behind the loaded frames, plus the previous frame&apos;s. The JP2 disk cache is keyed by them, so they name the exact files a project embeds and replay the listing when it reopens.</extracomment>
         <translation>sin cargar</translation>
     </message>
     <message>

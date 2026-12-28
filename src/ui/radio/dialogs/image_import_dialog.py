@@ -15,9 +15,11 @@ other. All of the work is done by ``src/backend/radio/image_spectrum.py``.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from functools import partial
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -1135,14 +1137,14 @@ class ImageImportDialog(QDialog):
                 if time_fit is None:
                     return ""
                 value = float(time_fit.values(pixel))
-                return _clock_text(value, 5.0 * width) if clock else f"{value:.4g}"
+                return _clock_text(value, 5.0 * width) if clock else _short(value, 4)
 
             markers += _markers(AXIS_TIME, "T", self._time_ticks, named, lowest, time_text)
             band = self._bands[self._current]
             factor = FREQUENCY_UNITS[self.frequency_unit_combo.currentData()]
 
             def frequency_text(pixel: float) -> str:
-                return "" if frequency_fit is None else f"{float(frequency_fit.values(pixel)) / factor:.4g}"
+                return "" if frequency_fit is None else _short(float(frequency_fit.values(pixel)) / factor, 4)
 
             markers += _markers(AXIS_FREQUENCY, "F", band.ticks, band.points, band.frame, frequency_text)
         if self._bar is not None and self.colour_combo.currentData() == im.COLOURS_BAR:
@@ -1267,7 +1269,7 @@ class ImageImportDialog(QDialog):
         if quality.filled >= 0.005 or quality.empty >= 0.005:
             lines.append(
                 tr("Covered by lines or text: {filled}% filled from their neighbours, {empty}% left empty.").format(
-                    filled=f"{quality.filled:.2g}", empty=f"{quality.empty:.2g}"
+                    filled=_short(quality.filled, 2), empty=_short(quality.empty, 2)
                 )
             )
         if quality.at_top >= _CLIPPED_WARNING:
@@ -1459,6 +1461,9 @@ class ImageImportDialog(QDialog):
 
     def output_path(self) -> str:
         name = self.name_edit.text().strip()
+        # A slash would make a folder, and Windows refuses the other signs.
+        if not Path(name).is_absolute():
+            name = re.sub(r'[<>:"/\\|?*]', "_", name)
         if name and not name.lower().endswith((".fit", ".fits", ".fit.gz", ".fits.gz")):
             name += ".fit"
         return os.path.join(self.folder_edit.text().strip() or _documents(), name)
@@ -1470,7 +1475,7 @@ class ImageImportDialog(QDialog):
             settings = self.import_settings()
             if self._spectrum is None or self._problem or self._spectrum.settings != settings:
                 self._set_result(im.convert_image(self._image, settings), "")
-        except (_Waiting, im.ImageSpectrumError) as exc:
+        except Exception as exc:  # shown in the window, as in the preview
             self._set_result(None, _message(exc))
         return self._spectrum
 
@@ -1538,7 +1543,7 @@ class _Waiting(Exception):
 
 
 def _message(exc: Exception) -> str:
-    return str(exc) if isinstance(exc, _Waiting) else backend_text(str(exc))
+    return str(exc) if isinstance(exc, _Waiting) else backend_text(str(exc) or type(exc).__name__)
 
 
 def _documents() -> str:
@@ -1553,6 +1558,12 @@ def _number(text: str) -> float:
     if not np.isfinite(value):
         raise _Waiting(tr("“{text}” is not a number.").format(text=text))
     return value
+
+
+def _short(value: float, digits: int) -> str:
+    """A few digits, but never as a power of ten: 13825 and not 1.382e+04."""
+    text = f"{value:.{digits}g}"
+    return f"{value:.0f}" if "e+" in text else text
 
 
 def _ends(ticks: im.Ticks) -> list[AxisPlace]:
