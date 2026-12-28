@@ -24,6 +24,7 @@ use super::single::section;
 use super::stations::{StationCombo, StationLoader, StationService};
 use super::{Retry, Shared, at, lay_out};
 use crate::figure_view::FigureView;
+use crate::i18n::{self, Language, joined, mark, shown, text, tr, word};
 use crate::session::NoticeKind;
 use crate::ui::qlayout::{BoxLayout, GridLayout, Layout, Policy, Size, WidgetSpec};
 use crate::ui::qt;
@@ -57,7 +58,9 @@ impl From<OverviewError> for Stop {
 
 type OverviewOutcome = Result<(Vec<OverviewResult>, Vec<String>), Stop>;
 
-const READY_STATUS: &str = "Select a station and UTC date, then generate full-day Plotutil median-dB overviews for every available focus code.";
+const READY_STATUS: &str = mark(
+    "Select a station and UTC date, then generate full-day Plotutil median-dB overviews for every available focus code.",
+);
 
 struct Preview {
     title: String,
@@ -78,6 +81,8 @@ pub struct OverviewTab {
     status: String,
     tooltip: String,
     previews: Vec<Preview>,
+    /// The language of the placeholder's note.
+    placeholder_language: Language,
     current: usize,
     cancelling: bool,
 }
@@ -110,7 +115,7 @@ fn placeholder() -> Preview {
         texts: vec![AxesText {
             x: 0.5,
             y: 0.5,
-            label: Label::new("Generated spectral overview will appear here.", 12.0, hex(0x737b84, 1.0)),
+            label: Label::new(tr("Generated spectral overview will appear here."), 12.0, hex(0x737b84, 1.0)),
             ha: HAlign::Center,
             va: VAlign::Center,
         }],
@@ -135,7 +140,7 @@ fn placeholder() -> Preview {
         texts: Vec::new(),
         constrained: None,
     };
-    Preview { title: "Preview".into(), result: None, view: FigureView::new(fig), scroll: 0.0 }
+    Preview { title: mark("Preview").into(), result: None, view: FigureView::new(fig), scroll: 0.0 }
 }
 
 impl OverviewTab {
@@ -144,13 +149,14 @@ impl OverviewTab {
             date: chrono::Local::now().date_naive(),
             loader: StationLoader::default(),
             combo: StationCombo::default(),
-            focus: vec![("All available focus codes".into(), String::new())],
+            focus: vec![(mark("All available focus codes").into(), String::new())],
             focus_current: 0,
             job: None,
             progress: qt::Progress::busy(),
             status: READY_STATUS.into(),
             tooltip: String::new(),
             previews: vec![placeholder()],
+            placeholder_language: i18n::active(),
             current: 0,
             cancelling: false,
         }
@@ -193,7 +199,7 @@ impl OverviewTab {
     }
 
     fn reset_focus(&mut self) {
-        self.focus = vec![("All available focus codes".into(), String::new())];
+        self.focus = vec![(mark("All available focus codes").into(), String::new())];
         self.focus_current = 0;
     }
 
@@ -220,7 +226,8 @@ impl OverviewTab {
                 Msg::FocusCodes(codes) => {
                     // `_update_overview_focus_codes`.
                     let requested = self.focus[self.focus_current].1.clone();
-                    self.focus = vec![(format!("All available focus codes ({})", codes.len()), String::new())];
+                    self.focus =
+                        vec![(text!("All available focus codes ({count})", count = codes.len()), String::new())];
                     self.focus.extend(codes.iter().map(|c| (c.clone(), c.clone())));
                     self.focus_current =
                         self.focus.iter().position(|f| !requested.is_empty() && f.1 == requested).unwrap_or(0);
@@ -231,9 +238,9 @@ impl OverviewTab {
         self.job = None;
         self.cancelling = false;
         match outcome {
-            Err(Stop::Cancelled) => self.status = "Spectral overview generation cancelled.".into(),
+            Err(Stop::Cancelled) => self.status = mark("Spectral overview generation cancelled.").into(),
             Err(Stop::Failed(m) | Stop::Server(m)) if m.is_empty() => {
-                self.status = "Spectral overview generation failed.".into();
+                self.status = mark("Spectral overview generation failed.").into();
                 sh.out.notice(
                     NoticeKind::Critical,
                     "Spectral Overview Failed",
@@ -241,11 +248,11 @@ impl OverviewTab {
                 );
             }
             Err(Stop::Failed(m)) => {
-                self.status = "Spectral overview generation failed.".into();
+                self.status = mark("Spectral overview generation failed.").into();
                 sh.out.notice(NoticeKind::Critical, "Spectral Overview Failed", m);
             }
             Err(Stop::Server(m)) => {
-                self.status = "Spectral overview generation failed.".into();
+                self.status = mark("Spectral overview generation failed.").into();
                 sh.out.server_failed(m.clone(), Retry::OverviewGenerate);
                 sh.out.notice(NoticeKind::Critical, "Spectral Overview Failed", m);
             }
@@ -254,18 +261,24 @@ impl OverviewTab {
                 let loaded: usize = results.iter().map(|r| r.loaded_sources).sum();
                 let warnings: usize = results.iter().map(|r| r.warnings.len()).sum::<usize>() + errors.len();
                 let codes = results.iter().map(|r| r.focus_code.clone()).collect::<Vec<_>>().join(", ");
-                let mut status = format!(
-                    "Generated {} focus-code overview(s): {codes}. Loaded {loaded}/{total} FITS file(s) from {}.",
-                    results.len(),
-                    self.loader.source.label()
+                let mut status = text!(
+                    "Generated {count} focus-code overview(s): {focus_codes}. Loaded {loaded}/{total} FITS file(s) from {server}.",
+                    count = results.len(),
+                    focus_codes = codes,
+                    loaded,
+                    total,
+                    server = self.loader.source.label(),
                 );
                 let mut details = errors.clone();
-                details.extend(
-                    results.iter().flat_map(|r| r.warnings.iter().map(move |w| format!("Focus {}: {w}", r.focus_code))),
-                );
+                details.extend(results.iter().flat_map(|r| {
+                    r.warnings
+                        .iter()
+                        .map(|w| text!("Focus {focus_code}: {warning}", focus_code = &r.focus_code, warning = word(w)))
+                }));
                 if warnings > 0 {
-                    status.push_str(&format!(" {warnings} warning(s); hover for details."));
-                    self.tooltip = details.join("\n");
+                    let more = text!("{count} warning(s); hover for details.", count = warnings);
+                    status = joined(" ", [status, more]);
+                    self.tooltip = joined("\n", details);
                 } else {
                     self.tooltip.clear();
                 }
@@ -275,7 +288,7 @@ impl OverviewTab {
                     .map(|r| {
                         let fig = overview_figure(&r, FIGURE_SIZE.0 * 100.0, FIGURE_SIZE.1 * 100.0);
                         Preview {
-                            title: format!("Focus {}", r.focus_code),
+                            title: text!("Focus {focus_code}", focus_code = &r.focus_code),
                             result: Some(r),
                             view: FigureView::new(fig),
                             scroll: 0.0,
@@ -287,21 +300,30 @@ impl OverviewTab {
         }
     }
 
+    /// The focus codes as listed; the first item is the app's own text.
+    fn focus_texts(&self) -> Vec<String> {
+        self.focus
+            .iter()
+            .map(|(text, code)| if code.is_empty() { shown(text).into_owned() } else { text.clone() })
+            .collect()
+    }
+
     fn layout(&self, ui: &Ui) -> Layout {
         let running = self.job.is_some();
-        let focus_labels: Vec<&str> = self.focus.iter().map(|f| f.0.as_str()).collect();
+        let focus_texts = self.focus_texts();
+        let focus_labels: Vec<&str> = focus_texts.iter().map(String::as_str).collect();
         let grid = GridLayout::new([9; 4], 8, 8)
             .column_stretch(3, 1)
-            .widget(qt::label_spec(ui, "date_label", "Date (UTC):"), 0, 0)
+            .widget(qt::label_spec(ui, "date_label", tr("Date (UTC):")), 0, 0)
             .widget(qt::date_spec(ui, "date", "9999-12-31").min_width(128), 0, 1)
-            .widget(qt::label_spec(ui, "station_label", "Station:"), 0, 2)
+            .widget(qt::label_spec(ui, "station_label", tr("Station:")), 0, 2)
             .widget_span(qt::combo_len_spec("station", 22).min_width(180), 0, 3, 1, 3)
             .widget_span(super::status_label(ui, "stations_status", &self.loader.summary), 1, 0, 1, 6)
-            .widget(qt::label_spec(ui, "focus_label", "Focus code:"), 2, 0)
+            .widget(qt::label_spec(ui, "focus_label", tr("Focus code:")), 2, 0)
             .widget(qt::combo_spec(ui, "focus", &focus_labels).min_width(180), 2, 1)
-            .widget_span(qt::button_spec(ui, "generate", "Generate Overview", true), 2, 2, 1, 2)
-            .widget(qt::button_spec(ui, "cancel", "Cancel", false), 2, 4)
-            .widget(qt::button_spec(ui, "export", "Export...", false), 2, 5)
+            .widget_span(qt::button_spec(ui, "generate", tr("Generate Overview"), true), 2, 2, 1, 2)
+            .widget(qt::button_spec(ui, "cancel", tr("Cancel"), false), 2, 4)
+            .widget(qt::button_spec(ui, "export", tr("Export..."), false), 2, 5)
             .widget_span(qt::progress_spec("progress").hidden(!running), 3, 0, 1, 6)
             .widget_span(super::status_label(ui, "status", &self.status), 4, 0, 1, 6);
         let plot = BoxLayout::v([9; 4], 6).widget(WidgetSpec::new(
@@ -317,9 +339,10 @@ impl OverviewTab {
         let p = sh.p;
         let running = self.job.is_some();
         let (g, o) = lay_out(&self.layout(ui), page);
-        qt::section_box(ui, at(&g, o, "controls"), "Full-Day Spectral Overview", p);
-        qt::section_box(ui, at(&g, o, "plot"), "Overview Preview", p);
-        for (id, text) in [("date_label", "Date (UTC):"), ("station_label", "Station:"), ("focus_label", "Focus code:")]
+        qt::section_box(ui, at(&g, o, "controls"), tr("Full-Day Spectral Overview"), p);
+        qt::section_box(ui, at(&g, o, "plot"), tr("Overview Preview"), p);
+        for (id, text) in
+            [("date_label", tr("Date (UTC):")), ("station_label", tr("Station:")), ("focus_label", tr("Focus code:"))]
         {
             qt::label(ui, at(&g, o, id), text, p.text);
         }
@@ -344,7 +367,7 @@ impl OverviewTab {
         }
         let status_rect = at(&g, o, "stations_status");
         if self.loader.retry {
-            if qt::status_with_link(ui, status_rect, Id::new("overview_retry"), &self.loader.summary, "Retry", p)
+            if qt::status_with_link(ui, status_rect, Id::new("overview_retry"), &self.loader.summary, tr("Retry"), p)
                 && let Some(e) = self.loader.reload(sh.svc)
             {
                 self.combo.apply(&e);
@@ -352,7 +375,7 @@ impl OverviewTab {
         } else {
             qt::status(ui, status_rect, &self.loader.summary, p);
         }
-        let labels: Vec<String> = self.focus.iter().map(|f| f.0.clone()).collect();
+        let labels = self.focus_texts();
         if let Some(i) = qt::combo(
             ui,
             at(&g, o, "focus"),
@@ -365,8 +388,16 @@ impl OverviewTab {
         ) {
             self.focus_current = i;
         }
-        if qt::button(ui, at(&g, o, "generate"), Id::new("overview_generate"), "Generate Overview", true, !running, p)
-            .clicked()
+        if qt::button(
+            ui,
+            at(&g, o, "generate"),
+            Id::new("overview_generate"),
+            tr("Generate Overview"),
+            true,
+            !running,
+            p,
+        )
+        .clicked()
         {
             self.generate(sh);
         }
@@ -374,19 +405,20 @@ impl OverviewTab {
             ui,
             at(&g, o, "cancel"),
             Id::new("overview_cancel"),
-            "Cancel",
+            tr("Cancel"),
             false,
             running && !self.cancelling,
             p,
         )
         .clicked()
         {
-            self.status = "Cancelling spectral overview generation...".into();
+            self.status = mark("Cancelling spectral overview generation...").into();
             self.cancelling = true;
             self.request_cancel();
         }
         let can_export = !running && self.previews.get(self.current).is_some_and(|x| x.result.is_some());
-        if qt::button(ui, at(&g, o, "export"), Id::new("overview_export"), "Export...", false, can_export, p).clicked()
+        if qt::button(ui, at(&g, o, "export"), Id::new("overview_export"), tr("Export..."), false, can_export, p)
+            .clicked()
         {
             self.export(sh);
         }
@@ -396,7 +428,8 @@ impl OverviewTab {
         let status_rect = at(&g, o, "status");
         qt::status(ui, status_rect, &self.status, p);
         if !self.tooltip.is_empty() {
-            ui.interact(status_rect, Id::new("overview_status_tip"), Sense::hover()).on_hover_text(&self.tooltip);
+            ui.interact(status_rect, Id::new("overview_status_tip"), Sense::hover())
+                .on_hover_text(shown(&self.tooltip).into_owned());
         }
         self.preview_area(ui, at(&g, o, "preview_tabs"), p);
     }
@@ -404,6 +437,10 @@ impl OverviewTab {
     /// The inner tab widget: `#DownloaderTabs`-styled tabs over a Fusion
     /// pane holding the scrolling canvas.
     fn preview_area(&mut self, ui: &mut Ui, rect: Rect, p: &crate::theme::Palette) {
+        if self.placeholder_language != i18n::active() {
+            self.placeholder_language = i18n::active();
+            self.previews.iter_mut().filter(|x| x.result.is_none()).for_each(|x| *x = placeholder());
+        }
         let titles: Vec<&str> = self.previews.iter().map(|x| x.title.as_str()).collect();
         let enabled = vec![true; titles.len()];
         if let Some(i) = qt::tab_bar(ui, rect.min, Id::new("overview_tabs"), &titles, self.current, &enabled, p) {
@@ -478,17 +515,14 @@ impl OverviewTab {
         }
         let station = self.combo.text().trim().to_owned();
         if station.is_empty() {
-            return sh.out.notice(
-                NoticeKind::Information,
-                "No Station",
-                format!("No station is selected. {}", self.loader.summary).trim().to_owned(),
-            );
+            return sh.out.notice(NoticeKind::Information, "No Station", self.loader.no_station_text());
         }
         let focus = self.focus[self.focus_current].1.clone();
         sh.out.clear_server_failure = true;
         self.progress = qt::Progress::busy();
         let source = self.loader.source;
-        self.status = format!("Preparing full-day spectral overview from {}...", source.label());
+        self.status =
+            text!("Preparing full-day spectral overview from {server_label}...", server_label = source.label());
         self.tooltip.clear();
         let date = self.date;
         self.job = Some(Job::spawn(&sh.ctx, move |r| run(source, date, &station, &focus, r)));
@@ -511,7 +545,7 @@ impl OverviewTab {
             result.focus_code
         );
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Export Spectral Overview")
+            .set_title(tr("Export Spectral Overview"))
             .set_file_name(crate::figure_export::figure_file_name(&name))
             .add_filter("PNG (*.png)", &["png"])
             .add_filter("PDF (*.pdf)", &["pdf"])
@@ -528,12 +562,12 @@ impl OverviewTab {
             Ok(()) => sh.out.notice(
                 NoticeKind::Information,
                 "Export Spectral Overview",
-                format!("Spectral overview saved:\n{}", path.display()),
+                text!("Spectral overview saved:\n{path}", path = path.display().to_string()),
             ),
             Err(e) => sh.out.notice(
                 NoticeKind::Critical,
                 "Export Spectral Overview Failed",
-                format!("Could not export spectral overview:\n{e}"),
+                text!("Could not export spectral overview:\n{error}", error = word(e.to_string())),
             ),
         }
     }
@@ -547,12 +581,17 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
     let fail = |m: String| Stop::Failed(m);
     let server = source.label();
     // A server message names the server once (`serverFailed`).
-    let server_failed = |m: String| Stop::Server(if m.contains(server) { m } else { format!("{server}: {m}") });
+    let server_failed =
+        |m: String| Stop::Server(if m.contains(server) { m } else { joined(" ", [&format!("{server}:"), &m]) });
     check(&cancelled)?;
-    r.send(Msg::Text(format!("Reading the selected day from {server}...")));
+    r.send(Msg::Text(text!("Reading the selected day from {server}...", server)));
     let (ok, message) = check_archive_server(source);
     if !ok {
-        return Err(server_failed(format!("{server} FITS server is not responding: {message}")));
+        return Err(server_failed(text!(
+            "{server} FITS server is not responding: {error}",
+            server,
+            error = word(message),
+        )));
     }
     let urls: Vec<String> = list_day(source, date, false)
         .map_err(|e| server_failed(e.to_string()))?
@@ -561,19 +600,22 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
         .collect();
     let candidates = downloader::filter_spectral_overview_candidates(&urls, &source.day_url(date), station, date);
     if candidates.is_empty() {
-        return Err(fail("No FITS files were found for the selected station on that UTC date.".into()));
+        return Err(fail(mark("No FITS files were found for the selected station on that UTC date.").into()));
     }
     let groups: BTreeMap<String, Vec<Candidate>> = downloader::group_by_focus_code(&candidates);
     let codes: Vec<String> = groups.keys().cloned().collect();
     if codes.is_empty() {
-        return Err(fail("No focus codes were found for the selected station and date.".into()));
+        return Err(fail(mark("No focus codes were found for the selected station and date.").into()));
     }
     let selected_codes: Vec<String> = if focus_code.is_empty() {
         codes.clone()
     } else if groups.contains_key(focus_code) {
         vec![focus_code.to_owned()]
     } else {
-        return Err(fail(format!("Focus code '{focus_code}' is not available for the selected station and date.")));
+        return Err(fail(text!(
+            "Focus code '{focus_code}' is not available for the selected station and date.",
+            focus_code,
+        )));
     };
     let selected: Vec<&Candidate> = selected_codes.iter().flat_map(|c| groups[c].iter()).collect();
     r.send(Msg::FocusCodes(codes));
@@ -599,7 +641,12 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
     let agent = agent(DOWNLOAD_TIMEOUT_S);
     for (i, c) in selected.iter().enumerate() {
         check(&cancelled)?;
-        r.send(Msg::Text(format!("Downloading {} ({}/{})...", c.filename, i + 1, selected.len())));
+        r.send(Msg::Text(text!(
+            "Downloading {filename} ({index}/{count})...",
+            filename = &c.filename,
+            index = i + 1,
+            count = selected.len(),
+        )));
         let out = temp.join(&c.filename);
         let got = (|| -> Result<(), String> {
             let (status, resp) = get_with_retries(&agent, &c.url).map_err(|e| e.to_string())?;
@@ -635,8 +682,9 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
         r.send(Msg::Value(i as i64 + 1));
     }
     if sources.values().all(Vec::is_empty) {
-        return Err(server_failed(format!(
-            "None of the selected focus-code FITS files could be downloaded from {server}."
+        return Err(server_failed(text!(
+            "None of the selected focus-code FITS files could be downloaded from {server}.",
+            server,
         )));
     }
     r.send(Msg::Range(0, 0));
@@ -646,10 +694,15 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
         check(&cancelled)?;
         let src = &sources[code];
         if src.is_empty() {
-            errors.push(format!("Focus code {code}: no FITS files could be downloaded."));
+            errors.push(text!("Focus code {focus_code}: no FITS files could be downloaded.", focus_code = code));
             continue;
         }
-        r.send(Msg::Text(format!("Building focus code {code} ({}/{})...", k + 1, selected_codes.len())));
+        r.send(Msg::Text(text!(
+            "Building focus code {focus_code} ({focus_index}/{count})...",
+            focus_code = code,
+            focus_index = k + 1,
+            count = selected_codes.len(),
+        )));
         let flag = r.cancel_flag();
         let is_cancelled = move || flag.load(Ordering::Relaxed);
         match build_spectral_overview(src, DEFAULT_PANEL_RENDER_COLUMNS, &is_cancelled, &mut |m| {
@@ -663,12 +716,17 @@ fn run(source: Source, date: NaiveDate, station: &str, focus_code: &str, r: &Rep
                 results.push(result);
             }
             Err(OverviewError::Cancelled) => return Err(Stop::Cancelled),
-            Err(OverviewError::Failed(e)) => errors.push(format!("Focus code {code}: {e}")),
+            Err(OverviewError::Failed(e)) => {
+                errors.push(text!("Focus code {focus_code}: {error}", focus_code = code, error = word(e)))
+            }
         }
     }
     if results.is_empty() {
-        let text =
-            if errors.is_empty() { "No focus-code overview could be generated.".to_owned() } else { errors.join("\n") };
+        let text = if errors.is_empty() {
+            mark("No focus-code overview could be generated.").to_owned()
+        } else {
+            joined("\n", errors)
+        };
         return Err(fail(text));
     }
     check(&cancelled)?;

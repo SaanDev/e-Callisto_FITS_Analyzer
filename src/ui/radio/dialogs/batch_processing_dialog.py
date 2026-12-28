@@ -37,6 +37,7 @@ from src.backend.radio.batch_processing import (
 )
 from src.backend.session.view_config import parse_view_config_json
 from src.ui.app.gui_workers import BatchProcessWorker
+from src.ui.common.backend_texts import backend_text
 from src.ui.common.gui_shared import fit_window_to_screen
 from src.ui.common.i18n import tr
 from src.ui.common.live_language import keep_text
@@ -470,7 +471,7 @@ class BatchProcessingDialog(QDialog):
             summary_lines.append(tr("Errors:"))
             for err in preview:
                 path = os.path.basename(str(err.get("input_path", "") or ""))
-                msg = str(err.get("error", "") or tr("Unknown error"))
+                msg = backend_text(str(err.get("error", "") or "")) or tr("Unknown error")
                 summary_lines.append(f"- {path}: {msg}")
             if len(errors) > len(preview):
                 summary_lines.append(tr("- ... and {count} more").format(count=len(errors) - len(preview)))

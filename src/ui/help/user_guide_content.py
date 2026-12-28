@@ -129,6 +129,7 @@ _TOC = """
 &#8226; <a href="#pfss">&nbsp;&nbsp;&nbsp;&nbsp;14.1 Potential field extrapolation (PFSS)</a><br>
 &#8226; <a href="#gcs-fitting">15. GCS CME Fitting</a><br>
 &#8226; <a href="#fits-downloader">16. FITS Downloader</a><br>
+&#8226; <a href="#image-import">16b. Spectrum from an image</a><br>
 &#8226; <a href="#context-viewers">17. Solar event context viewers</a><br>
 &#8226; <a href="#geomagnetic-response">17a. Geomagnetic response</a><br>
 &#8226; <a href="#event-context-strip">17b. Event context strip</a><br>
@@ -188,6 +189,7 @@ on the right, the live cursor readout (time, frequency, intensity) and the updat
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td><b>Open</b> ({_kbd('Ctrl+O')})</td><td>Load one FITS file, or automatically combine a compatible multi-file time, frequency, or time + frequency selection.</td></tr>
 <tr><td><b>Combine FITS Files...</b></td><td>Select, validate, preview, and import time-only, frequency-only, or complete timestamp × focus-code grid combinations.</td></tr>
+<tr><td><b>Import from Image...</b></td><td>Rebuild a spectrum from a picture of it (PNG, JPG, GIF, TIFF or BMP) and open it like any other file (see <a href="#image-import">section 16b</a>). A picture dropped on the window opens there too.</td></tr>
 <tr><td><b>Open Project</b> ({_kbd('Ctrl+Shift+O')})</td><td>Reopen a saved <code>.efaproj</code> project. Every window the project needs (Solar Image Analysis, GCS fitting) opens and is restored. An old <code>.ecsolar</code> session can be opened here too: it is imported as a new, unsaved project.</td></tr>
 <tr><td><b>Save Project</b> ({_kbd('Ctrl+S')})</td><td>Save everything in one file: the radio spectrum with its view, thresholds, units, colormap, styling and analysis, the Solar Image Analysis frames and measurements, and the GCS fits. A project may hold any of these on its own. {_kbd('Ctrl+S')} in the Solar Image Analysis or GCS window saves the same project.</td></tr>
 <tr><td><b>Save Project As</b> ({_kbd('Ctrl+Shift+S')})</td><td>Save the project to a new file. When it holds solar or GCS images you choose <b>Link data (small)</b>, which refers to the image files on this computer, or <b>Embed data (portable)</b>, which stores them in the project (the dialog shows the size) so it opens anywhere, even offline. The choice is remembered for {_kbd('Ctrl+S')}.</td></tr>
@@ -678,7 +680,10 @@ the front, non-simultaneous images, image preparation and the assumed geometry, 
 fit unique or accurate. Helioviewer JPEG2000 images are display products: suitable for fitting shapes, not for
 calibrated intensity measurements.</p>
 
-<a name="fits-downloader"></a>
+"""
+
+# In two parts: Qt's lupdate crashes on a string of more than 64 KB.
+_BODY += f"""<a name="fits-downloader"></a>
 <h2>16. FITS Downloader</h2>
 <p>Open from <code>Download &#8594; Launch FITS Downloader</code> or
 <code>Solar Events &#8594; Radio Bursts</code>. Station lists are read from the archive whenever a date changes, so
@@ -734,6 +739,46 @@ plots it across the full area instead; it folds into the split view as soon as a
 <p>The split view is included in <b>Save Plot</b> exports, saved in and restored from project files without
 re-downloading, and added to generated PDF reports. The drawing, lasso, drift, and measurement tools still act
 on the CALLISTO panel only. Data-reduction controls do not yet apply to the SWAVES panel.</p>
+
+<a name="image-import"></a>
+<h2>16b. Spectrum from an image</h2>
+<p>Older observations often survive only as a picture. <code>File &#8594; Import from Image...</code> turns such a
+picture into a FITS file with real time and frequency axes, which then works in every radio tool: background
+subtraction, burst isolation, the Analyzer, Type II band-splitting, projects and reports.</p>
+<p>Open an image, drop one on the window, or press <b>Paste</b> for a screenshot. Then work down the panel; the
+rebuilt spectrum is drawn below the image and changes with every entry.</p>
+<ol>
+<li><b>Plot Area.</b> The app looks for the plot and draws a box round the data. Drag its edges to correct it, or
+press <b>Draw Area</b>. <b>Add Band</b> joins frequency bands that are drawn above each other in one picture.
+<b>Exclude Area</b> leaves out a label or an inset.</li>
+<li><b>Axes.</b> The app finds the tick marks but does not read the numbers: type the values of two of them for each
+axis, as printed in the image. Times are UT, frequencies kHz, MHz or GHz. With three or more points the window shows
+how well they agree. Choose <b>Logarithmic</b> for a logarithmic frequency axis.</li>
+<li><b>Intensity.</b> Read it from the colour bar, the palette of a GIF, a known colormap or the brightness. With two
+values typed at the colour bar, the data have its unit. Without them the intensity is <b>Relative</b>, from 0 to
+255.</li>
+<li><b>Observation.</b> The station and the date. e-CALLISTO file names fill them in. Without a date, the GOES, CME
+and other event tools stay off.</li>
+</ol>
+<p><b>Convert and Open</b> writes the FITS file beside the image and opens it. <b>Save Layout...</b> keeps the areas,
+frequency labels and colours, so the next image of the same kind needs only its times and date.</p>
+<p>The title, the header, the provenance report and the project report all say that the data were read from an image.
+For these files the dB switch and <b>Median (dB)</b> are off, because that conversion belongs to a receiver, stepping
+through the archive is off, and they cannot be combined with files from a receiver.</p>
+<p><b>What to expect of the results</b></p>
+<ul>
+<li>Positions are better than intensities. In checks on 18 public e-CALLISTO pictures against their own FITS files,
+Type II shock speeds agreed to 0.3 to 3% where the lane was not clipped, which is less than the scatter of repeated
+picks.</li>
+<li><b>Clipped colours.</b> Where a strong lane reaches the end of the colour scale, its true peak is lost. One such
+event gave shock speeds about 12% too high. The import window shows how much of the image is clipped, the analysis
+windows warn when picked points lie there, and <b>Snap to peak</b> does not move those points.</li>
+<li><b>Type III bursts.</b> A 15 minute quicklook has about 0.7 s per pixel, so fast drift rates are approximate:
+5 to 16% off in most checks, and 33% in one. The windows say so when the points cover only a few columns.</li>
+<li>The printed times of an e-CALLISTO quicklook leave out the seconds, so the times can be about 1 s early, and in
+one checked file 3.6 s.</li>
+<li>Tilted or curved scans are not corrected. Save or copy a page of a PDF as an image first.</li>
+</ul>
 
 <a name="context-viewers"></a>
 <h2>17. Solar event context viewers</h2>
@@ -840,6 +885,7 @@ download need network access; cached files reopen offline.</p>
 <table>
 <tr><th>Extension</th><th>Meaning</th></tr>
 <tr><td><code>.fit .fits .fit.gz .fits.gz</code></td><td>Radio spectra loaded by the analyzer, and solar images in the imaging workspace. Upper-case suffixes (<code>.FITS</code>) open the same way.</td></tr>
+<tr><td><code>.png .jpg .gif .tif .bmp</code></td><td>Pictures of a spectrum, for <code>File &#8594; Import from Image...</code>. The result is a FITS file whose name ends in <code>_img.fit</code>, or <code>_img01.fit</code> with the focus code 01.</td></tr>
 <tr><td><code>.efaproj</code></td><td>The one project file: radio analysis, Solar Image Analysis and GCS fitting, with the solar and GCS images linked or embedded. Projects saved by v3.2 cannot be opened by v3.1.</td></tr>
 <tr><td><code>.efaview.json</code></td><td>Portable view configuration (range, units, thresholds, colormap, styling).</td></tr>
 <tr><td><code>.ecsolar</code></td><td>Solar Image Analysis session from v3.1 and earlier. Opening one imports it as a new project; it is never written any more.</td></tr>

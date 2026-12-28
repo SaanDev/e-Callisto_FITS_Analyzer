@@ -53,6 +53,7 @@ from src.ui.radio.dialogs.annotation_text_dialog import TextAnnotationDialog
 from src.ui.radio.dialogs.batch_processing_dialog import BatchProcessingDialog
 from src.ui.radio.dialogs.combine_dialogs import CombineFitsDialog, CombineFrequencyDialog, CombineTimeDialog
 from src.ui.radio.dialogs.comparison_export_dialog import ComparisonExportDialog
+from src.ui.radio.dialogs.image_import_dialog import ImageImportDialog
 from src.ui.radio.dialogs.light_curve_frequency_dialog import LightCurveFrequencyDialog
 from src.ui.radio.dialogs.max_intensity_dialog import MaxIntensityPlotDialog
 from src.ui.radio.dialogs.multi_station_comparison_dialog import MultiStationComparisonDialog
@@ -123,6 +124,29 @@ def type_ii_dialog():
     return dialog
 
 
+def image_import_dialog():
+    """A clipped picture with its axes filled in and the result on show."""
+    from src.backend.radio import image_spectrum as im
+    from tests.backend.test_backend_image_spectrum import START, burst, draw, grid, visible
+
+    edges, freqs, times = grid()
+    data = burst(freqs, times)
+    data[data > 7.0] = 40.0
+    image, _pixel, axes = draw(data, times, edges)
+    dialog = ImageImportDialog()
+    dialog._set_image(image, "")
+    seconds = visible(axes.get_xticks(), axes.get_xlim())
+    values = visible(axes.get_yticks(), axes.get_ylim())[::-1]
+    for points, first, last in (
+        (dialog.time_points, im.format_clock(START + seconds[0]), im.format_clock(START + seconds[-1])),
+        (dialog.frequency_points, values[0], values[-1]),
+    ):
+        points._edits[0].setText(str(first))
+        points._edits[-1].setText(str(last))
+    assert dialog.convert_now() is not None
+    return dialog
+
+
 class SunImage:
     """An HMI image with the few header entries that the solar windows read."""
 
@@ -171,6 +195,8 @@ WINDOWS = {
     "combine": lambda: CombineFitsDialog(None),
     "combine frequency": lambda: CombineFrequencyDialog(None),
     "combine time": lambda: CombineTimeDialog(None),
+    "import from image": ImageImportDialog,
+    "import from image, filled in": image_import_dialog,
     "light curve": lambda: LightCurveFrequencyDialog(20.0, 80.0),
     "RFI": RFIControlDialog,
     "text annotation": lambda: TextAnnotationDialog(title=i18n.tr("Add Text Annotation")),

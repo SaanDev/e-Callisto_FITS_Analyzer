@@ -1,0 +1,462 @@
+"""
+e-CALLISTO FITS Analyzer
+Version 3.4.0-beta
+Sahan S Liyanage (sahanslst@gmail.com)
+Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
+
+From a picture of a spectrum to an open data set, and what is off for such data.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pyqtgraph")
+
+import pyqtgraph as pg
+from astropy.io import fits
+from matplotlib.colorbar import Colorbar
+from PIL import Image
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
+
+from src.backend.radio import image_spectrum as im
+from src.backend.radio.image_picks import ImagePicks
+from src.ui.app.gui_workers import BatchProcessWorker
+from src.ui.app.main_window import MainWindow
+from src.ui.radio import image_layouts
+from src.ui.radio.dialogs.image_import_dialog import DRAW_EXCLUDED, ImageImportDialog
+from src.ui.radio.dialogs.type_ii_band_splitting_dialog import TypeIIBandSplittingDialog
+from src.ui.radio.image_notes import image_point_notes
+from tests.backend.test_backend_image_picks import FREQS, TIMES, lane, source
+from tests.backend.test_backend_image_spectrum import START, burst, draw, grid, two_bands, visible
+from tests.helpers.learmonth import write_test_callisto_fit
+
+NAME = "DEMO_20200102_061500_01.png"
+
+
+def _app():
+    return QApplication.instance() or QApplication([])
+
+
+def _flush(times: int = 8):
+    for _ in range(times):
+        _app().processEvents()
+
+
+@pytest.fixture(autouse=True)
+def messages(monkeypatch):
+    """No message box may wait for an answer; what they say is kept."""
+    said = []
+
+    def record(answer=None):
+        return staticmethod(lambda _parent, title, text="", *_a, **_k: said.append((title, text)) or answer)
+
+    for name in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, name, record())
+    monkeypatch.setattr(QMessageBox, "question", record(QMessageBox.StandardButton.Yes))
+    return said
+
+
+def _picture(path, *, peak=None):
+    """A plot with a colour bar, saved as a file, and the labels at its axes."""
+    edges, freqs, times = grid()
+    data = burst(freqs, times)
+    if peak is not None:
+        data[data > peak] = 40.0
+    image, _pixel, axes = draw(data, times, edges)
+    Image.fromarray(image.rgb).save(path)
+    return str(path), axes
+
+
+def _type(points, first, last):
+    """Put values at the first and the last point of a list."""
+    points._edits[0].setText(str(first))
+    points._edits[-1].setText(str(last))
+
+
+def _fill_in(dialog, axes, *, bar=True):
+    times = visible(axes.get_xticks(), axes.get_xlim())
+    freqs = visible(axes.get_yticks(), axes.get_ylim())[::-1]
+    _type(dialog.time_points, im.format_clock(START + times[0]), im.format_clock(START + times[-1]))
+    _type(dialog.frequency_points, freqs[0], freqs[-1])
+    if bar:
+        _type(dialog.bar_points, 10, 0)
+        dialog.unit_edit.setText("sfu")
+
+
+@pytest.fixture
+def window():
+    _app()
+    win = MainWindow(theme=None)
+    yield win
+    win._project_dirty = False
+    win.close()
+    win.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    _flush()
+
+
+@pytest.fixture
+def imported(window, tmp_path):
+    """The main window after a picture was dropped on it and converted."""
+    path, axes = _picture(tmp_path / NAME)
+    assert window.open_dropped_paths([path])
+    _fill_in(window._image_import_dialog, axes)
+    assert window._image_import_dialog.convert_and_open()
+    _flush()
+    return window
+
+
+# --- from the picture to the data ---------------------------------------------
+
+
+def test_a_dropped_picture_becomes_an_open_file(imported, tmp_path):
+    assert imported.filename == "DEMO_20200102_061500_img01.fit"
+    assert (tmp_path / imported.filename).is_file()
+    assert imported.freqs[0] == pytest.approx(80.0, abs=0.5) and imported.freqs[-1] == pytest.approx(20.0, abs=0.5)
+    assert imported.ut_start_sec == pytest.approx(START, abs=1.0)
+    assert imported._extract_observation_date().isoformat() == "2020-01-02"
+    assert np.nanmax(imported.raw_data) == pytest.approx(9.0, abs=0.2)
+    assert imported.canvas.ax.get_title() == "DEMO_20200102_061500_img01.fit-Raw"
+    # The import window has done its work.
+    assert imported._image_import_dialog is None
+
+
+def test_nothing_can_be_converted_until_the_axes_have_values(tmp_path):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+    try:
+        assert dialog.convert_now() is None
+        assert not dialog.convert_button.isEnabled()
+        _fill_in(dialog, axes)
+        dialog.date_edit.setText("2020-13-01")
+        assert dialog.convert_now() is None
+        dialog.date_edit.setText("")
+        assert dialog.convert_now() is not None
+        assert dialog.convert_button.isEnabled()
+        assert dialog.spectrum().unit == "sfu"
+        assert dialog.output_path().endswith("_img.fit")
+    finally:
+        dialog.close()
+
+
+def test_the_preview_is_made_in_the_background(tmp_path):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+    try:
+        _fill_in(dialog, axes)
+        dialog._delay.stop()
+        dialog._start_preview()
+        dialog._thread.wait()
+        _flush()
+        assert dialog.spectrum() is not None and dialog._thread is None
+        # Closing while another one runs waits for it.
+        dialog.reverse_check.setChecked(True)
+        dialog.unit_edit.setText("dB")
+        dialog._start_preview()
+    finally:
+        dialog.close()
+    assert dialog._thread is None
+
+
+def test_a_picture_on_the_clipboard_can_be_pasted(tmp_path):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog()
+    try:
+        QApplication.clipboard().setImage(QImage(path))
+        assert dialog.paste()
+        _fill_in(dialog, axes)
+        assert dialog.convert_now().freqs[0] == pytest.approx(80.0, abs=0.5)
+        QApplication.clipboard().clear()
+        assert not dialog.paste()
+    finally:
+        dialog.close()
+
+
+def test_a_file_that_exists_is_replaced_only_after_asking(tmp_path, monkeypatch):
+    _app()
+    path, axes = _picture(tmp_path / NAME)
+    dialog = ImageImportDialog(path)
+    try:
+        _fill_in(dialog, axes)
+        dialog.convert_now()
+        with open(dialog.output_path(), "wb") as handle:
+            handle.write(b"mine")
+        monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
+        assert not dialog.convert_and_open()
+        with open(dialog.output_path(), "rb") as handle:
+            assert handle.read() == b"mine"
+    finally:
+        dialog.close()
+
+
+def test_an_area_that_is_left_out_stays_empty(tmp_path):
+    _app()
+    path, axes = _picture(tmp_path / "plot.png")
+    dialog = ImageImportDialog(path)
+    try:
+        _fill_in(dialog, axes)
+        box = dialog._bands[0].box
+        dialog._begin(DRAW_EXCLUDED)
+        dialog._box_drawn(im.Box(box.x0 + 20, box.y0 + 20, box.x0 + 60, box.y0 + 50))
+        spectrum = dialog.convert_now()
+        assert np.count_nonzero(np.isnan(spectrum.data)) == 40 * 30
+        dialog._clear_excluded()
+        assert not np.isnan(dialog.convert_now().data).any()
+    finally:
+        dialog.close()
+
+
+# --- layouts and bands --------------------------------------------------------
+
+
+def test_a_layout_fills_in_the_next_picture(tmp_path, monkeypatch):
+    _app()
+    path, axes = _picture(tmp_path / "first.png")
+    dialog = ImageImportDialog(path)
+    monkeypatch.setattr(dialog, "_ask_layout_name", lambda: "Demo")
+    try:
+        _fill_in(dialog, axes)
+        dialog._save_layout()
+        assert list(image_layouts.load_layouts()) == ["Demo"]
+    finally:
+        dialog.close()
+
+    again = ImageImportDialog()
+    try:
+        again.layout_combo.setCurrentIndex(again.layout_combo.findData("Demo"))
+        assert again.open_path(_picture(tmp_path / "second.png")[0])
+        # Only the times are asked for; the labels of the first picture are not kept.
+        assert [text for _pixel, text in again.time_points.points()] == ["", ""]
+        times = visible(axes.get_xticks(), axes.get_xlim())
+        _type(again.time_points, im.format_clock(START + times[0]), im.format_clock(START + times[-1]))
+        spectrum = again.convert_now()
+        assert spectrum.unit == "sfu"
+        assert spectrum.freqs[0] == pytest.approx(80.0, abs=0.5)
+        again._delete_layout()
+        assert image_layouts.load_layouts() == {}
+    finally:
+        again.close()
+
+
+def test_stacked_bands_open_as_one_file_with_a_gap(window, tmp_path):
+    image, _frames = two_bands()
+    path = tmp_path / "bands.png"
+    Image.fromarray(image.rgb).save(path)
+    window.open_image_import(path=str(path))
+    dialog = window._image_import_dialog
+    dialog._add_band()
+    assert len(dialog._bands) == 2
+    dialog.time_points.set_points([(60.0, "06:15:00"), (600.0, "06:24:00")])
+    for index, (high, low) in enumerate(((200, 100), (80, 20))):
+        dialog._band_chosen(index)
+        box = dialog._bands[index].box
+        dialog.frequency_points.set_points([(box.y0 - 0.5, str(high)), (box.y1 - 0.5, str(low))])
+        dialog._frequency_points_changed()
+    dialog.colour_combo.setCurrentIndex(dialog.colour_combo.findData(im.COLOURS_MAP))
+    dialog.map_combo.setCurrentIndex(max(0, dialog.map_combo.findData("viridis")))
+    assert dialog.convert_and_open()
+    _flush()
+
+    gap = window._current_gap_row_mask()
+    middle = (window.freqs > 81.0) & (window.freqs < 99.0)
+    assert gap is not None and gap[middle].all() and not gap[~middle & (window.freqs > 101.0)].any()
+    window.apply_background_subtraction(method="median")
+    assert np.isfinite(window.noise_reduced_data[~gap]).all()
+
+
+# --- what is off for such data ------------------------------------------------
+
+
+def test_the_unit_is_the_images_own_and_db_is_off(imported):
+    assert imported._intensity_unit_label() == "sfu"
+    assert not imported.units_db_radio.isEnabled()
+
+    imported.set_units_mode(True)
+    assert not imported.use_db and imported._intensity_unit_label() == "sfu"
+
+    imported.apply_background_subtraction(method="plotutil")
+    assert imported._background_applied_method == "median"
+    assert imported._intensity_unit_label() == "sfu"
+    assert "[sfu]" in imported._colorbar_label_text
+
+
+def test_a_receiver_file_gets_its_units_back(imported, tmp_path):
+    path = write_test_callisto_fit(
+        tmp_path / "REAL_20200102_061500_01.fit",
+        data=np.arange(12, dtype=np.uint8).reshape(3, 4),
+        freqs=np.array([60.0, 50.0, 40.0]),
+        time=np.array([0.0, 225.0, 450.0, 675.0]),
+        date_obs="2020/01/02",
+        time_obs="06:15:00",
+    )
+    assert "read from the image" in imported.windowTitle()
+    imported.open_fits_paths([str(path)])
+    _flush()
+
+    assert imported._image_source is None and imported._image_picks() is None
+    assert "image" not in imported.windowTitle()
+    assert imported.units_db_radio.isEnabled()
+    assert imported._intensity_unit_label() == "Digits"
+
+
+def test_archive_stepping_is_off_and_says_why(imported):
+    assert imported._timeline_state() is None
+    imported._refresh_timeline_panel()
+    assert "read from an image" in imported.timeline_status_label.text()
+
+
+def test_the_reports_name_the_image(imported):
+    report = imported._build_project_report_input()
+
+    assert report.data_source["image"]["Image file"] == NAME
+    assert report.data_source["image"]["Intensity unit"] == "sfu"
+    assert len(report.data_source["image"]["Image SHA-256"]) == 64
+
+
+def test_the_pdf_report_has_a_part_about_the_image(imported, tmp_path, monkeypatch):
+    from src.backend.session import project_report
+
+    titles, original = [], project_report._section
+    monkeypatch.setattr(project_report, "_section", lambda s, r, st, title: titles.append(title) or original(s, r, st, title))
+    path = tmp_path / "report.pdf"
+    project_report.generate_project_report_pdf(str(path), imported._build_project_report_input())
+
+    assert path.read_bytes().startswith(b"%PDF")
+    assert "Read From an Image" in titles
+
+
+@pytest.mark.parametrize("view", [None, {"visual": {"use_db": True}, "_include_visual": True}])
+def test_a_batch_draws_an_image_file_in_its_own_unit(imported, tmp_path, monkeypatch, view):
+    labels, original = [], Colorbar.set_label
+    monkeypatch.setattr(Colorbar, "set_label", lambda bar, text, *a, **k: labels.append(text) or original(bar, text, *a, **k))
+    payloads = []
+    out = tmp_path / "png"
+    out.mkdir()
+    worker = BatchProcessWorker(str(tmp_path), str(out), background_method="median", view_config=view)
+    worker.finished.connect(payloads.append)
+    worker.run()
+
+    assert (payloads[0]["succeeded"], payloads[0]["failed"]) == (1, 0)
+    assert labels[-1] == "Intensity [sfu]"
+
+
+def test_a_batch_refuses_median_db_for_an_image_file(imported, tmp_path):
+    payloads = []
+    out = tmp_path / "png"
+    out.mkdir()
+    worker = BatchProcessWorker(str(tmp_path), str(out), background_method="plotutil_median_db")
+    worker.finished.connect(payloads.append)
+    worker.run()
+
+    assert payloads[0]["succeeded"] == 0
+    assert payloads[0]["errors"][0]["error"] == im.IMAGE_HAS_NO_DB
+
+
+def test_export_keeps_fractions_and_forgets_the_clipping(imported, tmp_path, monkeypatch):
+    path = tmp_path / "export.fit"
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda _p, _t, _l, items, *_a: (items[0], True)))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(path), "")))
+
+    imported.export_to_fits()
+    np.testing.assert_allclose(fits.getdata(path), imported.raw_data)
+    assert im.describe_image_source(fits.getheader(path)).strong_value is not None
+
+    path.unlink()
+    imported.apply_background_subtraction(method="median")
+    imported.export_to_fits()
+    exported = im.describe_image_source(fits.getheader(path))
+    assert exported.unit == "sfu" and exported.strong_value is None
+
+
+def test_a_project_keeps_the_image_and_does_not_pass_it_on(imported, tmp_path, monkeypatch):
+    project = tmp_path / "image.efaproj"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(project), "")))
+    assert imported.save_project_as()
+
+    other = MainWindow(theme=None)
+    try:
+        assert other.open_project_path(str(project))
+        _flush()
+        assert other._image_source.file_name == NAME
+        assert not other.units_db_radio.isEnabled()
+        assert "read from the image" in other.windowTitle()
+    finally:
+        other._project_dirty = False
+        other.close()
+        other.deleteLater()
+
+
+def test_reset_all_forgets_the_image(imported):
+    title = imported.windowTitle().split(" — ")[0]
+    imported._project_dirty = False
+    imported.open_image_import()
+    imported.reset_all()
+    _flush()
+
+    assert imported._image_source is None
+    assert imported.windowTitle() == title
+    assert imported._image_import_dialog is None
+    assert imported.units_db_radio.isEnabled()
+
+
+def test_several_pictures_at_once_are_refused(window, messages, tmp_path):
+    first, second = (_picture(tmp_path / name)[0] for name in ("a.png", "b.png"))
+    assert not window.open_dropped_paths([first, second])
+    assert "one image" in messages[-1][1]
+    assert window._image_import_dialog is None
+
+
+# --- picking on such data -----------------------------------------------------
+
+
+class _Click:
+    """A left click on the spectrum, given in seconds and MHz."""
+
+    def __init__(self, dialog, seconds, mhz):
+        self._pos = dialog.plot_item.vb.mapViewToScene(pg.Point(seconds, mhz))
+
+    def scenePos(self):  # noqa: N802 (Qt naming)
+        return self._pos
+
+    def button(self):
+        return Qt.MouseButton.LeftButton
+
+
+@pytest.mark.parametrize(("peak", "frequency", "noted"), [(200.0, 50.0, False), (900.0, 51.5, True)])
+def test_a_click_snaps_only_where_the_picture_is_not_clipped(peak, frequency, noted):
+    _app()
+    data = lane(peak)
+    dialog = TypeIIBandSplittingDialog(data, FREQS, TIMES, "x_img.fit", display_unit="Relative")
+    try:
+        dialog.set_image_picks(ImagePicks(source(), data, FREQS, TIMES))
+        dialog.resize(1000, 700)
+        dialog.show()
+        _flush()
+        dialog.snap_check.setChecked(True)
+        dialog.add_points_button.setChecked(True)
+        for seconds in (20.0, 60.0, 100.0):
+            dialog._on_plot_clicked(_Click(dialog, seconds, 51.5))
+        assert [f for _t, f in dialog._band_points(dialog._active_band_key())] == pytest.approx([frequency] * 3, abs=0.1)
+        assert ("clipped" in dialog.warning_label.text()) is noted
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_the_analysis_windows_warn_about_clipped_and_fast_bursts():
+    clipped = ImagePicks(source(), lane(900.0), FREQS, TIMES)
+
+    notes = image_point_notes(clipped, [([10.0, 12.0, 14.0], [50.0, 50.0, 25.0])])
+
+    assert any("2 of 3" in note for note in notes)
+    assert any("Type III" in note for note in notes)
+    assert image_point_notes(clipped, [([10.0, 140.0], [30.0, 25.0])]) == []
+    assert image_point_notes(None, [([10.0, 12.0], [50.0, 50.0])]) == []

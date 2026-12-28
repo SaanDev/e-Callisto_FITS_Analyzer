@@ -26,20 +26,21 @@ use super::richdoc::{self, Doc};
 use super::type_ii_settings::{SettingsEvent, TypeIISettingsDialog};
 use super::{StatusLine, WindowEvent, status_bar};
 use crate::canvas::{CanvasEvent, ImageUpdate, PlotCanvas, Series, TextStyle};
+use crate::i18n::{self, Language, mark, shown, text, tr, trf, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Container, Geometry, IRect, Item, Layout, Policy, Size, WidgetSpec};
 use crate::ui::qt;
 
-const TITLE: &str = "Type II Band-splitting";
-const BANDS: [&str; 2] = ["Upper Band", "Lower Band"];
-const SPEEDS: [&str; 2] = ["Initial Shock Speed", "Average Shock Speed"];
+const TITLE: &str = mark("Type II Band-splitting");
+const BANDS: [&str; 2] = [mark("Upper Band"), mark("Lower Band")];
+const SPEEDS: [&str; 2] = [mark("Initial Shock Speed"), mark("Average Shock Speed")];
 /// `_ICON_BUTTON_SIZE` and `_ICON_SIZE`.
 const BUTTON: f32 = 52.0;
 const ICON: f32 = 40.0;
 const GRID_ALPHA: f64 = 0.25;
 /// Shown with results from before 3.4.0, which are kept as saved.
-const EARLIER_METHOD: &str = "Made with an earlier method. Calculate again to update them; B can change.";
+const EARLIER_METHOD: &str = mark("Made with an earlier method. Calculate again to update them; B can change.");
 
 /// `_detail_block`.
 fn detail_block(title: &str, value_html: &str, muted: bool) -> String {
@@ -174,6 +175,8 @@ pub struct TypeIIWindow {
     /// next handler that sets them.
     stale_fits: Option<Vec<String>>,
     stale_results: Option<(Vec<String>, Vec<String>)>,
+    /// The language the kept labels are in; in another one they are made anew.
+    stale_language: Language,
     bvr: bool,
     plot_style: TypeIIPlotStyle,
     current_style: TypeIIPlotStyle,
@@ -228,6 +231,7 @@ impl TypeIIWindow {
             blank_results: false,
             stale_fits: None,
             stale_results: None,
+            stale_language: i18n::active(),
             bvr: false,
             plot_style: TypeIIPlotStyle::default(),
             current_style: TypeIIPlotStyle::default(),
@@ -286,10 +290,6 @@ impl TypeIIWindow {
         } else {
             self.lower_fit = fit;
         }
-    }
-
-    fn band_text(&self) -> String {
-        BANDS[self.band].to_lowercase()
     }
 
     // ----------------------------------------------------------- session
@@ -453,7 +453,8 @@ impl TypeIIWindow {
         self.band_points_mut(band).push((x, y));
         self.invalidate_band(band);
         self.refresh_due = true;
-        self.status.show(format!("Added point to the {}.", self.band_text()), 2500);
+        self.status
+            .show([mark("Added point to the upper band."), mark("Added point to the lower band.")][self.band], 2500);
         self.emit_session_changed();
     }
 
@@ -465,7 +466,11 @@ impl TypeIIWindow {
         self.band_points_mut(band).pop();
         self.invalidate_band(band);
         self.refresh_due = true;
-        self.status.show(format!("Removed last point from the {}.", self.band_text()), 2500);
+        self.status.show(
+            [mark("Removed last point from the upper band."), mark("Removed last point from the lower band.")]
+                [self.band],
+            2500,
+        );
         self.emit_session_changed();
     }
 
@@ -477,7 +482,11 @@ impl TypeIIWindow {
         self.band_points_mut(band).clear();
         self.invalidate_band(band);
         self.refresh_due = true;
-        self.status.show(format!("Cleared all points from the {}.", self.band_text()), 2500);
+        self.status.show(
+            [mark("Cleared all points from the upper band."), mark("Cleared all points from the lower band.")]
+                [self.band],
+            2500,
+        );
         self.emit_session_changed();
     }
 
@@ -513,7 +522,7 @@ impl TypeIIWindow {
         }
         self.labels_updated(true, true);
         self.refresh_due = true;
-        self.status.show(format!("Fitted the {}.", self.band_text()), 2500);
+        self.status.show([mark("Fitted the upper band."), mark("Fitted the lower band.")][self.band], 2500);
         self.emit_session_changed();
     }
 
@@ -525,6 +534,7 @@ impl TypeIIWindow {
             // The upper fit may have been taken; nothing on show changes.
             self.stale_fits.get_or_insert(fits);
             self.stale_results.get_or_insert((averaging, plasma));
+            self.stale_language = i18n::active();
             self.status.show(e.clone(), 3500);
             return self.notice(NoticeKind::Warning, e);
         }
@@ -558,12 +568,14 @@ impl TypeIIWindow {
         }
         let inputs = self.inputs();
         if !Self::inputs_ready(&inputs) {
-            let m = "Run the usual analysis window first so the initial/average shock speeds, shock heights, and starting frequency are available.";
+            let m = mark(
+                "Run the usual analysis window first so the initial/average shock speeds, shock heights, and starting frequency are available.",
+            );
             self.status.show(m, 5000);
             return self.notice(NoticeKind::Information, m);
         }
         if self.selected_speed(&inputs).is_none() {
-            let m = "The selected analyzer shock speed is unavailable.";
+            let m = mark("The selected analyzer shock speed is unavailable.");
             self.status.show(m, 4000);
             return self.notice(NoticeKind::Information, m);
         }
@@ -595,20 +607,22 @@ impl TypeIIWindow {
     /// `_build_bvr_profile`.
     fn bvr_profile(&self) -> Result<BvrProfile, String> {
         if !self.fitted() {
-            return Err("Fit both bands before plotting B versus R.".into());
+            return Err(mark("Fit both bands before plotting B versus R.").into());
         }
         if self.earlier_method() {
-            return Err(
-                "These results were made with an earlier method. Calculate again before plotting B versus R.".into()
-            );
+            return Err(mark(
+                "These results were made with an earlier method. Calculate again before plotting B versus R.",
+            )
+            .into());
         }
         let inputs = self.inputs();
         if !Self::inputs_ready(&inputs) {
-            return Err(
-                "Run the usual Analyzer window first so the shock-speed and height references are available.".into()
-            );
+            return Err(mark(
+                "Run the usual Analyzer window first so the shock-speed and height references are available.",
+            )
+            .into());
         }
-        self.selected_speed(&inputs).ok_or("The selected analyzer shock speed is unavailable.")?;
+        self.selected_speed(&inputs).ok_or(mark("The selected analyzer shock speed is unavailable."))?;
         let done = self.evaluate();
         done.profile.ok_or(match done.results {
             Some(r) => r.warning,
@@ -637,7 +651,13 @@ impl TypeIIWindow {
     pub fn set_add_points(&mut self, on: bool) {
         self.add_points = on;
         if on {
-            self.status.show(format!("Click along the {} on the dynamic spectrum.", self.band_text()), 0);
+            self.status.show(
+                [
+                    mark("Click along the upper band on the dynamic spectrum."),
+                    mark("Click along the lower band on the dynamic spectrum."),
+                ][self.band],
+                0,
+            );
         } else {
             self.status.show("Point capture paused.", 0);
         }
@@ -734,7 +754,7 @@ impl TypeIIWindow {
         if self.bvr {
             match self.bvr_profile().and_then(|p| {
                 if p.heights_rs.len() < 2 || p.magnetic_field_g.len() < 2 {
-                    Err("B versus R plotting requires a valid magnetic-field profile.".to_owned())
+                    Err(mark("B versus R plotting requires a valid magnetic-field profile.").to_owned())
                 } else {
                     Ok(p)
                 }
@@ -837,11 +857,11 @@ impl TypeIIWindow {
     // ----------------------------------------------------------- the labels
 
     fn fit_labels(&self, band: usize) -> (String, String) {
-        let (name, symbol) = if band == 0 { ("Upper Fit", "u") } else { ("Lower Fit", "l") };
+        let (name, symbol) = if band == 0 { (tr("Upper Fit"), "u") } else { (tr("Lower Fit"), "l") };
         match self.band_fit(band) {
             None => (
-                detail_block(name, &format!("f<sub>{symbol}</sub>(t) not fitted"), true),
-                detail_block("Selected points", &self.band_points(band).len().to_string(), false),
+                detail_block(name, &trf!("f<sub>{band_symbol}</sub>(t) not fitted", band_symbol = symbol), true),
+                detail_block(tr("Selected points"), &self.band_points(band).len().to_string(), false),
             ),
             Some(f) => (
                 detail_block(
@@ -856,7 +876,7 @@ impl TypeIIWindow {
                 ),
                 detail_block("R<sup>2</sup>", &or_dash(fmt(f.fit.r2, 4, "")), false)
                     + &detail_block("RMSE", &or_dash(fmt(f.fit.rmse, 4, "")), false)
-                    + &detail_block("Selected points", &f.point_count.unwrap_or(0).to_string(), false),
+                    + &detail_block(tr("Selected points"), &f.point_count.unwrap_or(0).to_string(), false),
             ),
         }
     }
@@ -864,17 +884,20 @@ impl TypeIIWindow {
     fn input_labels(&self) -> Vec<String> {
         let i = self.inputs();
         let status = if Self::inputs_ready(&i) {
-            let loaded = "<span style='color:#2e7d32;'><b>Analyzer reference data loaded.</b></span>";
+            let loaded = tr("<span style='color:#2e7d32;'><b>Analyzer reference data loaded.</b></span>");
             match &i.other_session {
-                Some(name) => format!("{loaded}<br>From the session {}, which this event uses.", escape_html(name)),
+                Some(name) => {
+                    let from = trf!("From the session {name}, which this event uses.", name = escape_html(name));
+                    format!("{loaded}<br>{from}")
+                }
                 None => loaded.to_owned(),
             }
         } else {
-            "<span style='color:#b26a00;'><b>Analyzer input missing.</b></span><br>Run the usual Analyzer window first to populate the shock speeds, shock heights, and starting frequency.".to_owned()
+            tr("<span style='color:#b26a00;'><b>Analyzer input missing.</b></span><br>Run the usual Analyzer window first to populate the shock speeds, shock heights, and starting frequency.").to_owned()
         };
         vec![
             status,
-            detail_block("Newkirk model", &format!("{}-fold", i.fold), false),
+            detail_block(tr("Newkirk model"), &trf!("{fold}-fold", fold = i.fold), false),
             detail_block("f<sub>start</sub>", &or_dash(fmt(i.start_freq_mhz, 4, " MHz")), false),
             detail_block(
                 "\u{27e8}df/dt\u{27e9}",
@@ -901,7 +924,7 @@ impl TypeIIWindow {
             let interval = if self.blank_results { "[, ]".to_owned() } else { dash() };
             return (
                 vec![
-                    b("Averaging interval", interval),
+                    b(tr("Averaging interval"), interval),
                     b("t<sub>start</sub>", dash()),
                     b("f<sub>u</sub>(t<sub>start</sub>)", dash()) + &b("f<sub>l</sub>(t<sub>start</sub>)", dash()),
                     b("\u{27e8}f<sub>u</sub>\u{27e9}", dash()) + &b("\u{27e8}f<sub>l</sub>\u{27e9}", dash()),
@@ -927,15 +950,14 @@ impl TypeIIWindow {
             _ if v.is_nan() => dash(),
             _ => s(v, d, suffix),
         };
-        let warning = if self.earlier_method() {
-            [r.warning.trim(), EARLIER_METHOD].join(" ").trim().to_owned()
-        } else {
-            r.warning.trim().to_owned()
-        };
+        let mut warning = shown(r.warning.trim()).into_owned();
+        if self.earlier_method() {
+            warning = [&warning, tr(EARLIER_METHOD)].join(" ").trim().to_owned();
+        }
         (
             vec![
                 b(
-                    "Averaging interval",
+                    tr("Averaging interval"),
                     format!("[{}, {}]", fmt(Some(r.start_time_s), 4, " s"), fmt(Some(r.end_time_s), 4, " s")),
                 ),
                 b("t<sub>start</sub>", s(r.start_time_s, 4, " s")),
@@ -951,7 +973,7 @@ impl TypeIIWindow {
                 if warning.is_empty() {
                     String::new()
                 } else {
-                    format!("<span style='color:#b26a00;'><b>Warning:</b> {warning}</span>")
+                    trf!("<span style='color:#b26a00;'><b>Warning:</b> {warning}</span>", warning)
                 },
             ],
             vec![
@@ -973,12 +995,14 @@ impl TypeIIWindow {
 
     /// Every detail label, by panel: analyzer, fits, averaging, plasma.
     fn labels(&self) -> [Vec<String>; 4] {
-        let fits = self.stale_fits.clone().unwrap_or_else(|| {
+        let same_language = self.stale_language == i18n::active();
+        let fits = self.stale_fits.clone().filter(|_| same_language).unwrap_or_else(|| {
             let (uf, us) = self.fit_labels(0);
             let (lf, ls) = self.fit_labels(1);
             vec![uf, us, lf, ls]
         });
-        let (avg, plasma) = self.stale_results.clone().unwrap_or_else(|| self.result_labels());
+        let (avg, plasma) =
+            self.stale_results.clone().filter(|_| same_language).unwrap_or_else(|| self.result_labels());
         [self.input_labels(), fits, avg, plasma]
     }
 
@@ -1043,11 +1067,11 @@ impl TypeIIWindow {
             })
         };
         let controls = BoxLayout::v([0; 4], 8)
-            .widget(qt::label_spec(ui, "band_label", "Active Band:"))
-            .widget(qt::combo_spec(ui, "band", &BANDS))
-            .widget(qt::label_spec(ui, "speed_label", "Shock Speed:"))
-            .widget(qt::combo_spec(ui, "speed", &SPEEDS))
-            .widget(qt::button_spec(ui, "calculate", "Calculate", false));
+            .widget(qt::label_spec(ui, "band_label", tr("Active Band:")))
+            .widget(qt::combo_spec(ui, "band", &BANDS.map(tr)))
+            .widget(qt::label_spec(ui, "speed_label", tr("Shock Speed:")))
+            .widget(qt::combo_spec(ui, "speed", &SPEEDS.map(tr)))
+            .widget(qt::button_spec(ui, "calculate", tr("Calculate"), false));
         let mut root = BoxLayout::v([9; 4], 6).add(group("controls_group", controls.into()));
         for (k, labels) in self.labels().iter().enumerate() {
             let mut l = BoxLayout::v([10; 4], 6);
@@ -1172,7 +1196,7 @@ impl TypeIIWindow {
                 Color32::WHITE,
             );
         }
-        resp.on_hover_text(icon.label()).clicked()
+        resp.on_hover_text(tr(icon.label())).clicked()
     }
 
     /// The right-hand scroll area: a framed viewport in the palette's window
@@ -1226,18 +1250,18 @@ impl TypeIIWindow {
         child.set_clip_rect(viewport);
         let ui = &mut child;
 
-        qt::group_box(ui, rect("controls_group"), "Controls", p);
+        qt::group_box(ui, rect("controls_group"), tr("Controls"), p);
         for (id, title) in GROUP_IDS.iter().zip(GROUP_TITLES) {
-            qt::group_box(ui, rect(id), title, p);
+            qt::group_box(ui, rect(id), tr(title), p);
         }
-        qt::label(ui, rect("band_label"), "Active Band:", p.text);
-        let bands: Vec<String> = BANDS.iter().map(|s| (*s).to_owned()).collect();
+        qt::label(ui, rect("band_label"), tr("Active Band:"), p.text);
+        let bands: Vec<String> = BANDS.iter().map(|s| tr(s).to_owned()).collect();
         if let Some(i) = qt::combo(ui, rect("band"), Id::new("t2_band"), &bands, Some(self.band), "", true, p) {
             self.set_band(i);
         }
-        qt::label(ui, rect("speed_label"), "Shock Speed:", p.text);
+        qt::label(ui, rect("speed_label"), tr("Shock Speed:"), p.text);
         let inputs_ready = Self::inputs_ready(&self.inputs());
-        let speeds: Vec<String> = SPEEDS.iter().map(|s| (*s).to_owned()).collect();
+        let speeds: Vec<String> = SPEEDS.iter().map(|s| tr(s).to_owned()).collect();
         if let Some(i) =
             qt::combo(ui, rect("speed"), Id::new("t2_speed"), &speeds, Some(self.speed), "", inputs_ready, p)
             && i != self.speed
@@ -1245,7 +1269,7 @@ impl TypeIIWindow {
             self.set_speed(i);
         }
         let fits = self.upper_fit.is_some() && self.lower_fit.is_some();
-        if qt::button(ui, rect("calculate"), Id::new("t2_calculate"), "Calculate", false, fits && inputs_ready, p)
+        if qt::button(ui, rect("calculate"), Id::new("t2_calculate"), tr("Calculate"), false, fits && inputs_ready, p)
             .clicked()
         {
             self.calculate();
@@ -1283,7 +1307,7 @@ impl TypeIIWindow {
                 self.notices.push(Notice {
                     kind: NoticeKind::Information,
                     title: "Export Complete".into(),
-                    text: format!("Plot saved:\n{}", path.display()),
+                    text: text!("Plot saved:\n{file_path}", file_path = path.display().to_string()),
                 });
                 self.status.show("Export successful!", 3000);
             }
@@ -1291,7 +1315,7 @@ impl TypeIIWindow {
                 self.notices.push(Notice {
                     kind: NoticeKind::Critical,
                     title: "Export Failed".into(),
-                    text: format!("Could not save file:\n{e}"),
+                    text: text!("Could not save file:\n{error}", error = word(e.to_string())),
                 });
                 self.status.show("Export failed!", 3000);
             }
@@ -1323,7 +1347,7 @@ impl TypeIIWindow {
         if self.bvr {
             let p = self.bvr_profile()?;
             if p.heights_rs.len() < 2 || p.magnetic_field_g.len() < 2 {
-                return Err("B versus R plotting requires a valid magnetic-field profile.".into());
+                return Err(mark("B versus R plotting requires a valid magnetic-field profile.").into());
             }
             let (xs, ys) = bvr_fit_curve(&p);
             let title = format!("{}_Magnetic_Field_vs_Shock_Height", self.filename);
@@ -1384,8 +1408,12 @@ impl TypeIIWindow {
 }
 
 const GROUP_IDS: [&str; 4] = ["analyzer_group", "fits_group", "averaging_group", "plasma_group"];
-const GROUP_TITLES: [&str; 4] =
-    ["Analyzer Reference", "Fitted Bands", "Averaged Band-Splitting Quantities", "Plasma Parameters"];
+const GROUP_TITLES: [&str; 4] = [
+    mark("Analyzer Reference"),
+    mark("Fitted Bands"),
+    mark("Averaged Band-Splitting Quantities"),
+    mark("Plasma Parameters"),
+];
 
 fn icon_id(icon: BandIcon) -> &'static str {
     match icon {

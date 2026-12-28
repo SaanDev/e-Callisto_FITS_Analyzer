@@ -760,6 +760,11 @@ def db_scale_for_header(header: Any, default: float) -> float:
 
 def linear_unit_for_header(header: Any, default: str = "Digits") -> str:
     """The name of the raw intensity unit for whatever wrote ``header``."""
+    from src.backend.radio.image_spectrum import describe_image_source
+
+    image = describe_image_source(header)
+    if image is not None:
+        return image.unit
     return "Counts" if is_artemis_header(header) else str(default)
 
 

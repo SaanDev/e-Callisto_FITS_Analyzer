@@ -230,10 +230,10 @@ def test_are_time_combinable_true(monkeypatch):
     data = np.zeros((2, 2))
     times = np.array([0.0, 1.0])
 
-    def fake_load(_):
-        return data, freqs, times
+    def fake_load(_path, **_options):
+        return fits_io.FitsLoadResult(data, freqs, times, fits.Header())
 
-    monkeypatch.setattr(burst_processor, "load_fits", fake_load)
+    monkeypatch.setattr(burst_processor, "load_callisto_fits", fake_load)
 
     f1 = "STAT_20240101_120000_A.fit"
     f2 = "STAT_20240101_121500_A.fit"
@@ -246,10 +246,10 @@ def test_are_time_combinable_true_across_midnight(monkeypatch):
     data = np.zeros((2, 2))
     times = np.array([0.0, 1.0])
 
-    def fake_load(_):
-        return data, freqs, times
+    def fake_load(_path, **_options):
+        return fits_io.FitsLoadResult(data, freqs, times, fits.Header())
 
-    monkeypatch.setattr(burst_processor, "load_fits", fake_load)
+    monkeypatch.setattr(burst_processor, "load_callisto_fits", fake_load)
 
     f1 = "STAT_20240331_235500_A.fit"
     f2 = "STAT_20240401_001100_A.fit"

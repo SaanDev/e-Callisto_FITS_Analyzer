@@ -4,6 +4,7 @@
 //! disabled button turned into `QCommonStyle::generatedIconPixmap`'s
 //! disabled image over the palette's window colour.
 
+use crate::i18n::mark;
 use egui::{Color32, ColorImage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -44,14 +45,14 @@ impl BandIcon {
     /// The button's tool tip and accessible name.
     pub fn label(self) -> &'static str {
         match self {
-            BandIcon::AddPoints => "Add Points",
-            BandIcon::Undo => "Undo Last Point",
-            BandIcon::Clear => "Clear Active Band",
-            BandIcon::FitActive => "Fit Active Band",
-            BandIcon::FitBoth => "Fit Both Bands",
-            BandIcon::SavePlot => "Save Plot",
+            BandIcon::AddPoints => mark("Add Points"),
+            BandIcon::Undo => mark("Undo Last Point"),
+            BandIcon::Clear => mark("Clear Active Band"),
+            BandIcon::FitActive => mark("Fit Active Band"),
+            BandIcon::FitBoth => mark("Fit Both Bands"),
+            BandIcon::SavePlot => mark("Save Plot"),
             BandIcon::Bvr => "BvR",
-            BandIcon::Settings => "Settings",
+            BandIcon::Settings => mark("Settings"),
         }
     }
 

@@ -216,6 +216,8 @@ pub struct GridOptions {
     /// The locked display range's times, when one is locked.
     pub time_range: Option<(f64, f64)>,
     pub use_db: bool,
+    /// `comparison_unit` when it is not dB.
+    pub linear_unit: String,
     pub cmap: String,
     /// `COLOR_SCALE_PER_STATION`: a colour bar beside every panel.
     pub per_station: bool,
@@ -242,7 +244,7 @@ pub fn comparison_grid_figure(payloads: &[PanelPayload], o: &GridOptions) -> Fig
     let right = if o.per_station { 0.89 } else { 0.865 };
     let (bottoms, tops, lefts, rights) = grid_positions([0.075, 0.08, right, 0.84], rows, cols, 0.28, 0.48, &[], &[]);
     let cmap = comparison_colormap(&o.cmap);
-    let unit = if o.use_db { "Intensity [dB]" } else { "Intensity [Digits]" };
+    let unit = format!("Intensity [{}]", if o.use_db { "dB" } else { o.linear_unit.as_str() });
     let mut axes = Vec::new();
     let mut bars = Vec::new();
     for (i, (p, ext)) in payloads.iter().zip(&extents).enumerate() {
@@ -291,7 +293,7 @@ pub fn comparison_grid_figure(payloads: &[PanelPayload], o: &GridOptions) -> Fig
                 Some(aspect),
                 colorbar_image(&cmap, p.levels.0, p.levels.1),
                 BLACK,
-                Label::new(unit, 8.0, BLACK),
+                Label::new(unit.as_str(), 8.0, BLACK),
                 7.0,
             ));
         }
@@ -300,7 +302,7 @@ pub fn comparison_grid_figure(payloads: &[PanelPayload], o: &GridOptions) -> Fig
         && let Some(first) = payloads.first()
     {
         let image = colorbar_image(&cmap, first.levels.0, first.levels.1);
-        bars.push(colorbar_axes([0.905, 0.16, 0.018, 0.66], None, image, BLACK, Label::new(unit, 9.0, BLACK), 8.0));
+        bars.push(colorbar_axes([0.905, 0.16, 0.018, 0.66], None, image, BLACK, Label::new(unit.as_str(), 9.0, BLACK), 8.0));
     }
     axes.extend(bars);
     let suptitle = FigText {

@@ -16,6 +16,7 @@ use egui::{Area, CornerRadius, Id, Order, Pos2, Rect, Sense, Shape, Stroke, Ui, 
 
 use super::widgets::{self, Arrow};
 use crate::fonts::Weight;
+use crate::i18n::{self, Language, tr};
 use crate::menus::{Command, Item, Menu};
 use crate::theme::Palette;
 
@@ -35,6 +36,8 @@ const CHECK_COL: f32 = 18.0;
 const CHECK_TEXT_SHIFT: f32 = 14.0;
 const SHORTCUT_GAP: f32 = 12.0;
 const BASE_WIDTH: f32 = 41.0;
+/// Between a submenu's name and its arrow, in the languages other than English.
+const ARROW_ROOM: f32 = 14.0;
 
 #[derive(Default)]
 pub struct MenuBarState {
@@ -81,8 +84,9 @@ pub fn show(ui: &mut Ui, rect: Rect, menus: &[Menu], st: &mut MenuBarState, comm
     let mut x = rect.left() + BAR_X;
     let mut popup_anchor = None;
     for (i, menu) in menus.iter().enumerate() {
+        let title = tr(menu.title);
         // Qt measures text in whole pixels.
-        let w = widgets::text_width(ui, menu.title, 12.0, Weight::Regular).ceil() + 2.0 * BAR_ITEM_PAD;
+        let w = widgets::text_width(ui, title, 12.0, Weight::Regular).ceil() + 2.0 * BAR_ITEM_PAD;
         let item = Rect::from_min_size(pos2(x, rect.top() + BAR_ITEM_Y), vec2(w, BAR_ITEM_H));
         let resp = ui.interact(item, Id::new(("menubar", i)), Sense::click());
         let open = st.open.first() == Some(&i);
@@ -98,7 +102,7 @@ pub fn show(ui: &mut Ui, rect: Rect, menus: &[Menu], st: &mut MenuBarState, comm
         if open || resp.hovered() {
             ui.painter().rect_filled(item, CornerRadius::same(7), p.hover);
         }
-        widgets::text_center(ui, item.center(), menu.title, 12.0, Weight::Regular, p.text);
+        widgets::text_center(ui, item.center(), title, 12.0, Weight::Regular, p.text);
         if st.open.first() == Some(&i) {
             popup_anchor = Some(item.left_bottom());
         }
@@ -157,7 +161,8 @@ pub fn popup_size(ui: &Ui, items: &[Item]) -> egui::Vec2 {
     for item in items {
         match item {
             Item::Separator => height += SEPARATOR_H,
-            Item::Action { label, shortcut, checked, .. } => {
+            Item::Action { shortcut, checked, .. } => {
+                let label = item.shown_label();
                 max_text = max_text.max(width(label));
                 if let Some(s) = shortcut {
                     max_shortcut = max_shortcut.max(width(s));
@@ -166,8 +171,12 @@ pub fn popup_size(ui: &Ui, items: &[Item]) -> egui::Vec2 {
                 checkable |= checked.is_some();
                 height += ITEM_H;
             }
-            Item::Submenu { label, .. } => {
-                max_text = max_text.max(width(label));
+            Item::Submenu { .. } => {
+                // The full app leaves no room for the arrow, so its longest
+                // English names touch it; the longer ones of other languages
+                // would lie under it.
+                let arrow = if i18n::active() == Language::English { 0.0 } else { ARROW_ROOM };
+                max_text = max_text.max(width(item.shown_label()) + arrow);
                 height += ITEM_H;
             }
         }
@@ -237,11 +246,11 @@ fn popup(
                 }
                 let cy = r.center().y;
                 match item {
-                    Item::Action { label, shortcut, checked, command, .. } => {
+                    Item::Action { shortcut, checked, command, .. } => {
                         if *checked == Some(true) {
                             check_mark(ui, pos2(r.left() + 7.0, cy + 1.0), p);
                         }
-                        widgets::text_left(ui, text_x, cy, label, 12.0, Weight::Regular, p.text);
+                        widgets::text_left(ui, text_x, cy, item.shown_label(), 12.0, Weight::Regular, p.text);
                         if let Some(s) = shortcut {
                             widgets::text_left(ui, shortcut_x, cy, s, 12.0, Weight::Regular, p.text);
                         }
@@ -253,8 +262,8 @@ fn popup(
                             outcome.closed = true;
                         }
                     }
-                    Item::Submenu { label, .. } => {
-                        widgets::text_left(ui, text_x, cy, label, 12.0, Weight::Regular, p.text);
+                    Item::Submenu { .. } => {
+                        widgets::text_left(ui, text_x, cy, item.shown_label(), 12.0, Weight::Regular, p.text);
                         let arrow_color = p.text.gamma_multiply(0.7);
                         widgets::arrow(ui, pos2(item_right - 16.5, cy), Arrow::Right, 3.0, 1.75, arrow_color);
                         if resp.hovered() || resp.clicked() {

@@ -13,6 +13,7 @@ use crate::radio::batch::{format_ut_tick, strip_fit_suffix};
 use crate::radio::combine::{CombineOptions, CombineType, Combined, group_combinable_paths};
 use crate::radio::fits_io::{extract_ut_start_sec, load_callisto_fits};
 use crate::radio::frequency_axis::{finite_data_limits, matplotlib_extent, pyqtgraph_extent};
+use crate::radio::image_source::{is_image_header, linear_unit_for_header};
 use crate::radio::processing::{Baseline, SubtractOptions, subtract_background_rows};
 
 /// `DEFAULT_DB_SCALE`: digits to dB for the comparison's dB units.
@@ -87,6 +88,19 @@ pub struct ComparisonDataset {
     pub sources: Vec<String>,
     pub combine_type: Option<CombineType>,
     pub warnings: Vec<String>,
+    /// `linear_unit_for_header`.
+    pub linear_unit: String,
+    /// Read from an image, which has no dB.
+    pub from_image: bool,
+}
+
+/// `comparison_unit`: the unit the panels share when they are not in dB.
+pub fn comparison_unit(datasets: &[ComparisonDataset]) -> &str {
+    match datasets {
+        [] => "Digits",
+        [first, rest @ ..] if rest.iter().all(|d| d.linear_unit == first.linear_unit) => &first.linear_unit,
+        _ => "mixed units",
+    }
 }
 
 /// `_date_label_from_path`: the first `YYYYMMDD` part of the name.
@@ -178,6 +192,8 @@ pub fn load_comparison_dataset(path: &str) -> Result<ComparisonDataset, String> 
         warnings.push("Missing TIME-OBS; UT alignment unavailable for this file.".into());
     }
     Ok(ComparisonDataset {
+        linear_unit: linear_unit_for_header(&r.header0),
+        from_image: is_image_header(&r.header0),
         path: path.to_owned(),
         label: station_date_label(path, Some(&r.header0), &[]),
         data: Arc::new(r.data),
@@ -205,6 +221,8 @@ pub fn dataset_from_combined(c: Combined) -> ComparisonDataset {
         }
     }
     ComparisonDataset {
+        linear_unit: linear_unit_for_header(&c.header0),
+        from_image: is_image_header(&c.header0),
         path: c.filename,
         label,
         data: Arc::new(c.data),

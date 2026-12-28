@@ -36,7 +36,7 @@ v3.4.0-beta is a test release of v3.4.0, released with **e-CALLISTO FITS Analyze
 - The band-splitting window zooms while you pick points, shows UT times, and takes your own titles and axis labels. Section 13 below describes it all.
 
 ### Changed since the beta
-The next version has a simpler band-splitting window with automatic or manual fitting, results for both the initial and the average shock speed, and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Calculate**. It can compare the results of all five density models, measure how much they depend on the picked points, and draw the radio shock and the CME on one height graph (**Analysis → Shock and CME Heights**). Its windows are also available in **Spanish and German** (**View → Language**), both as a beta. See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
+The next version has a simpler band-splitting window with automatic or manual fitting, results for both the initial and the average shock speed, and errors, and a more accurate magnetic field: **B can differ from earlier versions**, and saved results stay as they are until you press **Calculate**. It can compare the results of all five density models, measure how much they depend on the picked points, and draw the radio shock and the CME on one height graph (**Analysis → Shock and CME Heights**). It can also rebuild a spectrum from a picture of it (**File → Import from Image…**). Its windows, and those of Lite, are also available in **Spanish and German** (**View → Language**), both as a beta. See the [draft v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md).
 
 ### Linux packages for more distributions
 - Every Linux release now has a `.deb`, an `.rpm` and an **AppImage**, for x64 and arm64, of both the full app and Lite. The `.rpm` installs on Fedora, RHEL, Rocky Linux, AlmaLinux and openSUSE; the AppImage runs on any distribution without installing.
@@ -205,6 +205,7 @@ v3.1.0 also includes these archive, instrument, visualization and solar-image an
 ### Dynamic spectrum workflow
 - Load `.fit`, `.fits`, `.fit.gz`, and `.fits.gz` files, including datasets combined across time, frequency, or both dimensions. Drop files or a project onto the window, and reopen earlier work from **File → Recent Files** and **File → Recent Projects**.
 - Load ARTEMIS-IV (Thermopylae, Greece) `ARTLOOK` files directly: the hours-based UT time axis is converted on load, intensities are labelled and scaled as ADC counts with the ASG's own 58.51 counts/dB conversion, and the observation opens background subtracted because the receiver's channel gains span more than an order of magnitude.
+- Rebuild a spectrum from a picture of it, such as an archive quicklook or a figure in a paper, with **File → Import from Image…**, and analyse it like any other file (see section 2).
 - Extend a loaded dataset in place from the sidebar's **Timeline** section: fetch the previous or next observation from disk or the archive, time-combine it into the spectrum without leaving the plot, trim from either end, and undo any of it. Annotations, the ruler measurement and drift picks keep their place, and the active background subtraction and RFI cleaning are re-derived over the longer array.
 - Switch the frequency axis between **Linear** and **Log** from the sidebar's **Axis** section, with decade-anchored ticks labelled in MHz and identical behaviour in the software and hardware-accelerated renderers.
 - Download and analyze e-CALLISTO and Learmonth Station radio data, including Learmonth chunk conversion to FIT format for the main Analyzer, with e-CALLISTO files fetched from the e-CALLISTO or Astrodoncel server.
@@ -282,6 +283,21 @@ Other ways to open data:
 - **File → Recent Files:** reopens one of the last ten FITS selections. A combined set is one entry and is combined again when reopened; hover over an entry to see its files. An entry whose files are no longer available is removed from the list with a message. **Clear Recent Files** empties the list.
 
 If the current work has unsaved project changes, you are asked whether to save them first, as with **File → Open**.
+
+### Import a Spectrum from an Image
+
+For observations that exist only as a picture, choose **File → Import from Image…**, drop one PNG, JPG, GIF, TIFF or BMP on the main window, or paste a screenshot.
+
+1. **Plot Area:** check the box that the app draws round the data. **Add Band** joins bands drawn above each other; **Exclude Area** leaves out labels and insets.
+2. **Axes:** type the values of two ticks for each axis, as printed in the picture. The app finds the ticks but does not read the numbers. The frequency axis can be linear or logarithmic.
+3. **Intensity:** use the colour bar, the palette, a known colormap or the brightness. With two values from the colour bar the data have its unit; otherwise the intensity is relative, from 0 to 255.
+4. **Observation:** give the station and the date. Without a date, the GOES, CME and other event tools stay off.
+
+**Convert and Open** writes a FITS file beside the picture and opens it. **Save Layout…** keeps the settings for the next picture of the same kind.
+
+These files are marked as read from an image in the title, the header and the reports. dB, Median (dB) and archive stepping are off for them, and they cannot be combined with files from a receiver.
+
+**Limits.** Where a strong lane reaches the end of the colour scale, its true peak is lost, and shock speeds can be 10% off or more; the app warns about it. Drift rates of fast Type III bursts are approximate, because a 15 minute quicklook has about 0.7 s per pixel. Tilted scans are not corrected, and a PDF page must be saved as an image first. The [v3.4.0 notes](docs/release_notes/RELEASE_NOTES_v3.4.0.md) give the comparison with real FITS files.
 
 ---
 
@@ -393,7 +409,7 @@ Features:
 - **View → Save/Apply Display Range Preset...:** reuse the same visible window on later files
 - **View → Export/Import View Config...:** share display range, units, thresholds, colormap, and graph styling as `.efaview.json`
 - **View → Multi-Station Comparison...:** compare several station spectra in vertically stacked panels with shared time/frequency axes, UT or seconds alignment, shared/per-station/manual color scaling, automatic time-only, frequency-only, and time + frequency combined views, Modern-mode hardware rendering, Classic-mode Matplotlib rendering, and visible-view export as PNG/PDF/EPS/SVG/TIFF
-- **View → Language:** show the windows in English, Español (beta) or Deutsch (beta). Every open window changes at once and keeps its data and unsaved work. Plots, exported files, reports and the User Guide stay in English. No fluent speaker has checked the Spanish and German wording yet; **Report Wrong Wording…** in the same menu opens a report
+- **View → Language:** show the windows in English, Español (beta) or Deutsch (beta), in the full app and in Lite. Every open window changes at once and keeps its data and unsaved work. Plots, exported files, reports and the User Guide stay in English. No fluent speaker has checked the Spanish and German wording yet; **Report Wrong Wording…** in the same menu opens a report
 - Navigation works alongside noise reduction and colormap changes
 
 This allows precise inspection of fine spectral structures.

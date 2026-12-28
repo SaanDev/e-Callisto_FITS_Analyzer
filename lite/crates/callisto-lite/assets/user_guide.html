@@ -118,6 +118,10 @@ cache are kept.</li>
 <li><b>Multi-Station Comparison</b>: stack several station spectra in synchronized panels aligned by UT clock or
 seconds from file start, with shared, per-station, or manual color scaling, then export the view.</li>
 <li><b>Theme</b>: System, Light, or Dark.</li>
+<li><b>Language</b>: English, Espa&#241;ol (beta), or Deutsch (beta). Every open window changes at
+once and keeps its data and unsaved work; the choice is also used at the next start of the app. Plots,
+exported files, reports, and this guide stay in English. No fluent speaker has checked the Spanish and German
+wording yet; <b>Report Wrong Wording&#8230;</b> in the same menu opens a report.</li>
 </ul>
 
 <a name="menu-analysis"></a>
@@ -267,6 +271,7 @@ chunks to FIT, and imports them for the same workflow used with e-CALLISTO data.
 <table>
 <tr><th>Extension</th><th>Meaning</th></tr>
 <tr><td><code>.fit .fits .fit.gz .fits.gz</code></td><td>Radio spectra loaded by the analyzer. Upper-case suffixes (<code>.FITS</code>) open the same way.</td></tr>
+<tr><td><code>_img.fit</code></td><td>A FITS file that the full app made from a picture of a spectrum. Lite opens it with its own intensity unit; dB, Median (dB) and archive stepping are off, and it cannot be combined with files from a receiver. Lite does not warn when picked points lie where the picture is clipped, so measure such lanes in the full app.</td></tr>
 <tr><td><code>.efaproj</code></td><td>The project file, shared with the full e-CALLISTO FITS Analyzer: Lite opens its projects and keeps the parts it does not show. Of several named analysis sessions and band-splitting events, Lite shows the ones that were on show in the full app, and keeps the others.</td></tr>
 <tr><td><code>.efaview.json</code></td><td>Portable view configuration (range, units, thresholds, colormap, styling).</td></tr>
 </table>

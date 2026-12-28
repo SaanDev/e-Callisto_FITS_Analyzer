@@ -29,13 +29,15 @@ use callisto_core::radio::artemis;
 use callisto_core::radio::combine::{self, CombineOptions, CombineType, Combined, FrequencyRelation};
 use callisto_core::radio::fits_io::{self, extract_ut_start_sec};
 use callisto_core::radio::frequency_axis::{
-    finite_data_limits, frequency_edges, matplotlib_extent, percentile_data_limits, pyqtgraph_extent,
+    finite_data_limits, frequency_edges, invalid_row_mask, matplotlib_extent, percentile_data_limits, pyqtgraph_extent,
 };
+use callisto_core::radio::image_source::{ImageSource, describe_image_source, is_image_header};
 use callisto_core::radio::naming::basename;
 use callisto_core::radio::processing::{self, BackgroundMethod, PLOTUTIL_DB_SCALE};
 use callisto_core::radio::timeline::TimelineState;
 
 use crate::canvas::{CanvasEvent, ImageUpdate, PlotCanvas, TextStyle, View};
+use crate::i18n::{joined, mark, text, word};
 pub use display_range::{DisplayRange, DisplayRangePreset, DisplayRangeRequest, delete_preset, upsert_preset};
 pub use rfi::RfiConfig;
 pub use timeline::ProbeResult;
@@ -62,9 +64,9 @@ const NOISE_SMOOTH_DELAY: Duration = Duration::from_millis(12);
 
 /// `MainWindow.BACKGROUND_METHODS`, in menu order.
 pub const BACKGROUND_METHODS: [(BackgroundMethod, &str); 3] = [
-    (BackgroundMethod::Mean, "Mean"),
-    (BackgroundMethod::Median, "Median"),
-    (BackgroundMethod::PlotutilMedianDb, "Median (dB)"),
+    (BackgroundMethod::Mean, mark("Mean")),
+    (BackgroundMethod::Median, mark("Median")),
+    (BackgroundMethod::PlotutilMedianDb, mark("Median (dB)")),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -229,6 +231,8 @@ pub struct Session {
     pub freq_axis_log: bool,
     pub graph: GraphProps,
     artemis: Option<artemis::Calibration>,
+    /// Set for a file the full app made from an image: its own unit, no dB.
+    image: Option<ImageSource>,
 
     undo_stack: Vec<Entry>,
     redo_stack: Vec<Entry>,
@@ -316,6 +320,7 @@ impl Session {
             freq_axis_log: false,
             graph: GraphProps::default(),
             artemis: None,
+            image: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             home_view: None,
@@ -408,8 +413,11 @@ impl Session {
                 Ok(res) => {
                     let name = basename(path).to_owned();
                     let ut = extract_ut_start_sec(&res.header0);
+                    // The gaps between the bands of an image are empty rows in its file.
+                    let empty = is_image_header(&res.header0).then(|| invalid_row_mask(&res.data, None));
                     self.apply_loaded_dataset(
                         Dataset {
+                            gap_rows: empty.filter(|rows| rows.contains(&true)),
                             raw: Arc::new(res.data),
                             freqs: Arc::new(res.freqs),
                             time: Arc::new(res.time),
@@ -421,7 +429,6 @@ impl Session {
                             combined_mode: None,
                             combined_sources: Vec::new(),
                             combined_options: None,
-                            gap_rows: None,
                             frequency_step_mhz: None,
                         },
                         "Raw",
@@ -434,7 +441,7 @@ impl Session {
                     self.warn(
                         NoticeKind::Critical,
                         "Open FITS Failed",
-                        format!("Could not open the FITS file(s):\n{e}"),
+                        text!("Could not open the FITS file(s):\n{error}", error = word(e.to_string())),
                     );
                     false
                 }
@@ -446,9 +453,9 @@ impl Session {
                 self.warn(
                     NoticeKind::Warning,
                     "Invalid Combination Selection",
-                    format!(
-                        "{error}\n\nValid selections are consecutive time segments, distinct frequency bands at one \
-                         timestamp, or a complete consecutive timestamp × focus-code grid."
+                    text!(
+                        "{error_msg}\n\nValid selections are consecutive time segments, distinct frequency bands at one timestamp, or a complete consecutive timestamp × focus-code grid.",
+                        error_msg = word(error)
                     ),
                 );
                 return false;
@@ -463,7 +470,10 @@ impl Session {
                             self.warn(
                                 NoticeKind::Critical,
                                 "Frequency Combine Options",
-                                format!("Could not inspect frequency ranges before combining:\n{e}"),
+                                text!(
+                                    "Could not inspect frequency ranges before combining:\n{error}",
+                                    error = word(e.to_string())
+                                ),
                             );
                             return false;
                         }
@@ -494,7 +504,7 @@ impl Session {
         match combined {
             Ok(c) => {
                 self.load_combined_into_main(c);
-                self.show_message(format!("Loaded {} files (combined)", paths.len()), 5000);
+                self.show_message(text!("Loaded {count} files (combined)", count = paths.len()), 5000);
                 self.log_operation(format!("Loaded combined FITS set ({} files).", paths.len()));
                 self.opened.push(paths.to_vec());
                 true
@@ -503,7 +513,7 @@ impl Session {
                 self.warn(
                     NoticeKind::Critical,
                     "Combine Error",
-                    format!("An error occurred while combining files:\n{e}"),
+                    text!("An error occurred while combining files:\n{error}", error = word(e.to_string())),
                 );
                 false
             }
@@ -595,6 +605,12 @@ impl Session {
         if artemis_bg {
             self.show_message("ARTEMIS-IV — opened background subtracted", 8000);
         }
+        if let Some(image) = &self.image {
+            let line = format!("Read from the image {} (intensity unit {})", image.file_name, image.unit);
+            let message = text!("Read from the image {name}.", name = &image.file_name);
+            self.log_operation(line);
+            self.show_message(message, 8000);
+        }
         self.project_detached = true;
         self.mark_project_dirty();
     }
@@ -607,6 +623,23 @@ impl Session {
             .and_then(|d| d.header0.as_ref())
             .filter(|h| artemis::is_artemis_header(h))
             .map(|h| artemis::artemis_calibration(&artemis::artemis_receiver(h)));
+        self.image = self.data.as_ref().and_then(|d| d.header0.as_ref()).and_then(describe_image_source);
+        self.drop_db_of_images();
+    }
+
+    /// dB belongs to a receiver; an image has none behind it.
+    pub fn db_available(&self) -> bool {
+        self.image.is_none()
+    }
+
+    /// Neither the switch, a preset, a view nor a project gives an image dB.
+    fn drop_db_of_images(&mut self) {
+        if !self.db_available() {
+            self.use_db = false;
+            if self.background_method == BackgroundMethod::PlotutilMedianDb {
+                self.background_method = BackgroundMethod::Median;
+            }
+        }
     }
 
     /// `_reset_runtime_state_for_loaded_data`.
@@ -682,7 +715,7 @@ impl Session {
             return true;
         }
         if std::mem::take(&mut self.loaded_message_due) && self.has_data() {
-            let text = format!("Loaded: {}", self.filename());
+            let text = text!("Loaded: {filename}", filename = self.filename());
             self.show_message(text, 5000);
             return true;
         }
@@ -808,11 +841,15 @@ impl Session {
 
     // ------------------------------------------------------------- units
 
-    pub fn intensity_linear_unit(&self) -> &'static str {
-        if self.artemis.is_some() { "Counts" } else { "Digits" }
+    pub fn intensity_linear_unit(&self) -> &str {
+        match &self.image {
+            Some(image) => &image.unit,
+            None if self.artemis.is_some() => "Counts",
+            None => "Digits",
+        }
     }
 
-    pub fn intensity_unit_label(&self) -> &'static str {
+    pub fn intensity_unit_label(&self) -> &str {
         if self.use_db || self.background_product_is_db() { "dB" } else { self.intensity_linear_unit() }
     }
 
@@ -835,6 +872,7 @@ impl Session {
     /// `set_units_mode`.
     pub fn set_units_mode(&mut self, use_db: bool) {
         self.use_db = use_db;
+        self.drop_db_of_images();
         if self.has_data() {
             let title = self.current_plot_type.clone();
             self.plot_data(&title, PlotView::Keep);
@@ -1129,7 +1167,13 @@ impl Session {
         let title = self.current_plot_type.clone();
         self.plot_data(&title, PlotView::Keep);
         self.show_message(
-            format!("Applied {RAW_FITS_PRESET_NAME}: {low:.2} to {high:.2} {}.", self.intensity_linear_unit()),
+            text!(
+                "Applied {preset}: {low:.2f} to {high:.2f} {unit}.",
+                preset = RAW_FITS_PRESET_NAME,
+                low = format!("{low:.2}"),
+                high = format!("{high:.2}"),
+                unit = self.intensity_linear_unit()
+            ),
             4000,
         );
     }
@@ -1171,6 +1215,7 @@ impl Session {
 
     pub fn set_background_method(&mut self, method: BackgroundMethod) {
         self.background_method = method;
+        self.drop_db_of_images();
     }
 
     /// `apply_background_subtraction`.
@@ -1197,26 +1242,27 @@ impl Session {
         self.plot_data("Background Subtracted", PlotView::Keep);
         let label = background_method_label(mode);
         self.log_operation(format!("Subtracted the background from the raw data ({label})."));
-        self.show_message(format!("Background subtracted ({label})."), 3000);
+        self.show_message(text!("Background subtracted ({label}).", label = word(label)), 3000);
         true
     }
 
     /// The sidebar's status line under Subtract Background.
     pub fn background_status(&self) -> String {
         if !self.has_data() {
-            return "Load a FITS file to subtract its background.".into();
+            return mark("Load a FITS file to subtract its background.").into();
         }
         let plot_type = normalize_plot_type(&self.current_plot_type);
         match (self.background_applied, self.noise_reduced.is_some()) {
             (Some(m), true) => {
-                let mut text = format!("Applied: {}", background_method_label(m));
+                let applied = text!("Applied: {method}", method = word(background_method_label(m)));
                 if plot_type != "Raw" && plot_type != "Background Subtracted" {
-                    text.push_str(&format!(" · {plot_type}"));
+                    joined(" · ", [applied, plot_type])
+                } else {
+                    applied
                 }
-                text
             }
-            (_, true) => format!("Not applied — showing {plot_type}."),
-            _ => "Not applied — showing the raw data.".into(),
+            (_, true) => text!("Not applied — showing {plot}.", plot = word(plot_type)),
+            _ => mark("Not applied — showing the raw data.").into(),
         }
     }
 
@@ -1241,20 +1287,21 @@ impl Session {
         match &self.timeline {
             Some(state) => {
                 let count = state.segments.len();
-                let noun = if count == 1 { "observation" } else { "observations" };
-                format!(
-                    "{} · {}–{} · {count} {noun}",
-                    state.station,
-                    state.start().format("%H:%M"),
-                    state.stop().format("%H:%M")
-                )
+                let span =
+                    format!("{} · {}–{}", state.station, state.start().format("%H:%M"), state.stop().format("%H:%M"));
+                let count =
+                    if count == 1 { text!("{count} observation", count) } else { text!("{count} observations", count) };
+                joined(" · ", [span, count])
             }
-            None if !self.has_data() => "Load a CALLISTO file to step through the archive.".into(),
-            None if self.artemis.is_some() => {
-                "Archive stepping is e-CALLISTO only — this ARTEMIS-IV observation already covers its full time range."
-                    .into()
+            None if !self.has_data() => mark("Load a CALLISTO file to step through the archive.").into(),
+            None if self.image.is_some() => {
+                mark("Archive stepping is off because this spectrum was read from an image.").into()
             }
-            None => "This dataset's source files are not available for stepping.".into(),
+            None if self.artemis.is_some() => mark(
+                "Archive stepping is e-CALLISTO only — this ARTEMIS-IV observation already covers its full time range.",
+            )
+            .into(),
+            None => mark("This dataset's source files are not available for stepping.").into(),
         }
     }
 
@@ -1282,7 +1329,11 @@ impl Session {
         let name = d.filename.as_str();
         let stem = Path::new(name).file_stem().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).unwrap_or("fits");
         let default_name = format!("{stem}_header.txt");
-        let title = if name.is_empty() { "FITS Header".to_owned() } else { format!("FITS Header — {name}") };
+        let title = if name.is_empty() {
+            mark("FITS Header").to_owned()
+        } else {
+            text!("FITS Header — {filename}", filename = name)
+        };
         // An ARTEMIS-IV preamble, then the cards verbatim.
         let preamble = artemis::artemis_header_report(&header, &[]);
         Some((title, default_name, format!("{preamble}{}", header.to_text())))
@@ -1522,7 +1573,8 @@ impl Session {
     }
 
     fn step_history(&mut self, undo: bool) {
-        let (label, empty) = if undo { ("Undo", "Nothing to undo") } else { ("Redo", "Nothing to redo") };
+        let (label, empty) =
+            if undo { (mark("Undo"), mark("Nothing to undo")) } else { (mark("Redo"), mark("Nothing to redo")) };
         let entry = if undo { self.undo_stack.pop() } else { self.redo_stack.pop() };
         let Some(entry) = entry else {
             self.show_message(empty, 2000);
@@ -1659,6 +1711,7 @@ impl Session {
         self.canvas.set_navigation_locked(false);
         self.data = None;
         self.artemis = None;
+        self.image = None;
         self.current_plot_type = "Raw".into();
         self.home_view = None;
         self.log.clear();
@@ -1783,6 +1836,8 @@ fn py_fixed2(v: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use callisto_core::fits::HeaderValue;
+
     use super::*;
 
     /// A sample observation from `lite/parity/fixtures`. That folder is
@@ -1836,6 +1891,74 @@ mod tests {
         assert_eq!(s.current_plot_type, "Raw");
         s.reset_all();
         assert!(!s.has_data() && !s.can_undo());
+    }
+
+    /// A spectrum the full app read from an image: two bands with an empty row between them.
+    fn image_session() -> Session {
+        let mut h = Header::default();
+        h.set("DATE-OBS", HeaderValue::Str("2020-01-02".into()), "");
+        h.set("TIME-OBS", HeaderValue::Str("06:15:00.000".into()), "");
+        h.set("IMGDATA", HeaderValue::Bool(true), "");
+        h.set("IMGFILE", HeaderValue::Str("plot.gif".into()), "");
+        h.set("IMGCAL", HeaderValue::Bool(true), "");
+        h.set("BUNIT", HeaderValue::Str("dB".into()), "");
+        h.set("IMGMAX", HeaderValue::Float(15.0), "");
+        let mut data: Vec<f32> = (0..200).map(|v| v as f32 * 0.075).collect();
+        data[80..120].fill(f32::NAN);
+        let dir = std::env::temp_dir().join(format!("callisto-lite-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("DEMO_20200102_061500_img01.fit");
+        let e = callisto_core::radio::fits_export::FitsExport {
+            data: &Array2::new(5, 40, data),
+            freqs: &[80.0, 70.0, 60.0, 50.0, 40.0],
+            time: &(0..40).map(f64::from).collect::<Vec<_>>(),
+            header0: Some(&h),
+            plot_type: "Raw",
+            unit_label: "dB",
+            combined_mode: None,
+            combined_sources: &[],
+            source_path: None,
+            bitpix: -32,
+        };
+        callisto_core::radio::fits_export::export_fits(&path, &e).unwrap();
+        let mut s = Session::new();
+        s.use_db = true;
+        s.background_method = BackgroundMethod::PlotutilMedianDb;
+        assert!(s.open_fits_paths(&[path.to_string_lossy().into_owned()]));
+        s
+    }
+
+    #[test]
+    fn a_file_from_an_image_has_its_own_unit_and_no_stepping() {
+        let mut s = image_session();
+        assert!(!s.db_available() && !s.use_db);
+        assert_eq!((s.intensity_linear_unit(), s.intensity_unit_label()), ("dB", "dB"));
+        s.set_units_mode(true);
+        assert!(!s.use_db);
+        s.set_background_method(BackgroundMethod::PlotutilMedianDb);
+        assert_eq!(s.background_method, BackgroundMethod::Median);
+        assert!(s.timeline.is_none());
+        assert_eq!(s.timeline_status(), "Archive stepping is off because this spectrum was read from an image.");
+        let d = s.data.as_ref().unwrap();
+        assert_eq!(d.gap_rows.as_deref(), Some(&[false, false, true, false, false][..]));
+        assert!((d.raw.data[199] - 14.925).abs() < 1e-6);
+        assert!(s.apply_background_subtraction());
+        s.reset_all();
+        assert!(s.db_available());
+        assert_eq!(s.intensity_linear_unit(), "Digits");
+    }
+
+    #[test]
+    fn exporting_a_file_from_an_image_keeps_fractions() {
+        let mut s = image_session();
+        let source = s.fits_export_source().unwrap();
+        assert_eq!(s.recommended_bitpix(&source), -32);
+        let out = std::env::temp_dir().join(format!("callisto-lite-image-{}", std::process::id())).join("out.fit");
+        assert!(s.apply_background_subtraction());
+        s.export_fits(&out, -32).unwrap();
+        let back = fits_io::load_callisto_fits(&out).unwrap();
+        assert!(back.header0.get_f64("IMGMAX").is_none() && back.header0.get_bool("IMGDATA") == Some(true));
+        assert!(back.data.data.iter().any(|v| v.is_finite() && v.fract() != 0.0));
     }
 
     #[test]

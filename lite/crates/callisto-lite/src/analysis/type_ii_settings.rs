@@ -8,6 +8,7 @@ use egui::{Color32, Id, Rect, Ui, vec2};
 
 use crate::downloads::{at, lay_out};
 use crate::fonts::Weight;
+use crate::i18n::{mark, tr};
 use crate::theme::Palette;
 use crate::ui::color_dialog::ColorDialog;
 use crate::ui::qlayout::{BoxLayout, Container, FormLayout, Item, Layout, Policy, Size, WidgetSpec};
@@ -25,9 +26,16 @@ pub enum SettingsEvent {
 
 /// The three series groups: (title, key prefix, line label, marker label).
 const SERIES: [(&str, &str, &str); 3] = [
-    ("Upper Band", "Fit Line", "Picked Points"),
-    ("Lower Band", "Fit Line", "Picked Points"),
-    ("B vs R", "Fit Line", "Markers"),
+    (mark("Upper Band"), mark("Fit Line"), mark("Picked Points")),
+    (mark("Lower Band"), mark("Fit Line"), mark("Picked Points")),
+    (mark("B vs R"), mark("Fit Line"), mark("Markers")),
+];
+const LINE_COLOR_TITLES: [&str; 3] =
+    [mark("Choose Upper Band line color"), mark("Choose Lower Band line color"), mark("Choose B vs R line color")];
+const MARKER_COLOR_TITLES: [&str; 3] = [
+    mark("Choose Upper Band marker color"),
+    mark("Choose Lower Band marker color"),
+    mark("Choose B vs R marker color"),
 ];
 const SERIES_IDS: [[&str; 6]; 3] = [
     ["u_line_label", "u_line_color", "u_width_tag", "u_width", "u_marker_label", "u_marker_color"],
@@ -204,22 +212,22 @@ impl TypeIISettingsDialog {
                 prefix[0],
                 BoxLayout::h([0; 4], 8)
                     .widget(qt::spin_spec(ui, prefix[1], "48"))
-                    .widget(Self::check_spec(ui, prefix[2], "Bold"))
-                    .widget(Self::check_spec(ui, prefix[3], "Italic")),
+                    .widget(Self::check_spec(ui, prefix[2], tr("Bold")))
+                    .widget(Self::check_spec(ui, prefix[3], tr("Italic"))),
             )
         };
         let text = FormLayout::new([10; 4], 8, 8)
-            .row(qt::label_spec(ui, "family_label", "Font Family"), Item::Widget(qt::combo_len_spec("family", 10)))
+            .row(qt::label_spec(ui, "family_label", tr("Font Family")), Item::Widget(qt::combo_len_spec("family", 10)))
             .row(
-                qt::label_spec(ui, "title_label", "Title"),
+                qt::label_spec(ui, "title_label", tr("Title")),
                 font_row(["title_row", "title_px", "title_bold", "title_italic"]),
             )
             .row(
-                qt::label_spec(ui, "axis_label", "Axis Labels"),
+                qt::label_spec(ui, "axis_label", tr("Axis Labels")),
                 font_row(["axis_row", "axis_px", "axis_bold", "axis_italic"]),
             )
             .row(
-                qt::label_spec(ui, "tick_label", "Tick Labels"),
+                qt::label_spec(ui, "tick_label", tr("Tick Labels")),
                 font_row(["tick_row", "tick_px", "tick_bold", "tick_italic"]),
             );
         let mut root = BoxLayout::v([14; 4], 10).add(group("text_group", text.into()));
@@ -228,22 +236,22 @@ impl TypeIISettingsDialog {
             let s = &self.series[i];
             let form = FormLayout::new([10; 4], 8, 8)
                 .row(
-                    qt::label_spec(ui, ids[0], line_label),
+                    qt::label_spec(ui, ids[0], tr(line_label)),
                     holder(
                         HOLDER_IDS[i][0],
                         BoxLayout::h([0; 4], 8)
                             .widget(Self::color_spec(ui, ids[1], &s.line_color))
-                            .widget(qt::label_spec(ui, ids[2], "Width"))
+                            .widget(qt::label_spec(ui, ids[2], tr("Width")))
                             .widget(qt::spin_spec(ui, ids[3], "12")),
                     ),
                 )
                 .row(
-                    qt::label_spec(ui, ids[4], marker_label),
+                    qt::label_spec(ui, ids[4], tr(marker_label)),
                     holder(
                         HOLDER_IDS[i][1],
                         BoxLayout::h([0; 4], 8)
                             .widget(Self::color_spec(ui, ids[5], &s.marker_color))
-                            .widget(qt::label_spec(ui, SIZE_IDS[i][0], "Size"))
+                            .widget(qt::label_spec(ui, SIZE_IDS[i][0], tr("Size")))
                             .widget(qt::spin_spec(ui, SIZE_IDS[i][1], "32")),
                     ),
                 );
@@ -251,9 +259,9 @@ impl TypeIISettingsDialog {
         }
         let buttons = BoxLayout::h([0; 4], 10)
             .stretch(1)
-            .widget(qt::button_spec(ui, "apply", "Apply", false))
-            .widget(qt::button_spec(ui, "reset", "Reset to Defaults", false))
-            .widget(qt::button_spec(ui, "close", "Close", false));
+            .widget(qt::button_spec(ui, "apply", tr("Apply"), false))
+            .widget(qt::button_spec(ui, "reset", tr("Reset to Defaults"), false))
+            .widget(qt::button_spec(ui, "close", tr("Close"), false));
         root.stretch(1).add(buttons.into_item()).into()
     }
 
@@ -278,15 +286,15 @@ impl TypeIISettingsDialog {
             let lr = r(id);
             qt::label(ui, Rect::from_min_size(lr.min, vec2(lr.width(), lr.height().min(28.0))), text, p.text);
         };
-        qt::group_box(ui, r("text_group"), "Text Formatting", p);
+        qt::group_box(ui, r("text_group"), tr("Text Formatting"), p);
         for (id, title) in GROUP_IDS.iter().zip(SERIES.iter().map(|s| s.0)) {
-            qt::group_box(ui, r(id), title, p);
+            qt::group_box(ui, r(id), tr(title), p);
         }
         for (id, text) in [
-            ("family_label", "Font Family"),
-            ("title_label", "Title"),
-            ("axis_label", "Axis Labels"),
-            ("tick_label", "Tick Labels"),
+            ("family_label", tr("Font Family")),
+            ("title_label", tr("Title")),
+            ("axis_label", tr("Axis Labels")),
+            ("tick_label", tr("Tick Labels")),
         ] {
             form_label(ui, id, text);
         }
@@ -304,25 +312,22 @@ impl TypeIISettingsDialog {
         .enumerate()
         {
             qt::spin_box(ui, r(ids[0]), Id::new(("t2s_px", i)), &mut self.sizes[i], (6, 48), "", "", true, p);
-            qt::check_box(ui, r(ids[1]), Id::new(("t2s_bold", i)), "Bold", &mut self.bold[i], true, p);
-            qt::check_box(ui, r(ids[2]), Id::new(("t2s_italic", i)), "Italic", &mut self.italic[i], true, p);
+            qt::check_box(ui, r(ids[1]), Id::new(("t2s_bold", i)), tr("Bold"), &mut self.bold[i], true, p);
+            qt::check_box(ui, r(ids[2]), Id::new(("t2s_italic", i)), tr("Italic"), &mut self.italic[i], true, p);
         }
         for i in 0..3 {
             let ids = SERIES_IDS[i];
-            form_label(ui, ids[0], SERIES[i].1);
-            form_label(ui, ids[4], SERIES[i].2);
-            qt::label(ui, r(ids[2]), "Width", p.text);
-            qt::label(ui, r(SIZE_IDS[i][0]), "Size", p.text);
-            let title = SERIES[i].0;
+            form_label(ui, ids[0], tr(SERIES[i].1));
+            form_label(ui, ids[4], tr(SERIES[i].2));
+            qt::label(ui, r(ids[2]), tr("Width"), p.text);
+            qt::label(ui, r(SIZE_IDS[i][0]), tr("Size"), p.text);
             let line = self.series[i].line_color.clone();
             if color_button(ui, r(ids[1]), Id::new(("t2s_line_color", i)), &line) {
-                self.picking =
-                    Some((i, false, ColorDialog::new(&format!("Choose {title} line color"), color_or_white(&line))));
+                self.picking = Some((i, false, ColorDialog::new(LINE_COLOR_TITLES[i], color_or_white(&line))));
             }
             let marker = self.series[i].marker_color.clone();
             if color_button(ui, r(ids[5]), Id::new(("t2s_marker_color", i)), &marker) {
-                self.picking =
-                    Some((i, true, ColorDialog::new(&format!("Choose {title} marker color"), color_or_white(&marker))));
+                self.picking = Some((i, true, ColorDialog::new(MARKER_COLOR_TITLES[i], color_or_white(&marker))));
             }
             qt::spin_box(
                 ui,
@@ -361,18 +366,18 @@ impl TypeIISettingsDialog {
             self.picking = None;
         }
         let mut close = false;
-        if qt::button(ui, r("apply"), Id::new("t2s_apply"), "Apply", false, true, p).clicked() {
+        if qt::button(ui, r("apply"), Id::new("t2s_apply"), tr("Apply"), false, true, p).clicked() {
             // `_apply`.
             let style = self.current_style();
             self.applied = style.clone();
             events.push(SettingsEvent::Applied(style));
         }
-        if qt::button(ui, r("reset"), Id::new("t2s_reset"), "Reset to Defaults", false, true, p).clicked() {
+        if qt::button(ui, r("reset"), Id::new("t2s_reset"), tr("Reset to Defaults"), false, true, p).clicked() {
             let defaults = self.defaults.clone();
             self.set_controls(&defaults);
             events.push(SettingsEvent::Preview(self.current_style()));
         }
-        if qt::button(ui, r("close"), Id::new("t2s_close"), "Close", false, true, p).clicked() {
+        if qt::button(ui, r("close"), Id::new("t2s_close"), tr("Close"), false, true, p).clicked() {
             close = true;
         }
         let after = self.current_style();
@@ -403,7 +408,7 @@ impl TypeIISettingsDialog {
         crate::downloads::window(
             ctx,
             "type_ii_settings",
-            "Type II Graph Settings",
+            tr("Type II Graph Settings"),
             size,
             vec2(417.0, 600.0),
             p,

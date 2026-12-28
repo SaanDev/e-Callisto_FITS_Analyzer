@@ -21,6 +21,7 @@ use callisto_core::radio::cache;
 use chrono::NaiveDate;
 use egui::{Id, Pos2, Rect, Sense, Ui, ViewportBuilder, ViewportId, pos2, vec2};
 
+use crate::i18n::{mark, shown, text, tr};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Geometry, IRect, Layout, Size};
@@ -40,7 +41,7 @@ pub fn window(
 ) {
     let viewport = ViewportId::from_hash_of(id);
     let builder = ViewportBuilder::default()
-        .with_title(title)
+        .with_title(shown(title))
         .with_inner_size(size)
         .with_min_inner_size(min_size)
         .with_resizable(true)
@@ -84,13 +85,14 @@ pub struct Question {
 
 /// Shows a Yes/No question; returns `Some(answer)` once answered.
 pub fn question_box(ctx: &egui::Context, q: &Question, p: &Palette) -> Option<bool> {
+    let (title, text) = (shown(&q.title).into_owned(), shown(&q.text).into_owned());
     let text_w = 420.0;
     let probe = ctx.fonts_mut(|f| {
-        f.layout(q.text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
+        f.layout(text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
     });
     let size = vec2(24.0 + 48.0 + text_w, 36.0 + probe.size().y.max(32.0) + 46.0);
     let mut answer = None;
-    crate::ui::dialogs::dialog_window(ctx, &format!("question:{}", q.title), &q.title, size, p, false, |ui| {
+    crate::ui::dialogs::dialog_window(ctx, &format!("question:{}", q.title), &title, size, p, false, |ui| {
         let full = ui.max_rect();
         let icon = Rect::from_min_size(full.min + vec2(12.0, 12.0), vec2(32.0, 32.0));
         ui.painter().circle_filled(icon.center(), 16.0, egui::Color32::from_rgb(0x1f, 0x6f, 0xeb));
@@ -102,16 +104,16 @@ pub fn question_box(ctx: &egui::Context, q: &Question, p: &Palette) -> Option<bo
             egui::Color32::WHITE,
         );
         let galley = ctx.fonts_mut(|f| {
-            f.layout(q.text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
+            f.layout(text.clone(), crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular), p.text, text_w)
         });
         ui.painter().galley(pos2(icon.right() + 16.0, full.top() + 12.0), galley, p.text);
         let by = full.bottom() - 12.0 - 34.0;
         let no = Rect::from_min_size(pos2(full.right() - 12.0 - 88.0, by), vec2(88.0, 34.0));
         let yes = Rect::from_min_size(pos2(no.left() - 8.0 - 88.0, by), vec2(88.0, 34.0));
-        if qt::button(ui, yes, Id::new("q_yes"), "Yes", false, true, p).clicked() {
+        if qt::button(ui, yes, Id::new("q_yes"), tr("Yes"), false, true, p).clicked() {
             answer = Some(true);
         }
-        if qt::button(ui, no, Id::new("q_no"), "No", false, true, p).clicked()
+        if qt::button(ui, no, Id::new("q_no"), tr("No"), false, true, p).clicked()
             || ui.input(|i| i.key_pressed(egui::Key::Escape))
         {
             answer = Some(false);
@@ -235,7 +237,8 @@ pub struct DownloaderDialog {
     pub script: std::collections::VecDeque<String>,
 }
 
-const TABS: [&str; 4] = ["Single Station", "Multi-Station Event", "Spectral Overview", "Burst List"];
+const TABS: [&str; 4] =
+    [mark("Single Station"), mark("Multi-Station Event"), mark("Spectral Overview"), mark("Burst List")];
 
 impl DownloaderDialog {
     /// The dialog on `source` (the remembered server, restored before the
@@ -348,7 +351,8 @@ impl DownloaderDialog {
     }
 
     fn update_cache_label(&mut self) {
-        self.cache_label = format!("Cache: {}", cache::format_size(cache::cache_size_bytes(&self.cache_root)));
+        let size_text = cache::format_size(cache::cache_size_bytes(&self.cache_root));
+        self.cache_label = text!("Cache: {size_text}", size_text);
     }
 
     /// `_cache_is_busy`.
@@ -372,15 +376,23 @@ impl DownloaderDialog {
         let size = *self.size.get_or_insert_with(|| Self::initial_size(ctx));
         let modal = !self.notices.is_empty() || self.question.is_some() || self.blocked;
         let mut out = Outbox::default();
-        window(ctx, "callisto_downloader", "e-CALLISTO FITS Downloader", size, vec2(640.0, 480.0), p, |ui, close| {
-            if close {
-                self.pending_close = true;
-            }
-            out = self.frame(ui, svc, p);
-            if modal {
-                block_input(ui, Id::new("downloader_modal"));
-            }
-        });
+        window(
+            ctx,
+            "callisto_downloader",
+            tr("e-CALLISTO FITS Downloader"),
+            size,
+            vec2(640.0, 480.0),
+            p,
+            |ui, close| {
+                if close {
+                    self.pending_close = true;
+                }
+                out = self.frame(ui, svc, p);
+                if modal {
+                    block_input(ui, Id::new("downloader_modal"));
+                }
+            },
+        );
         self.finish(ctx, out, p, true)
     }
 
@@ -441,7 +453,7 @@ impl DownloaderDialog {
                         self.notices.push(Notice {
                             kind: NoticeKind::Warning,
                             title: "Cache Cleared".into(),
-                            text: format!("Cache cleared with {skipped} item(s) skipped (in use)."),
+                            text: text!("Cache cleared with {skipped} item(s) skipped (in use).", skipped),
                         });
                     }
                 }
@@ -495,6 +507,11 @@ impl DownloaderDialog {
         }
     }
 
+    /// Whether the day's stations are there (for tests).
+    pub fn stations_loaded(&self) -> bool {
+        self.single.loader.state == stations::LoaderState::Loaded
+    }
+
     /// Whether any tab is still working (for tests).
     pub fn busy(&self) -> bool {
         self.cache_busy() || self.single.is_busy() || self.event.is_busy()
@@ -510,21 +527,21 @@ impl DownloaderDialog {
         let p = sh.p;
         // QVBoxLayout(14, 8): the Server row, the tab widget, the cache footer.
         let labels: Vec<&str> = Source::ALL.iter().map(|s| s.label()).collect();
-        let failure = self.server_failure.as_ref().map(|f| f.0.lines().next().unwrap_or("").to_owned());
+        let failure = self.server_failure.as_ref().map(|f| shown(&f.0).lines().next().unwrap_or("").to_owned());
         let mut server_row = BoxLayout::h([0; 4], 8)
-            .widget(qt::label_spec(ui, "server_label", "Server:"))
+            .widget(qt::label_spec(ui, "server_label", tr("Server:")))
             .widget(qt::combo_spec(ui, "server", &labels));
         server_row = match &failure {
             Some(text) => server_row
                 .add_stretched(crate::ui::qlayout::Item::Widget(qt::status_spec(ui, "server_failure", text)), 1)
-                .widget(qt::button_spec(ui, "server_retry", "Retry", false)),
+                .widget(qt::button_spec(ui, "server_retry", tr("Retry"), false)),
             None => server_row.stretch(1),
         };
         let footer = BoxLayout::h([0; 4], 8)
             .widget(qt::status_spec(ui, "cache_label", &self.cache_label))
             .stretch(1)
-            .widget(qt::button_spec(ui, "open_cache", "Open Cache Folder", false))
-            .widget(qt::button_spec(ui, "clear_cache", "Clear Cache", false));
+            .widget(qt::button_spec(ui, "open_cache", tr("Open Cache Folder"), false))
+            .widget(qt::button_spec(ui, "clear_cache", tr("Clear Cache"), false));
         let tabs = crate::ui::qlayout::WidgetSpec::new(
             "tabs",
             Size::new(844, 997),
@@ -539,7 +556,7 @@ impl DownloaderDialog {
         // The selector stays locked while any search, download, preview or
         // overview is using the server.
         let busy = self.cache_busy();
-        qt::label(ui, at(&g, o, "server_label"), "Server:", p.text);
+        qt::label(ui, at(&g, o, "server_label"), tr("Server:"), p.text);
         let items: Vec<String> = labels.iter().map(|s| s.to_string()).collect();
         let current = Source::ALL.iter().position(|s| *s == self.source);
         if let Some(i) = qt::combo(ui, at(&g, o, "server"), Id::new("downloader_server"), &items, current, "", !busy, p)
@@ -550,9 +567,12 @@ impl DownloaderDialog {
             let rect = at(&g, o, "server_failure");
             qt::status(ui, rect, text, p);
             if let Some((full_text, _)) = &self.server_failure {
-                ui.interact(rect, Id::new("server_failure_tip"), Sense::hover()).on_hover_text(full_text);
+                ui.interact(rect, Id::new("server_failure_tip"), Sense::hover())
+                    .on_hover_text(shown(full_text).into_owned());
             }
-            if qt::button(ui, at(&g, o, "server_retry"), Id::new("server_retry"), "Retry", false, !busy, p).clicked() {
+            if qt::button(ui, at(&g, o, "server_retry"), Id::new("server_retry"), tr("Retry"), false, !busy, p)
+                .clicked()
+            {
                 self.retry(sh);
             }
         }
@@ -583,12 +603,14 @@ impl DownloaderDialog {
         }
 
         qt::status(ui, at(&g, o, "cache_label"), &self.cache_label, p);
-        if qt::button(ui, at(&g, o, "open_cache"), Id::new("open_cache"), "Open Cache Folder", false, true, p).clicked()
+        if qt::button(ui, at(&g, o, "open_cache"), Id::new("open_cache"), tr("Open Cache Folder"), false, true, p)
+            .clicked()
         {
             let _ = std::fs::create_dir_all(&self.cache_root);
             let _ = open::that_detached(&self.cache_root);
         }
-        if qt::button(ui, at(&g, o, "clear_cache"), Id::new("clear_cache"), "Clear Cache", false, true, p).clicked() {
+        if qt::button(ui, at(&g, o, "clear_cache"), Id::new("clear_cache"), tr("Clear Cache"), false, true, p).clicked()
+        {
             if self.cache_busy() {
                 sh.out.notice(
                     NoticeKind::Information,
@@ -600,9 +622,10 @@ impl DownloaderDialog {
                 sh.out.question = Some((
                     Question {
                         title: "Clear Cache".into(),
-                        text: format!(
-                            "Delete all cached e-CALLISTO FITS files?\n\n{}\n({size})",
-                            self.cache_root.display()
+                        text: text!(
+                            "Delete all cached e-CALLISTO FITS files?\n\n{cache_dir}\n({size_text})",
+                            cache_dir = self.cache_root.display().to_string(),
+                            size_text = size,
                         ),
                     },
                     QuestionPurpose::ClearCache,

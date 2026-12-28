@@ -4,6 +4,7 @@
 use callisto_core::radio::processing::{RfiSettings, clean_rfi};
 
 use super::*;
+use crate::i18n::{mark, text};
 
 /// `_rfi_config`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -90,13 +91,13 @@ impl Session {
     pub fn rfi_masked_text(&self) -> String {
         let indices = &self.rfi.masked_channel_indices;
         if indices.is_empty() {
-            return "Masked channels: 0".into();
+            return mark("Masked channels: 0").into();
         }
         let mut shown = indices.iter().take(8).map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
         if indices.len() > 8 {
             shown.push_str(", ...");
         }
-        format!("Masked channels: {} ({shown})", indices.len())
+        text!("Masked channels: {count} ({show})", count = indices.len(), show = shown)
     }
 
     /// RFI cleaning re-run over a new raw array, for `_reapply_processing_chain`.

@@ -14,6 +14,7 @@ pub mod downloader;
 pub mod fits_export;
 pub mod fits_io;
 pub mod frequency_axis;
+pub mod image_source;
 pub mod learmonth;
 pub mod naming;
 pub mod numeric;

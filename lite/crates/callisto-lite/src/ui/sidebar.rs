@@ -15,10 +15,13 @@ use egui::{CornerRadius, Id, Rect, ScrollArea, Sense, Shape, Stroke, StrokeKind,
 
 use super::widgets::{self, Arrow, ButtonKind};
 use crate::fonts::Weight;
+use crate::i18n::{self, Language, mark, shown, tr, trf};
 use crate::menus::Command;
 use crate::session::{BACKGROUND_METHODS, ClipScale, NOISE_SLIDER_MAX, Session};
 use crate::theme::Palette;
 use callisto_core::plot::Colormap;
+use callisto_core::radio::image_source::RELATIVE_UNIT;
+use callisto_core::radio::processing::BackgroundMethod;
 
 /// `QScrollArea#SidebarScroll` width: SIDEBAR_W (268) + 16.
 pub const SIDEBAR_W: f32 = 284.0;
@@ -38,6 +41,7 @@ pub struct SidebarState {
     /// "Default", then the installed families (`QFontDatabase.families()`).
     pub font_families: Vec<String>,
     pub graph_title: String,
+    /// In English, as the session wrote it.
     pub analysis_summary: String,
     /// `timeline_step_combo`: observations added per click.
     pub timeline_step: usize,
@@ -48,9 +52,9 @@ impl Default for SidebarState {
     fn default() -> Self {
         Self {
             colormaps: Colormap::names().collect(),
-            font_families: vec!["Default".into()],
+            font_families: vec![mark("Default").into()],
             graph_title: String::new(),
-            analysis_summary: "No analysis session loaded.".into(),
+            analysis_summary: mark("No analysis session loaded.").into(),
             timeline_step: 1,
             scroll_to: None,
         }
@@ -133,15 +137,16 @@ pub fn show(ui: &mut Ui, rect: Rect, st: &mut SidebarState, cx: &mut SidebarCont
 fn cards(ui: &mut Ui, origin: egui::Pos2, st: &mut SidebarState, cx: &mut SidebarContext<'_>, p: &Palette) -> f32 {
     let x = origin.x + PANEL_MARGIN;
     let mut y = origin.y + PANEL_MARGIN;
-    let order: [(&str, CardBody); 8] = [
-        ("Timeline", timeline),
-        ("Background Subtraction", background),
-        ("Noise Clipping Thresholds", noise_thresholds),
-        ("Units", units),
-        ("Axis", axis),
-        ("Graph Properties", graph_properties),
-        ("Analysis Summary", analysis_summary),
-        ("Ruler Measurement", ruler),
+    // The titles also name the sections in the settings, so they are kept in English.
+    let order: [(&'static str, CardBody); 8] = [
+        (mark("Timeline"), timeline),
+        (mark("Background Subtraction"), background),
+        (mark("Noise Clipping Thresholds"), noise_thresholds),
+        (mark("Units"), units),
+        (mark("Axis"), axis),
+        (mark("Graph Properties"), graph_properties),
+        (mark("Analysis Summary"), analysis_summary),
+        (mark("Ruler Measurement"), ruler),
     ];
     for (i, (title, body)) in order.into_iter().enumerate() {
         if i > 0 {
@@ -157,7 +162,7 @@ fn card(
     ui: &mut Ui,
     x: f32,
     y: f32,
-    title: &str,
+    title: &'static str,
     body: CardBody,
     st: &mut SidebarState,
     cx: &mut SidebarContext<'_>,
@@ -177,7 +182,8 @@ fn card(
     } else {
         widgets::arrow(ui, arrow_center, Arrow::Right, 3.4, 1.75, p.heading);
     }
-    widgets::text_left(ui, x + 42.0, header.center().y, title, 15.0, Weight::Semibold, p.heading);
+    let width = CARD_W - 42.0 - BODY_SIDE;
+    widgets::text_left_in(ui, x + 42.0, header.center().y, width, tr(title), 15.0, Weight::Semibold, p.heading);
     if resp.clicked() {
         cx.sections.insert(title.to_owned(), !expanded);
     }
@@ -206,14 +212,14 @@ fn card(
 
 // ------------------------------------------------------------- the cards
 
-fn label(ui: &Ui, col: &mut Column, text: &str, p: &Palette) {
+fn label(ui: &Ui, col: &mut Column, text: &'static str, p: &Palette) {
     let r = col.next(16.0);
-    widgets::text_left(ui, r.left(), r.center().y, text, 12.0, Weight::Regular, p.card_text);
+    widgets::text_left(ui, r.left(), r.center().y, tr(text), 12.0, Weight::Regular, p.card_text);
 }
 
 /// A word-wrapping `QLabel`: 16 px per line.
 fn wrapped_label(ui: &Ui, col: &mut Column, text: &str, p: &Palette) {
-    let lines = super::qt::wrap_lines(ui.ctx(), text, col.w, Weight::Regular);
+    let lines = super::qt::wrap_lines(ui.ctx(), &shown(text), col.w, Weight::Regular);
     let r = col.next(16.0 * lines.len().max(1) as f32);
     for (i, line) in lines.iter().enumerate() {
         let y = r.top() + 8.0 + 16.0 * i as f32;
@@ -222,14 +228,27 @@ fn wrapped_label(ui: &Ui, col: &mut Column, text: &str, p: &Palette) {
 }
 
 /// `QLabel#SectionLabel` / `[section="true"]`: margin-top 10, margin-bottom 2.
-fn section_label(ui: &Ui, col: &mut Column, text: &str, p: &Palette) {
+fn section_label(ui: &Ui, col: &mut Column, text: &'static str, p: &Palette) {
     let r = col.next(26.0);
     // Qt indents a label that has stylesheet margins by about 2.7 px.
-    widgets::text_left(ui, r.left() + 8.0 / 3.0, r.top() + 17.0, text, 10.0, Weight::Bold, p.card_muted);
+    widgets::text_left(ui, r.left() + 8.0 / 3.0, r.top() + 17.0, tr(text), 10.0, Weight::Bold, p.card_muted);
 }
 
 /// `#TimelineStatusLabel` / `#BackgroundStatusLabel`: 11 px, padding-top 2.
+/// One line in English; in another language it wraps when it is longer.
 fn status_label(ui: &Ui, col: &mut Column, text: &str, height: f32, p: &Palette) {
+    let text = &*shown(text);
+    if i18n::active() != Language::English && widgets::text_width(ui, text, 11.0, Weight::Regular) > col.w - 4.0 {
+        // The lines are measured at 12 px, so they fit at 11.
+        let lines = super::qt::wrap_lines(ui.ctx(), text, col.w, Weight::Regular);
+        let r = col.next(height.max(15.0 * lines.len() as f32 + 2.0));
+        let top = r.top() + 2.0 + (r.height() - 2.0 - 15.0 * lines.len() as f32) / 2.0;
+        for (i, line) in lines.iter().enumerate() {
+            let y = top + 7.5 + 15.0 * i as f32;
+            widgets::text_left(ui, r.left() + 2.0, y, line, 11.0, Weight::Regular, p.card_muted);
+        }
+        return;
+    }
     let r = col.next(height);
     // padding-top: 2px, then the text centred in the rest.
     let center = r.top() + 2.0 + (height - 2.0) / 2.0;
@@ -256,16 +275,16 @@ fn timeline(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &mut Sideb
     let probe = cx.session.timeline_available.clone();
     let (next_ok, next_why) = probe.as_ref().map_or((true, String::new()), |p| p[0].clone());
     let (prev_ok, prev_why) = probe.as_ref().map_or((true, String::new()), |p| p[1].clone());
-    let prev_label = "\u{25c0} Prev";
+    let prev_label = tr("\u{25c0} Prev");
     let prev_resp =
         widgets::push_button(ui, prev, Id::new("timeline_prev"), prev_label, ButtonKind::Primary, !busy && prev_ok, p);
     if prev_resp.clicked() {
         cx.commands.push(Command::AddPreviousObservation);
     }
     prev_resp.on_hover_text(if prev_ok {
-        "Add the preceding observation (Ctrl+Shift+Left)".to_owned()
+        tr("Add the preceding observation (Ctrl+Shift+Left)").to_owned()
     } else {
-        prev_why
+        shown(&prev_why).into_owned()
     });
     let steps = [1usize, 2, 4, 8];
     let labels: Vec<String> = steps.iter().map(|n| format!("\u{d7}{n}")).collect();
@@ -274,16 +293,16 @@ fn timeline(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &mut Sideb
     if let Some(i) = widgets::combo(ui, combo, Id::new("timeline_step"), &label_refs, current, !busy, p) {
         st.timeline_step = steps[i];
     }
-    let next_label = "Next \u{25b6}";
+    let next_label = tr("Next \u{25b6}");
     let next_resp =
         widgets::push_button(ui, next, Id::new("timeline_next"), next_label, ButtonKind::Primary, !busy && next_ok, p);
     if next_resp.clicked() {
         cx.commands.push(Command::AddNextObservation);
     }
     next_resp.on_hover_text(if next_ok {
-        "Add the following observation (Ctrl+Shift+Right)".to_owned()
+        tr("Add the following observation (Ctrl+Shift+Right)").to_owned()
     } else {
-        next_why
+        shown(&next_why).into_owned()
     });
 
     // The segment list: 26 px rows, up to five, inside a 4 px frame.
@@ -296,10 +315,12 @@ fn timeline(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &mut Sideb
     let start = Rect::from_min_size(r.min, vec2(half.ceil(), 32.0));
     let end = Rect::from_min_max(pos2(start.right() + 4.0, r.top()), r.max);
     let can_trim = rows.len() > 1 && !busy;
-    if widgets::push_button(ui, start, Id::new("trim_start"), "Trim Start", ButtonKind::Normal, can_trim, p).clicked() {
+    if widgets::push_button(ui, start, Id::new("trim_start"), tr("Trim Start"), ButtonKind::Normal, can_trim, p)
+        .clicked()
+    {
         cx.commands.push(Command::TrimTimelineStart);
     }
-    if widgets::push_button(ui, end, Id::new("trim_end"), "Trim End", ButtonKind::Normal, can_trim, p).clicked() {
+    if widgets::push_button(ui, end, Id::new("trim_end"), tr("Trim End"), ButtonKind::Normal, can_trim, p).clicked() {
         cx.commands.push(Command::TrimTimelineEnd);
     }
     let text = cx.session.timeline_status();
@@ -309,10 +330,14 @@ fn timeline(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &mut Sideb
 fn background(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut SidebarContext<'_>, p: &Palette) {
     label(ui, col, "Method", p);
     let r = col.next(32.0);
-    let labels: Vec<&str> = BACKGROUND_METHODS.iter().map(|(_, l)| *l).collect();
-    let current = BACKGROUND_METHODS.iter().position(|(m, _)| *m == cx.session.background_method).unwrap_or(0);
+    // Median (dB) needs a receiver, which an image does not have.
+    let db = cx.session.db_available();
+    let methods: Vec<_> =
+        BACKGROUND_METHODS.iter().filter(|(m, _)| db || *m != BackgroundMethod::PlotutilMedianDb).collect();
+    let labels: Vec<&str> = methods.iter().map(|(_, l)| tr(l)).collect();
+    let current = methods.iter().position(|(m, _)| *m == cx.session.background_method).unwrap_or(0);
     if let Some(i) = widgets::combo(ui, r, Id::new("background_method"), &labels, current, true, p) {
-        cx.session.set_background_method(BACKGROUND_METHODS[i].0);
+        cx.session.set_background_method(methods[i].0);
     }
     let r = col.next(32.0);
     let enabled = cx.has_data();
@@ -320,7 +345,7 @@ fn background(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut Si
         ui,
         r,
         Id::new("subtract_background"),
-        "Subtract Background",
+        tr("Subtract Background"),
         ButtonKind::Primary,
         enabled,
         p,
@@ -335,10 +360,11 @@ fn background(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut Si
 
 /// A threshold's label and value card. In dB over digits the card grows
 /// a second, smaller line with the dB value (`NoiseThresholdSecondary`).
-fn threshold_row(ui: &Ui, col: &mut Column, text: &str, value: &(String, Option<String>), p: &Palette) {
+fn threshold_row(ui: &Ui, col: &mut Column, text: &'static str, value: &(String, Option<String>), p: &Palette) {
     let h = if value.1.is_some() { 44.0 } else { 30.0 };
     let r = col.next(h);
-    widgets::text_left(ui, r.left(), r.center().y, text, 12.0, Weight::Regular, p.card_text);
+    let width = r.width() - 110.0;
+    widgets::text_left_in(ui, r.left(), r.center().y, width, tr(text), 12.0, Weight::Regular, p.card_text);
     let card = Rect::from_min_size(pos2(r.right() - 104.0, r.top()), vec2(104.0, h));
     widgets::value_card(ui, card, &value.0, value.1.as_deref(), p);
 }
@@ -361,13 +387,13 @@ fn threshold_slider(ui: &Ui, col: &mut Column, lower: bool, cx: &mut SidebarCont
 
 fn noise_thresholds(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut SidebarContext<'_>, p: &Palette) {
     let [low, high] = cx.session.noise_clip_labels();
-    threshold_row(ui, col, "Lower Threshold", &low, p);
+    threshold_row(ui, col, mark("Lower Threshold"), &low, p);
     threshold_slider(ui, col, true, cx, p);
-    threshold_row(ui, col, "Upper Threshold", &high, p);
+    threshold_row(ui, col, mark("Upper Threshold"), &high, p);
     threshold_slider(ui, col, false, cx, p);
     let r = col.next(23.0);
     let mut log = cx.session.noise_clip_scale == ClipScale::SignedLog;
-    if widgets::checkbox(ui, r, Id::new("log_threshold"), "Logarithmic Threshold Scale", &mut log, true, p) {
+    if widgets::checkbox(ui, r, Id::new("log_threshold"), tr("Logarithmic Threshold Scale"), &mut log, true, p) {
         cx.session.on_noise_scale_mode_toggled(log);
     }
 }
@@ -380,10 +406,16 @@ fn units(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut Sidebar
     // Median (dB) output is already in dB: the intensity switch shows dB and is disabled.
     let db_product = cx.session.background_product_is_db();
     let show_db = db_product || cx.session.use_db;
-    let unit = cx.session.intensity_linear_unit();
+    let switch = !db_product && cx.session.db_available();
+    let unit = match cx.session.intensity_linear_unit() {
+        RELATIVE_UNIT => tr("Relative").to_owned(),
+        // A colour bar in dB is not the dB of the switch.
+        unit if !cx.session.db_available() => trf!("{unit} (image)", unit),
+        unit => unit.to_owned(),
+    };
     let columns = [
-        (block.left(), left_w, "Intensity", [unit, "dB"], show_db, "units_intensity", !db_product),
-        (right_x, block.right() - right_x, "Time", ["Seconds", "UT"], cx.session.use_utc, "units_time", true),
+        (block.left(), left_w, tr("Intensity"), [unit.as_str(), "dB"], show_db, "units_intensity", switch),
+        (right_x, block.right() - right_x, tr("Time"), [tr("Seconds"), "UT"], cx.session.use_utc, "units_time", true),
     ];
     let mut picked = [None, None];
     for (i, (x, w, title, options, second, id, enabled)) in columns.into_iter().enumerate() {
@@ -411,11 +443,11 @@ fn axis(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut SidebarC
     section_label(ui, col, "Frequency scale", p);
     let log = cx.session.freq_axis_log;
     let r = col.next(23.0);
-    if widgets::radio(ui, r, Id::new("axis_linear"), "Linear", !log, true, p) {
+    if widgets::radio(ui, r, Id::new("axis_linear"), tr("Linear"), !log, true, p) {
         cx.session.set_frequency_axis_log(false);
     }
     let r = col.next(23.0);
-    if widgets::radio(ui, r, Id::new("axis_log"), "Log", log, true, p) {
+    if widgets::radio(ui, r, Id::new("axis_log"), tr("Log"), log, true, p) {
         cx.session.set_frequency_axis_log(true);
     }
 }
@@ -432,7 +464,11 @@ fn graph_properties(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &m
     }
     label(ui, col, "Font family", p);
     let r = col.next(32.0);
-    let families: Vec<&str> = st.font_families.iter().map(String::as_str).collect();
+    let mut families: Vec<&str> = st.font_families.iter().map(String::as_str).collect();
+    // The first entry is the app's own word, the others are names.
+    if let Some(first) = families.first_mut() {
+        *first = tr("Default");
+    }
     let current = if cx.session.graph.font_family.is_empty() {
         0
     } else {
@@ -449,24 +485,24 @@ fn graph_properties(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &m
     let r = col.next(32.0);
     // Remove Titles disables the title inputs (apply_graph_properties_live).
     let titles = enabled && !cx.session.graph.remove_titles;
-    let placeholder = "Custom title (leave empty for default)";
+    let placeholder = tr("Custom title (leave empty for default)");
     if widgets::line_edit(ui, r, Id::new("graph_title"), &mut st.graph_title, placeholder, titles, p) {
         cx.session.graph.title_override = st.graph_title.trim().to_owned();
         cx.session.apply_graph_properties_live();
     }
     let r = col.next(23.0);
     let mut remove = cx.session.graph.remove_titles;
-    if widgets::checkbox(ui, r, Id::new("remove_titles"), "Remove Titles", &mut remove, enabled, p) {
+    if widgets::checkbox(ui, r, Id::new("remove_titles"), tr("Remove Titles"), &mut remove, enabled, p) {
         cx.session.graph.remove_titles = remove;
         cx.session.apply_graph_properties_live();
     }
     col.spacer(8.0);
 
     section_label(ui, col, "Font sizes", p);
-    let rows = [("Tick labels (px)", 60), ("Axis labels (px)", 60), ("Title (px)", 80)];
+    let rows = [(tr("Tick labels (px)"), 60), (tr("Axis labels (px)"), 60), (tr("Title (px)"), 80)];
     for (i, (text, max)) in rows.into_iter().enumerate() {
         let r = col.next(35.0);
-        widgets::text_left(ui, r.left(), r.center().y, text, 12.0, Weight::Regular, p.card_text);
+        widgets::text_left_in(ui, r.left(), r.center().y, r.width() - 116.0, text, 12.0, Weight::Regular, p.card_text);
         let spin = Rect::from_min_size(pos2(r.right() - 110.0, r.top()), vec2(110.0, 35.0));
         let g = &mut cx.session.graph;
         let slot = match i {
@@ -487,21 +523,31 @@ fn graph_properties(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &m
     section_label(ui, col, "Text style", p);
     let g = &cx.session.graph;
     let rows: [(&str, &str, bool, bool); 3] = [
-        ("Title", "title", g.title_bold, g.title_italic),
-        ("Axis labels", "axis", g.axis_bold, g.axis_italic),
-        ("Tick labels", "ticks", g.ticks_bold, g.ticks_italic),
+        (tr("Title"), "title", g.title_bold, g.title_italic),
+        (tr("Axis labels"), "axis", g.axis_bold, g.axis_italic),
+        (tr("Tick labels"), "ticks", g.ticks_bold, g.ticks_italic),
     ];
+    // Bold and Italic in columns 48 and 49 px wide, at the right edge; the
+    // columns move left where the words are longer.
+    let (bold_label, italic_label) = (tr("Bold"), tr("Italic"));
+    let column = |text: &str| (widgets::text_width(ui, text, 12.0, Weight::Regular) + 25.0).ceil();
+    let (bold_x, italic_x) = if i18n::active() == Language::English {
+        (134.0, 190.0)
+    } else {
+        let italic_x = (col.w - column(italic_label)).min(190.0);
+        ((italic_x - 8.0 - column(bold_label)).min(134.0), italic_x)
+    };
     let mut new_values = Vec::new();
     let mut changed = false;
     for (text, key, mut bold, mut italic) in rows {
         let r = col.next(23.0);
-        widgets::text_left(ui, r.left(), r.center().y, text, 12.0, Weight::Regular, p.card_text);
-        let bold_rect = Rect::from_min_size(pos2(r.left() + 134.0, r.top()), vec2(48.0, 23.0));
-        let italic_rect = Rect::from_min_size(pos2(r.left() + 190.0, r.top()), vec2(49.0, 23.0));
+        widgets::text_left_in(ui, r.left(), r.center().y, bold_x - 6.0, text, 12.0, Weight::Regular, p.card_text);
+        let bold_rect = Rect::from_min_size(pos2(r.left() + bold_x, r.top()), vec2(italic_x - bold_x - 8.0, 23.0));
+        let italic_rect = Rect::from_min_size(pos2(r.left() + italic_x, r.top()), vec2(col.w - italic_x, 23.0));
         // Remove Titles also disables the title and axis label styles.
         let on = enabled && (key == "ticks" || !cx.session.graph.remove_titles);
-        changed |= widgets::checkbox(ui, bold_rect, Id::new((key, "bold")), "Bold", &mut bold, on, p);
-        changed |= widgets::checkbox(ui, italic_rect, Id::new((key, "italic")), "Italic", &mut italic, on, p);
+        changed |= widgets::checkbox(ui, bold_rect, Id::new((key, "bold")), bold_label, &mut bold, on, p);
+        changed |= widgets::checkbox(ui, italic_rect, Id::new((key, "italic")), italic_label, &mut italic, on, p);
         new_values.push((bold, italic));
     }
     if changed {
@@ -524,13 +570,21 @@ fn ruler(ui: &mut Ui, col: &mut Column, _st: &mut SidebarState, cx: &mut Sidebar
     let r = col.next(32.0);
     let copy = Rect::from_min_size(r.min, vec2(117.0, 32.0));
     let clear = Rect::from_min_max(pos2(r.left() + 123.0, r.top()), r.max);
-    if widgets::push_button(ui, copy, Id::new("ruler_copy"), "Copy", ButtonKind::Normal, readout.copy_enabled, p)
+    if widgets::push_button(ui, copy, Id::new("ruler_copy"), tr("Copy"), ButtonKind::Normal, readout.copy_enabled, p)
         .clicked()
     {
-        ui.ctx().copy_text(readout.text.clone());
+        ui.ctx().copy_text(shown(&readout.text).into_owned());
     }
-    if widgets::push_button(ui, clear, Id::new("ruler_clear"), "Clear", ButtonKind::Normal, readout.clear_enabled, p)
-        .clicked()
+    if widgets::push_button(
+        ui,
+        clear,
+        Id::new("ruler_clear"),
+        tr("Clear"),
+        ButtonKind::Normal,
+        readout.clear_enabled,
+        p,
+    )
+    .clicked()
     {
         cx.commands.push(Command::ClearRulerMeasurement);
     }

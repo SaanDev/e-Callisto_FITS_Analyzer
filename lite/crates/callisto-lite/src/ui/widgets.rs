@@ -8,6 +8,7 @@
 use egui::{Color32, CornerRadius, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{self, Language};
 use crate::icons::Icon;
 use crate::theme::Palette;
 
@@ -116,6 +117,44 @@ pub fn text_left(ui: &Ui, x: f32, center_y: f32, text: &str, px: f32, weight: We
     qt_text(ui, x, center_y, egui::Align::Min, text, px, weight, color)
 }
 
+/// The size `text` is drawn at to fit `width`: `px` in English, whose places
+/// are the full app's, and down to four fifths of it in a language that needs
+/// more room.
+fn fitting_px(ui: &Ui, text: &str, width: f32, px: f32, weight: Weight) -> f32 {
+    if i18n::active() == Language::English {
+        return px;
+    }
+    let mut fitted = px;
+    while fitted > px * 0.8 && text_width(ui, text, fitted, weight) > width {
+        fitted -= 0.5;
+    }
+    fitted
+}
+
+/// [`text_left`] in a place `width` wide: smaller if it must be, and cut
+/// short with an ellipsis if that is not enough.
+#[allow(clippy::too_many_arguments)]
+pub fn text_left_in(
+    ui: &Ui,
+    x: f32,
+    center_y: f32,
+    width: f32,
+    text: &str,
+    px: f32,
+    weight: Weight,
+    color: Color32,
+) -> Rect {
+    let fitted = fitting_px(ui, text, width, px, weight);
+    if i18n::active() == Language::English || text_width(ui, text, fitted, weight) <= width {
+        return text_left(ui, x, center_y, text, fitted, weight, color);
+    }
+    let mut short = text.to_owned();
+    while short.pop().is_some() && text_width(ui, &format!("{short}…"), fitted, weight) > width {}
+    let rect = text_left(ui, x, center_y, &format!("{}…", short.trim_end()), fitted, weight, color);
+    ui.interact(rect, Id::new(("cut_text", text)), Sense::hover()).on_hover_text(text);
+    rect
+}
+
 pub fn text_right(ui: &Ui, x: f32, center_y: f32, text: &str, px: f32, weight: Weight, color: Color32) -> Rect {
     qt_text(ui, x, center_y, egui::Align::Max, text, px, weight, color)
 }
@@ -215,7 +254,8 @@ pub fn push_button(ui: &Ui, rect: Rect, id: Id, label: &str, kind: ButtonKind, e
         }
     };
     qt_box(ui, rect, 8.0, fill, border);
-    text_center(ui, rect.center(), label, 12.0, weight, text);
+    let px = fitting_px(ui, label, rect.width() - 12.0, 12.0, weight);
+    text_center(ui, rect.center(), label, px, weight, text);
     resp
 }
 
@@ -233,7 +273,8 @@ pub fn dialog_button(ui: &Ui, rect: Rect, id: Id, label: &str, enabled: bool, p:
         p.surface_bg
     };
     qt_box(ui, rect, 10.0, fill, p.border);
-    text_center(ui, rect.center(), label, 12.0, Weight::Regular, if enabled { p.text } else { p.disabled });
+    let px = fitting_px(ui, label, rect.width() - 12.0, 12.0, Weight::Regular);
+    text_center(ui, rect.center(), label, px, Weight::Regular, if enabled { p.text } else { p.disabled });
     resp
 }
 
@@ -416,7 +457,7 @@ pub fn combo_field(ui: &Ui, rect: Rect, id: Id, text: &str, enabled: bool, p: &P
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     let border = if resp.has_focus() { p.card_accent } else { p.hairline };
     qt_box(ui, rect, 8.0, p.field, border);
-    text_left(ui, rect.left() + 9.0, rect.center().y, text, 12.0, Weight::Regular, p.card_text);
+    text_left_in(ui, rect.left() + 9.0, rect.center().y, rect.width() - 28.0, text, 12.0, Weight::Regular, p.card_text);
     let chevron = Rect::from_center_size(pos2(rect.right() - 10.0, rect.center().y), vec2(12.0, 12.0));
     icon(ui, chevron, Icon::ChevronDownSmall, p.dark, 1.0);
     resp
@@ -452,7 +493,8 @@ pub fn line_edit(
         })
         .inner;
     if text.is_empty() && !resp.has_focus() {
-        text_left(ui, rect.left() + 9.0, rect.center().y, placeholder, 12.0, Weight::Regular, p.card_muted);
+        let width = rect.width() - 18.0;
+        text_left_in(ui, rect.left() + 9.0, rect.center().y, width, placeholder, 12.0, Weight::Regular, p.card_muted);
     }
     resp.changed()
 }

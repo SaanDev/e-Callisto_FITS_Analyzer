@@ -16,6 +16,7 @@ use chrono::NaiveDateTime;
 use super::array::Array2;
 use super::fits_io::{self, FitsLoadResult, build_combined_header, extract_ut_start_sec, preview_callisto_fits};
 use super::frequency_axis::{frequency_step_mhz, orient_frequency_axis, orient_frequency_rows};
+use super::image_source::check_sources_match;
 use super::naming::{basename, normalize_focus_code, parse_filename};
 use super::numeric::{allclose, linspace};
 use crate::fits::{Header, HeaderValue};
@@ -476,6 +477,7 @@ pub fn load_many(paths: &[String]) -> Result<Vec<FitsLoadResult>> {
 pub fn combine_time(paths: &[String]) -> Result<Combined> {
     let sorted = validated_time_paths(paths)?;
     let loaded = load_many(&sorted)?;
+    check_sources_match(loaded.iter().map(|r| &r.header0)).map_err(|e| anyhow!(e))?;
     let segments = loaded
         .into_iter()
         .zip(&sorted)
@@ -741,6 +743,7 @@ fn prepare_frequency_blocks(paths: &[String], options: CombineOptions) -> Result
     let mut filled = vec![false; grid.len()];
 
     let loaded = load_many(&previews.iter().map(|p| p.path.clone()).collect::<Vec<_>>())?;
+    check_sources_match(loaded.iter().map(|r| &r.header0)).map_err(|e| anyhow!(e))?;
     for (preview, mut res) in previews.iter().zip(loaded) {
         orient_frequency_rows(&mut res.data, &mut res.freqs, 1);
         let name = basename(&preview.path);

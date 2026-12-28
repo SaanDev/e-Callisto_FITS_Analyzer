@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 
+from src.backend.radio.image_spectrum import is_image_path
 from src.ui.common.i18n import tr
 
 RECENT_FITS_KEY = "recent/fits"
@@ -142,12 +143,17 @@ def classify_dropped_paths(paths) -> tuple[str | None, object]:
 
     Returns ``("project", path)`` for a single project file (a legacy
     ``.ecsolar`` session counts, and is imported), ``("fits", [paths])``
-    for FITS files only (one file, or several to combine), or ``(None, reason)``
-    when the drop cannot be opened as a whole.
+    for FITS files only (one file, or several to combine), ``("image", path)``
+    for a single picture to import, or ``(None, reason)`` when the drop cannot
+    be opened as a whole.
     """
     files = [str(path) for path in list(paths or []) if str(path or "").strip()]
     if not files:
         return None, tr("Nothing to open.")
+    if any(is_image_path(path) for path in files):
+        if len(files) == 1:
+            return "image", files[0]
+        return None, tr("Drop one image on its own. Each image is imported separately.")
     projects = [path for path in files if is_project_path(path)]
     fits_files = [path for path in files if is_fits_path(path)]
     others = [os.path.basename(path) for path in files if not is_project_path(path) and not is_fits_path(path)]

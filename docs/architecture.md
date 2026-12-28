@@ -75,6 +75,18 @@ python -m pytest tests/packaging
 python tests/run_ui_tests.py
 ```
 
+## Spectra read from an image
+
+`src/backend/radio/image_spectrum.py` (no Qt) finds the plot, ticks and colour bar of a picture, turns its colours into values and writes a FITS file. `src/ui/radio/dialogs/image_import_dialog.py` is the window, and the main window then opens the file as any other.
+
+Such a file has the header key `IMGDATA = T`. Ask `describe_image_source(header)` for its unit, file name and colour scale, never the station name: an ARTEMIS plot must not be read as an ARTEMIS file. Code that offers dB, steps through the archive, combines files or reads peaks has to ask first:
+
+- **Units:** the file has its own unit, and no dB (`_db_available()` in the main window, `IMAGE_HAS_NO_DB` elsewhere).
+- **Mixing:** `check_sources_match(headers)` refuses files from an image together with files from a receiver.
+- **Peaks:** `ImagePicks` in `src/backend/radio/image_picks.py` knows where the picture is clipped. Points there are not snapped, and `image_point_notes()` in `src/ui/radio/image_notes.py` gives the warnings that the analysis windows show.
+
+Lite has the same rules in `callisto-core/src/radio/image_source.rs`, but no import window and no clipping warnings.
+
 ## Window text and translations
 
 Window text goes through `tr("...")` from `src/ui/common/i18n.py`, with values filled in afterwards: `tr("Saved {path}").format(path=path)`. An f-string inside `tr()` is never translated. Text from `src/backend` stays in English there and is translated where a window shows it, with `src/ui/common/backend_texts.py`. Saved files, exports and plots stay in English.
@@ -89,6 +101,8 @@ Choosing a language calls `switch_language()` in `src/ui/common/live_language.py
 Add the window to `WINDOWS` in `tests/helpers/ui_language.py`. The tests then compare it after a switch with a window opened in that language. The CME movie window is a process of its own and gets the choice as an `apply_language` message.
 
 After changing text, run `python scripts/update_translations.py --missing`, translate the listed text in `assets/translations/app_<language>.ts`, and run the script again. The terms to use are in the [glossary](translation_glossary.md).
+
+Lite takes its Spanish and German text from the same two files, so a corrected or removed text can change Lite as well: run its tests too (`cargo test -p callisto-lite --test translations --test language_windows` in `lite/`). See [Lite's README](../lite/README.md#window-text-and-translations).
 
 `.github/workflows/tests.yml` runs the same tests on Windows, macOS and Linux for
 every push and pull request that changes `src/`, `tests/` or `requirements/`.

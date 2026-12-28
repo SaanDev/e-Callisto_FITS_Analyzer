@@ -9,6 +9,7 @@ use callisto_core::radio::downloader::PreviewPanel;
 use egui::{Id, Rect, vec2};
 
 use crate::figure_view::FigureView;
+use crate::i18n::{joined, mark, shown, text, tr, word};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Layout, Policy, Size, WidgetSpec};
 use crate::ui::qt;
@@ -36,10 +37,15 @@ fn colors(p: &Palette) -> QtColors {
 
 impl PreviewWindow {
     pub fn new(ctx: &egui::Context, panels: Vec<PreviewPanel>) -> Self {
-        let title = if panels.len() == 1 { panels[0].title.clone() } else { format!("{} panels", panels.len()) };
+        let title =
+            if panels.len() == 1 { panels[0].title.clone() } else { text!("{count} panels", count = panels.len()) };
         PreviewWindow {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-            title: if title.is_empty() { "FITS Preview".into() } else { format!("FITS Preview: {title}") },
+            title: if title.is_empty() {
+                mark("FITS Preview").into()
+            } else {
+                text!("FITS Preview: {title}", title = word(title))
+            },
             panels: panels
                 .into_iter()
                 .map(|source| Panel { source, view: FigureView::default(), colors: None })
@@ -53,7 +59,7 @@ impl PreviewWindow {
     /// that name after the downloader moves on to another server.
     pub fn with_source(mut self, source_label: &str) -> Self {
         if !source_label.is_empty() {
-            self.title = format!("{} ({source_label})", self.title);
+            self.title = joined(" ", [&self.title, &format!("({source_label})")]);
         }
         self
     }
@@ -63,7 +69,7 @@ impl PreviewWindow {
         let mut closed = false;
         let viewport = egui::ViewportId::from_hash_of(("fits_preview", self.id));
         let builder = egui::ViewportBuilder::default()
-            .with_title(&self.title)
+            .with_title(shown(&self.title))
             .with_inner_size(self.size)
             .with_min_inner_size(vec2(640.0, 480.0))
             .with_always_on_top();
@@ -93,7 +99,7 @@ impl PreviewWindow {
         let titles: Vec<String> = self
             .panels
             .iter()
-            .map(|x| if x.source.title.is_empty() { "Preview".into() } else { x.source.title.clone() })
+            .map(|x| if x.source.title.is_empty() { tr("Preview").into() } else { shown(&x.source.title).into_owned() })
             .collect();
         let (page, clicked) =
             qt::fusion_tab_widget(ui, tabs, Id::new(("preview_tabs", self.id)), &titles, self.current, p);

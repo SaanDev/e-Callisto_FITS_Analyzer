@@ -6,12 +6,14 @@
 pub mod analysis;
 pub mod app;
 pub mod canvas;
+pub mod core_texts;
 pub mod downloads;
 pub mod figure_export;
 pub mod figure_view;
 pub mod fonts;
 pub mod gpu;
 pub mod help;
+pub mod i18n;
 pub mod icons;
 pub mod menus;
 pub mod project;

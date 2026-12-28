@@ -9,14 +9,15 @@ use callisto_core::pyjson::Json;
 use egui::{Id, Ui};
 
 use crate::fonts::Weight;
+use crate::i18n::{mark, text, tr, trf, word};
 use crate::theme::Palette;
 use crate::ui::message_box::{Icon, MessageBox};
 use crate::ui::qlayout::{BoxLayout, Item, Layout, Policy, Size, WidgetSpec};
 use crate::ui::{qt, widgets};
 
-const DETAILS_LABEL: &str = "What happened / Steps to reproduce / Expected behavior";
-const TITLE_PLACEHOLDER: &str = "Short summary (e.g., Crash when exporting PNG)";
-const DETAILS_PLACEHOLDER: &str = "1. What you did\n2. What happened\n3. What you expected\n4. Any extra notes";
+const DETAILS_LABEL: &str = mark("What happened / Steps to reproduce / Expected behavior");
+const TITLE_PLACEHOLDER: &str = mark("Short summary (e.g., Crash when exporting PNG)");
+const DETAILS_PLACEHOLDER: &str = mark("1. What you did\n2. What happened\n3. What you expected\n4. Any extra notes");
 
 /// What the dialog needs from the main window when a button wants it:
 /// the session's context and its provenance report (JSON and Markdown).
@@ -43,6 +44,15 @@ impl BugReportDialog {
         }
     }
 
+    /// Fills in the title and the text, where nothing is written yet.
+    pub fn suggest_text(&mut self, title: &str, details: &str) {
+        for (field, text) in [(&mut self.title, title), (&mut self.details, details)] {
+            if field.trim().is_empty() {
+                *field = text.to_owned();
+            }
+        }
+    }
+
     /// Sets the bundle the label shows (as a capture does).
     pub fn set_bundle(&mut self, path: Option<PathBuf>) {
         self.bundle = path;
@@ -50,8 +60,8 @@ impl BugReportDialog {
 
     fn diag_text(&self) -> String {
         match &self.bundle {
-            Some(p) => format!("Diagnostics bundle: {}", p.display()),
-            None => "Diagnostics bundle: not generated yet.".into(),
+            Some(p) => trf!("Diagnostics bundle: {bundle_path}", bundle_path = p.display().to_string()),
+            None => tr("Diagnostics bundle: not generated yet.").into(),
         }
     }
 
@@ -62,17 +72,17 @@ impl BugReportDialog {
 
     fn layout(ui: &Ui, diag_lines: i32) -> Layout {
         let title_row = BoxLayout::h([0; 4], 10)
-            .widget(qt::label_spec(ui, "title_label", "Bug Title"))
+            .widget(qt::label_spec(ui, "title_label", tr("Bug Title")))
             .add_stretched(Item::Widget(qt::line_edit_spec("title")), 1);
         let buttons = BoxLayout::h([0; 4], 10)
-            .widget(qt::button_spec(ui, "generate", "Generate Diagnostics...", false))
-            .widget(qt::button_spec(ui, "copy", "Copy Issue Text", false))
-            .widget(qt::button_spec(ui, "open", "Open GitHub Issue", false))
+            .widget(qt::button_spec(ui, "generate", tr("Generate Diagnostics..."), false))
+            .widget(qt::button_spec(ui, "copy", tr("Copy Issue Text"), false))
+            .widget(qt::button_spec(ui, "open", tr("Open GitHub Issue"), false))
             .stretch(1)
-            .widget(qt::button_spec(ui, "close", "Close", false));
+            .widget(qt::button_spec(ui, "close", tr("Close"), false));
         BoxLayout::v([14; 4], 10)
             .add(title_row.into_item())
-            .widget(qt::label_spec(ui, "details_label", DETAILS_LABEL))
+            .widget(qt::label_spec(ui, "details_label", tr(DETAILS_LABEL)))
             .add_stretched(Item::Widget(qt::view_spec("details")), 1)
             .widget(WidgetSpec::new(
                 "diag",
@@ -96,19 +106,19 @@ impl BugReportDialog {
         let diag_lines = qt::wrap_lines(ui.ctx(), &diag, (w - 28) as f32, Weight::Regular);
         let g = Self::layout(ui, diag_lines.len() as i32).layout_window(Size::new(w, h));
         let rect = |id: &str| g.rect(id).to_egui(r.min);
-        qt::label(ui, rect("title_label"), "Bug Title", p.text);
+        qt::label(ui, rect("title_label"), tr("Bug Title"), p.text);
         let title_id = Id::new("bug_title");
         if std::mem::take(&mut self.first_frame) {
             ui.memory_mut(|m| m.request_focus(title_id));
         }
-        qt::line_edit(ui, rect("title"), title_id, &mut self.title, TITLE_PLACEHOLDER, true, p);
-        qt::label(ui, rect("details_label"), DETAILS_LABEL, p.text);
+        qt::line_edit(ui, rect("title"), title_id, &mut self.title, tr(TITLE_PLACEHOLDER), true, p);
+        qt::label(ui, rect("details_label"), tr(DETAILS_LABEL), p.text);
         qt::plain_text_edit(
             ui,
             rect("details"),
             Id::new("bug_details"),
             &mut self.details,
-            DETAILS_PLACEHOLDER,
+            tr(DETAILS_PLACEHOLDER),
             false,
             p,
         );
@@ -124,17 +134,17 @@ impl BugReportDialog {
                 p.text,
             );
         }
-        if qt::button(ui, rect("generate"), Id::new("bug_generate"), "Generate Diagnostics...", false, true, p)
+        if qt::button(ui, rect("generate"), Id::new("bug_generate"), tr("Generate Diagnostics..."), false, true, p)
             .clicked()
         {
             self.generate(provider);
         }
-        if qt::button(ui, rect("copy"), Id::new("bug_copy"), "Copy Issue Text", false, true, p).clicked() {
+        if qt::button(ui, rect("copy"), Id::new("bug_copy"), tr("Copy Issue Text"), false, true, p).clicked() {
             let (ctx, _, _) = provider();
             ui.ctx().copy_text(self.issue_body(&ctx));
             self.box_ = Some(MessageBox::ok(Icon::Information, "Copied", "Issue text copied to clipboard."));
         }
-        if qt::button(ui, rect("open"), Id::new("bug_open"), "Open GitHub Issue", false, true, p).clicked() {
+        if qt::button(ui, rect("open"), Id::new("bug_open"), tr("Open GitHub Issue"), false, true, p).clicked() {
             let (ctx, _, _) = provider();
             let title = if self.title.trim().is_empty() { "Bug Report" } else { self.title.trim() };
             match bug_report::issue_url(&self.repo, title, &self.issue_body(&ctx)) {
@@ -143,7 +153,11 @@ impl BugReportDialog {
                         self.box_ = Some(MessageBox::ok(
                             Icon::Warning,
                             "Open URL Failed",
-                            &format!("Could not open GitHub issue page automatically.\n\nURL:\n{url}\n\n{e}"),
+                            &text!(
+                                "Could not open GitHub issue page automatically.\n\nURL:\n{url}\n\n{error}",
+                                url,
+                                error = word(e.to_string())
+                            ),
                         ));
                     }
                 }
@@ -151,12 +165,12 @@ impl BugReportDialog {
                     self.box_ = Some(MessageBox::ok(
                         Icon::Critical,
                         "Report a Bug",
-                        &format!("Could not build issue URL:\n{e}"),
+                        &text!("Could not build issue URL:\n{error}", error = word(e.to_string())),
                     ))
                 }
             }
         }
-        let close = qt::button(ui, rect("close"), Id::new("bug_close"), "Close", false, true, p).clicked();
+        let close = qt::button(ui, rect("close"), Id::new("bug_close"), tr("Close"), false, true, p).clicked();
         let escape = self.box_.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         !(close || escape)
     }
@@ -164,7 +178,7 @@ impl BugReportDialog {
     fn generate(&mut self, provider: Provider) {
         let start = super::default_download_dir();
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Save Diagnostics Bundle")
+            .set_title(tr("Save Diagnostics Bundle"))
             .set_directory(&start)
             .set_file_name(bug_report::default_filename())
             .add_filter("Zip Archive (*.zip)", &["zip"])
@@ -179,7 +193,7 @@ impl BugReportDialog {
                 self.box_ = Some(MessageBox::ok(
                     Icon::Information,
                     "Diagnostics Ready",
-                    &format!("Diagnostics bundle created:\n{}", out.display()),
+                    &text!("Diagnostics bundle created:\n{out}", out = out.display().to_string()),
                 ));
                 self.bundle = Some(out);
             }
@@ -187,7 +201,7 @@ impl BugReportDialog {
                 self.box_ = Some(MessageBox::ok(
                     Icon::Critical,
                     "Diagnostics Failed",
-                    &format!("Could not generate diagnostics bundle:\n{e}"),
+                    &text!("Could not generate diagnostics bundle:\n{error}", error = word(e.to_string())),
                 ));
             }
         }
@@ -196,7 +210,7 @@ impl BugReportDialog {
     /// The dialog in its own window; false once closed.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette, provider: Provider) -> bool {
         let builder = egui::ViewportBuilder::default()
-            .with_title("Report a Bug")
+            .with_title(tr("Report a Bug"))
             .with_inner_size(egui::vec2(760.0, 460.0))
             .with_min_inner_size(egui::vec2(502.0, 380.0));
         let bg = p.page_bg;

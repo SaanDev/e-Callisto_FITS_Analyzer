@@ -234,7 +234,7 @@
     </message>
     <message>
         <source>Updates: not checked</source>
-        <extracomment>Resolution of the OriginPro-style graphs embedded in the project report.</extracomment>
+        <extracomment>Resolution of the OriginPro-style graphs embedded in the project report. Set for a file that was made from an image, which has no receiver behind it.</extracomment>
         <translation>Actualizaciones: sin comprobar</translation>
     </message>
     <message>
@@ -871,6 +871,10 @@
         <translation>Moderno</translation>
     </message>
     <message>
+        <source>dB is off because this file was read from an image. The conversion belongs to a receiver.</source>
+        <translation>dB está desactivado porque este archivo se leyó de una imagen. La conversión corresponde a un receptor.</translation>
+    </message>
+    <message>
         <source>Language</source>
         <translation>Idioma</translation>
     </message>
@@ -1193,6 +1197,14 @@ Sitio web: {website}
         <translation>Barra de herramientas principal</translation>
     </message>
     <message>
+        <source>Import from Image...</source>
+        <translation>Importar desde una imagen...</translation>
+    </message>
+    <message>
+        <source>Rebuild a spectrum from a picture of it, such as a PNG or a GIF.</source>
+        <translation>Reconstruye un espectro a partir de una imagen, como un PNG o un GIF.</translation>
+    </message>
+    <message>
         <source>Open / Load</source>
         <translation>Abrir / cargar</translation>
     </message>
@@ -1423,6 +1435,10 @@ Son válidos los segmentos de tiempo consecutivos, las bandas de frecuencia dist
         <translation>Límite de la escala de color en {unit}</translation>
     </message>
     <message>
+        <source>Relative</source>
+        <translation>Relativa</translation>
+    </message>
+    <message>
         <source>Counts</source>
         <translation>Counts</translation>
     </message>
@@ -1435,8 +1451,28 @@ Son válidos los segmentos de tiempo consecutivos, las bandas de frecuencia dist
         <translation>factor Y respecto al umbral inferior de recorte</translation>
     </message>
     <message>
+        <source>read from the image {name}</source>
+        <translation>leído de la imagen {name}</translation>
+    </message>
+    <message>
+        <source>Read from an image: intensity unit {unit}, {seconds} s per column.</source>
+        <translation>Leído de una imagen: unidad de intensidad {unit}, {seconds} s por columna.</translation>
+    </message>
+    <message>
         <source>{instrument} — opened background subtracted</source>
         <translation>{instrument} — abierto con el fondo sustraído</translation>
+    </message>
+    <message>
+        <source>{unit} (image)</source>
+        <translation>{unit} (imagen)</translation>
+    </message>
+    <message>
+        <source>Intensity read from the colours of an image</source>
+        <translation>Intensidad leída de los colores de una imagen</translation>
+    </message>
+    <message>
+        <source>dB is off because a file was read from an image. The conversion belongs to a receiver.</source>
+        <translation>dB está desactivado porque un archivo se leyó de una imagen. La conversión corresponde a un receptor.</translation>
     </message>
     <message>
         <source>Raw CALLISTO ADC digits, as stored in the file</source>
@@ -1587,6 +1623,10 @@ Mediana (dB): resta la mediana de cada canal y convierte a dB sobre ese fondo (l
     <message>
         <source>Load a CALLISTO file to step through the archive.</source>
         <translation>Cargue un archivo de CALLISTO para recorrer el repositorio.</translation>
+    </message>
+    <message>
+        <source>Archive stepping is off because this spectrum was read from an image.</source>
+        <translation>El avance por el repositorio está desactivado porque este espectro se leyó de una imagen.</translation>
     </message>
     <message>
         <source>Archive stepping is e-CALLISTO only — this ARTEMIS-IV observation already covers its full time range.</source>
@@ -1920,6 +1960,10 @@ Elija otra carpeta, como Documentos o Escritorio.</translation>
     <message>
         <source>Auto (Recommended: {rec_bitpix})</source>
         <translation>Automático (recomendado: {rec_bitpix})</translation>
+    </message>
+    <message>
+        <source>-32 (32-bit float)</source>
+        <translation>-32 (coma flotante de 32 bits)</translation>
     </message>
     <message>
         <source>8 (unsigned byte)</source>
@@ -2925,6 +2969,10 @@ Incluir datos (portátil): las imágenes se guardan dentro del proyecto (unos {h
     <message>
         <source>Nothing to open.</source>
         <translation>No hay nada que abrir.</translation>
+    </message>
+    <message>
+        <source>Drop one image on its own. Each image is imported separately.</source>
+        <translation>Suelte una sola imagen. Cada imagen se importa por separado.</translation>
     </message>
     <message>
         <source>Only FITS files (.fit, .fits, .fit.gz, .fits.gz) and projects (.efaproj, .ecsolar) can be opened:
@@ -4064,6 +4112,78 @@ el Sol; los mapas plate-carrée se reproyectan solos a áreas iguales.</translat
     <message>
         <source>GOES-{number}: {progress}</source>
         <translation>GOES-{number}: {progress}</translation>
+    </message>
+    <message>
+        <source>The image is too large ({width} x {height} pixels).</source>
+        <translation>La imagen es demasiado grande ({width} x {height} píxeles).</translation>
+    </message>
+    <message>
+        <source>The image could not be read: {error}</source>
+        <translation>No se pudo leer la imagen: {error}</translation>
+    </message>
+    <message>
+        <source>The image is too small to hold a spectrum.</source>
+        <translation>La imagen es demasiado pequeña para contener un espectro.</translation>
+    </message>
+    <message>
+        <source>An axis needs two points at different places.</source>
+        <translation>Un eje necesita dos puntos en lugares distintos.</translation>
+    </message>
+    <message>
+        <source>A logarithmic axis needs values above zero.</source>
+        <translation>Un eje logarítmico necesita valores mayores que cero.</translation>
+    </message>
+    <message>
+        <source>The points of an axis need different values.</source>
+        <translation>Los puntos de un eje necesitan valores distintos.</translation>
+    </message>
+    <message>
+        <source>The values must rise or fall steadily along the axis.</source>
+        <translation>Los valores deben aumentar o disminuir de forma continua a lo largo del eje.</translation>
+    </message>
+    <message>
+        <source>Give the time as HH:MM or HH:MM:SS.</source>
+        <translation>Indique la hora como HH:MM o HH:MM:SS.</translation>
+    </message>
+    <message>
+        <source>The colour bar is too small.</source>
+        <translation>La barra de colores es demasiado pequeña.</translation>
+    </message>
+    <message>
+        <source>This image has no palette. Choose another colour scale.</source>
+        <translation>Esta imagen no tiene paleta. Elija otra escala de colores.</translation>
+    </message>
+    <message>
+        <source>The colour scale needs at least two colours.</source>
+        <translation>La escala de colores necesita al menos dos colores.</translation>
+    </message>
+    <message>
+        <source>Mark the plot area first.</source>
+        <translation>Marque primero el área del gráfico.</translation>
+    </message>
+    <message>
+        <source>Time must increase from left to right.</source>
+        <translation>El tiempo debe aumentar de izquierda a derecha.</translation>
+    </message>
+    <message>
+        <source>The plot area is too small.</source>
+        <translation>El área del gráfico es demasiado pequeña.</translation>
+    </message>
+    <message>
+        <source>The frequency axis reaches zero or below. Check its values and the plot area.</source>
+        <translation>El eje de frecuencia llega a cero o por debajo. Compruebe sus valores y el área del gráfico.</translation>
+    </message>
+    <message>
+        <source>Files made from an image cannot be combined with files from a receiver.</source>
+        <translation>Los archivos creados a partir de una imagen no se pueden combinar con archivos de un receptor.</translation>
+    </message>
+    <message>
+        <source>These images have different intensity scales, so their files cannot be combined.</source>
+        <translation>Estas imágenes tienen escalas de intensidad distintas, por lo que sus archivos no se pueden combinar.</translation>
+    </message>
+    <message>
+        <source>This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it.</source>
+        <translation>Este archivo se leyó de una imagen. La conversión a dB corresponde a un receptor y no se puede usar aquí.</translation>
     </message>
     <message>
         <source>GCS refine: </source>
@@ -7522,24 +7642,20 @@ Click the second point in the same panel.</source>
 Haga clic en el segundo punto del mismo panel.</translation>
     </message>
     <message>
-        <source>{low:.2f} Digits</source>
-        <translation>{low:.2f} Digits</translation>
+        <source>Primary readout shows the clipping threshold in {unit}; secondary line shows the display value in dB.</source>
+        <translation>La lectura principal muestra el umbral de recorte en {unit}; la segunda línea muestra el valor en dB.</translation>
     </message>
     <message>
-        <source>{high:.2f} Digits</source>
-        <translation>{high:.2f} Digits</translation>
-    </message>
-    <message>
-        <source>Primary readout shows the clipping threshold in Digits; secondary line shows the display value in dB.</source>
-        <translation>La lectura principal es el umbral de recorte en Digits; la segunda línea es el valor mostrado en dB.</translation>
-    </message>
-    <message>
-        <source>Clipping threshold in Digits.</source>
-        <translation>Umbral de recorte en Digits.</translation>
+        <source>Clipping threshold in {unit}</source>
+        <translation>Umbral de recorte en {unit}</translation>
     </message>
     <message>
         <source>UT alignment requires TIME-OBS in every selected file. Switched to seconds.</source>
         <translation>La alineación UT necesita TIME-OBS en todos los archivos seleccionados. Se cambió a segundos.</translation>
+    </message>
+    <message>
+        <source>mixed units</source>
+        <translation>unidades distintas</translation>
     </message>
     <message>
         <source>{label}: no data inside the locked display range.</source>
@@ -8207,6 +8323,10 @@ Haga clic en el segundo punto del mismo panel.</translation>
     <message>
         <source>Click along the lower band. Drag a point to move it; right-click one to delete it. Press Stop Picking or Esc when you are done.</source>
         <translation>Haga clic a lo largo de la banda inferior. Arrastre un punto para moverlo; clic derecho para eliminarlo. Pulse Terminar de marcar o Esc al acabar.</translation>
+    </message>
+    <message>
+        <source>Added a point where you clicked. The image is clipped here, so there is no peak to move it to.</source>
+        <translation>Se añadió un punto donde hizo clic. La imagen está saturada aquí, así que no hay un máximo al que moverlo.</translation>
     </message>
     <message>
         <source>Added a point to the upper band.</source>
@@ -11053,8 +11173,436 @@ Export an animated GIF instead?</source>
         <translation>Elija un intervalo UTC para obtener y graficar los datos Dst de Kyoto</translation>
     </message>
     <message>
+        <source>Remove this point</source>
+        <translation>Quitar este punto</translation>
+    </message>
+    <message>
+        <source>Import from Image</source>
+        <translation>Importar desde una imagen</translation>
+    </message>
+    <message>
+        <source>Open Image...</source>
+        <translation>Abrir imagen...</translation>
+    </message>
+    <message>
+        <source>Choose a PNG, JPG, GIF, TIFF or BMP file.</source>
+        <translation>Elija un archivo PNG, JPG, GIF, TIFF o BMP.</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Pegar</translation>
+    </message>
+    <message>
+        <source>Use the image on the clipboard (Ctrl+V).</source>
+        <translation>Usar la imagen del portapapeles (Ctrl+V).</translation>
+    </message>
+    <message>
+        <source>Fill in everything but the times and the date from an earlier image of the same kind.</source>
+        <translation>Rellena todo, salvo las horas y la fecha, a partir de una imagen anterior del mismo tipo.</translation>
+    </message>
+    <message>
+        <source>Save Layout...</source>
+        <translation>Guardar disposición...</translation>
+    </message>
+    <message>
+        <source>Keep the areas, frequency labels and colours for the next image of this kind.</source>
+        <translation>Conserva las áreas, las etiquetas de frecuencia y los colores para la próxima imagen de este tipo.</translation>
+    </message>
+    <message>
+        <source>Delete Layout</source>
+        <translation>Eliminar disposición</translation>
+    </message>
+    <message>
+        <source>Delete the layout that is chosen.</source>
+        <translation>Elimina la disposición elegida.</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <comment>of an image</comment>
+        <translation>Disposición</translation>
+    </message>
+    <message>
+        <source>Open an image, paste one, or drop it here.</source>
+        <translation>Abra una imagen, péguela o suéltela aquí.</translation>
+    </message>
+    <message>
+        <source>Convert and Open</source>
+        <translation>Convertir y abrir</translation>
+    </message>
+    <message>
+        <source>Write the FITS file and open it in the main window.</source>
+        <translation>Escribe el archivo FITS y lo abre en la ventana principal.</translation>
+    </message>
+    <message>
+        <source>Plot in the image</source>
+        <translation>Gráfico de la imagen</translation>
+    </message>
+    <message>
+        <source>Frequency band</source>
+        <translation>Banda de frecuencia</translation>
+    </message>
+    <message>
+        <source>Detect Again</source>
+        <translation>Detectar de nuevo</translation>
+    </message>
+    <message>
+        <source>Look for the plot, ticks and colours again.</source>
+        <translation>Busca de nuevo el gráfico, las marcas y los colores.</translation>
+    </message>
+    <message>
+        <source>Draw Area</source>
+        <translation>Dibujar área</translation>
+    </message>
+    <message>
+        <source>Drag a box over the data, without axes and labels.</source>
+        <translation>Arrastre un recuadro sobre los datos, sin ejes ni etiquetas.</translation>
+    </message>
+    <message>
+        <source>Add Band</source>
+        <translation>Añadir banda</translation>
+    </message>
+    <message>
+        <source>Join another frequency band that is drawn above or below this one.</source>
+        <translation>Une otra banda de frecuencia dibujada encima o debajo de esta.</translation>
+    </message>
+    <message>
+        <source>Remove Band</source>
+        <translation>Quitar banda</translation>
+    </message>
+    <message>
+        <source>Remove the band that is chosen.</source>
+        <translation>Quita la banda elegida.</translation>
+    </message>
+    <message>
+        <source>Exclude Area</source>
+        <translation>Excluir área</translation>
+    </message>
+    <message>
+        <source>Drag a box over a label or an inset. The data under it stay empty.</source>
+        <translation>Arrastre un recuadro sobre una etiqueta o un recuadro insertado. Los datos que hay debajo quedan vacíos.</translation>
+    </message>
+    <message>
+        <source>Clear Exclusions</source>
+        <translation>Borrar exclusiones</translation>
+    </message>
+    <message>
+        <source>Use the excluded areas again.</source>
+        <translation>Vuelve a usar las áreas excluidas.</translation>
+    </message>
+    <message>
+        <source>1. Plot Area</source>
+        <translation>1. Área del gráfico</translation>
+    </message>
+    <message>
+        <source>Clock time (UT)</source>
+        <translation>Hora (UT)</translation>
+    </message>
+    <message>
+        <source>Add Time Point</source>
+        <translation>Añadir punto de tiempo</translation>
+    </message>
+    <message>
+        <source>Click a labelled time tick in the image, then type its time.</source>
+        <translation>Haga clic en una marca de tiempo con etiqueta y escriba su hora.</translation>
+    </message>
+    <message>
+        <source>Logarithmic</source>
+        <translation>Logarítmica</translation>
+    </message>
+    <message>
+        <source>Add Frequency Point</source>
+        <translation>Añadir punto de frecuencia</translation>
+    </message>
+    <message>
+        <source>Click a labelled frequency tick in the image, then type its frequency.</source>
+        <translation>Haga clic en una marca de frecuencia con etiqueta y escriba su frecuencia.</translation>
+    </message>
+    <message>
+        <source>2. Axes</source>
+        <translation>2. Ejes</translation>
+    </message>
+    <message>
+        <source>Time labels</source>
+        <translation>Etiquetas de tiempo</translation>
+    </message>
+    <message>
+        <source>Frequency labels</source>
+        <translation>Etiquetas de frecuencia</translation>
+    </message>
+    <message>
+        <source>Draw Colour Bar</source>
+        <translation>Dibujar barra de colores</translation>
+    </message>
+    <message>
+        <source>Drag a box over the colours of the bar, without its frame and labels.</source>
+        <translation>Arrastre un recuadro sobre los colores de la barra, sin su marco ni sus etiquetas.</translation>
+    </message>
+    <message>
+        <source>optional</source>
+        <translation>opcional</translation>
+    </message>
+    <message>
+        <source>Add Colour Bar Point</source>
+        <translation>Añadir punto de la barra</translation>
+    </message>
+    <message>
+        <source>Click a labelled tick of the colour bar, then type its value.</source>
+        <translation>Haga clic en una marca con etiqueta de la barra de colores y escriba su valor.</translation>
+    </message>
+    <message>
+        <source>Unit</source>
+        <translation>Unidad</translation>
+    </message>
+    <message>
+        <source>Without two values the intensity is relative, from 0 to 255.</source>
+        <translation>Sin dos valores, la intensidad es relativa, de 0 a 255.</translation>
+    </message>
+    <message>
+        <source>Turn the scale round</source>
+        <translation>Invertir la escala</translation>
+    </message>
+    <message>
+        <source>Use it when dark, or the other end of the colours, stands for a strong signal.</source>
+        <translation>Úselo cuando lo oscuro, o el otro extremo de los colores, represente una señal fuerte.</translation>
+    </message>
+    <message>
+        <source>3. Intensity</source>
+        <translation>3. Intensidad</translation>
+    </message>
+    <message>
+        <source>Read from</source>
+        <translation>Leer de</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD</source>
+        <translation>AAAA-MM-DD</translation>
+    </message>
+    <message>
+        <source>Date of the first column. It may stay empty; the GOES, CME and other event tools then stay off.</source>
+        <translation>Fecha de la primera columna. Puede quedar vacía; en ese caso las herramientas de GOES, CME y otros eventos quedan desactivadas.</translation>
+    </message>
+    <message>
+        <source>Change...</source>
+        <translation>Cambiar...</translation>
+    </message>
+    <message>
+        <source>Choose the folder of the FITS file.</source>
+        <translation>Elija la carpeta del archivo FITS.</translation>
+    </message>
+    <message>
         <source>Date</source>
         <translation>Fecha</translation>
+    </message>
+    <message>
+        <source>4. Observation</source>
+        <translation>4. Observación</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Nombre del archivo</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>Open Image</source>
+        <translation>Abrir imagen</translation>
+    </message>
+    <message>
+        <source>There is no image on the clipboard.</source>
+        <translation>No hay ninguna imagen en el portapapeles.</translation>
+    </message>
+    <message>
+        <source>Colour bar</source>
+        <translation>Barra de colores</translation>
+    </message>
+    <message>
+        <source>Palette of the image</source>
+        <translation>Paleta de la imagen</translation>
+    </message>
+    <message>
+        <source>Known colormap</source>
+        <translation>Mapa de colores conocido</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Brillo</translation>
+    </message>
+    <message>
+        <source>Wheel: zoom. Drag: move the image, or an edge of a box. Double click: show all.</source>
+        <translation>Rueda: zoom. Arrastrar: mover la imagen o el borde de un recuadro. Doble clic: mostrar todo.</translation>
+    </message>
+    <message>
+        <source>Drag a box over the other frequency band.</source>
+        <translation>Arrastre un recuadro sobre la otra banda de frecuencia.</translation>
+    </message>
+    <message>
+        <source>Drag a box over the part that is not data.</source>
+        <translation>Arrastre un recuadro sobre la parte que no son datos.</translation>
+    </message>
+    <message>
+        <source>Click a time tick whose label you can read.</source>
+        <translation>Haga clic en una marca de tiempo cuya etiqueta pueda leer.</translation>
+    </message>
+    <message>
+        <source>Click a frequency tick whose label you can read.</source>
+        <translation>Haga clic en una marca de frecuencia cuya etiqueta pueda leer.</translation>
+    </message>
+    <message>
+        <source>Click a tick of the colour bar whose label you can read.</source>
+        <translation>Haga clic en una marca de la barra de colores cuya etiqueta pueda leer.</translation>
+    </message>
+    <message>
+        <source>Type the times of two time points.</source>
+        <translation>Escriba las horas de dos puntos de tiempo.</translation>
+    </message>
+    <message>
+        <source>Type the frequencies of two points for band {number}.</source>
+        <translation>Escriba las frecuencias de dos puntos de la banda {number}.</translation>
+    </message>
+    <message>
+        <source>Type the frequencies of two frequency points.</source>
+        <translation>Escriba las frecuencias de dos puntos de frecuencia.</translation>
+    </message>
+    <message>
+        <source>Draw a box over the colour bar, or read the intensity from something else.</source>
+        <translation>Dibuje un recuadro sobre la barra de colores o lea la intensidad de otra fuente.</translation>
+    </message>
+    <message>
+        <source>Give the date as YYYY-MM-DD, or leave it empty.</source>
+        <translation>Indique la fecha como AAAA-MM-DD o déjela vacía.</translation>
+    </message>
+    <message>
+        <source>Open an image first.</source>
+        <translation>Abra primero una imagen.</translation>
+    </message>
+    <message>
+        <source>No plot was found. Press Draw Area and drag a box over the data.</source>
+        <translation>No se encontró ningún gráfico. Pulse Dibujar área y arrastre un recuadro sobre los datos.</translation>
+    </message>
+    <message>
+        <source>Plot {number}</source>
+        <translation>Gráfico {number}</translation>
+    </message>
+    <message>
+        <source>Band {number}</source>
+        <translation>Banda {number}</translation>
+    </message>
+    <message>
+        <source>Data area: {width} × {height} pixels</source>
+        <translation>Área de datos: {width} × {height} píxeles</translation>
+    </message>
+    <message>
+        <source>No plot area yet.</source>
+        <translation>Todavía no hay un área del gráfico.</translation>
+    </message>
+    <message>
+        <source>Times filled in from the file name. Compare them with the image.</source>
+        <translation>Horas rellenadas a partir del nombre del archivo. Compárelas con la imagen.</translation>
+    </message>
+    <message>
+        <source>The image passes midnight. The date is that of its left edge.</source>
+        <translation>La imagen pasa por la medianoche. La fecha es la de su borde izquierdo.</translation>
+    </message>
+    <message>
+        <source>Time points: largest error {error} px.</source>
+        <translation>Puntos de tiempo: error máximo {error} px.</translation>
+    </message>
+    <message>
+        <source>Frequency points: largest error {error} px.</source>
+        <translation>Puntos de frecuencia: error máximo {error} px.</translation>
+    </message>
+    <message>
+        <source>The frequency points fit a logarithmic axis better.</source>
+        <translation>Los puntos de frecuencia se ajustan mejor a un eje logarítmico.</translation>
+    </message>
+    <message>
+        <source>The frequency points fit a linear axis better.</source>
+        <translation>Los puntos de frecuencia se ajustan mejor a un eje lineal.</translation>
+    </message>
+    <message>
+        <source>The rebuilt spectrum appears here.</source>
+        <translation>Aquí aparece el espectro reconstruido.</translation>
+    </message>
+    <message>
+        <source>One image column is {seconds} s, one row {mhz} MHz.</source>
+        <translation>Una columna de la imagen son {seconds} s y una fila, {mhz} MHz.</translation>
+    </message>
+    <message>
+        <source>Intensity unit: {unit}.</source>
+        <translation>Unidad de intensidad: {unit}.</translation>
+    </message>
+    <message>
+        <source>Covered by lines or text: {filled}% filled from their neighbours, {empty}% left empty.</source>
+        <translation>Cubierto por líneas o texto: {filled}% rellenado con los valores vecinos, {empty}% vacío.</translation>
+    </message>
+    <message>
+        <source>{share}% of the image is at the top of its colour scale. The true peak is unknown there, and shock speeds of a lane that runs through it can be 10% off or more.</source>
+        <translation>El {share}% de la imagen está en el extremo superior de su escala de colores. Allí se desconoce el máximo real, y las velocidades del choque de una traza que pase por esa parte pueden desviarse un 10% o más.</translation>
+    </message>
+    <message>
+        <source>Drift rates of fast Type III bursts from an image are only approximate.</source>
+        <translation>Las tasas de deriva de estallidos rápidos de tipo III leídas de una imagen son solo aproximadas.</translation>
+    </message>
+    <message>
+        <source>At low frequencies the image is finer than the result ({fine} instead of {coarse} MHz). Import the low frequencies on their own to keep this detail.</source>
+        <translation>A frecuencias bajas la imagen es más fina que el resultado ({fine} en lugar de {coarse} MHz). Importe las frecuencias bajas por separado para conservar ese detalle.</translation>
+    </message>
+    <message>
+        <source>Many colours of the image are not on this scale. Try another one.</source>
+        <translation>Muchos colores de la imagen no están en esta escala. Pruebe otra.</translation>
+    </message>
+    <message>
+        <source>The colours of the image match this scale.</source>
+        <translation>Los colores de la imagen coinciden con esta escala.</translation>
+    </message>
+    <message>
+        <source>{share}% of the image has a colour that this scale uses twice.</source>
+        <translation>El {share}% de la imagen tiene un color que esta escala usa dos veces.</translation>
+    </message>
+    <message>
+        <source>Most of the image counts as strong. Check whether the scale must be turned round.</source>
+        <translation>La mayor parte de la imagen cuenta como señal fuerte. Compruebe si hay que invertir la escala.</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>layout</comment>
+        <translation>Ninguna</translation>
+    </message>
+    <message>
+        <source>Save Layout</source>
+        <translation>Guardar disposición</translation>
+    </message>
+    <message>
+        <source>Name of the layout</source>
+        <translation>Nombre de la disposición</translation>
+    </message>
+    <message>
+        <source>This layout could not be read.</source>
+        <translation>No se pudo leer esta disposición.</translation>
+    </message>
+    <message>
+        <source>Folder of the FITS file</source>
+        <translation>Carpeta del archivo FITS</translation>
+    </message>
+    <message>
+        <source>Give the FITS file a name.</source>
+        <translation>Dé un nombre al archivo FITS.</translation>
+    </message>
+    <message>
+        <source>{name} already exists. Replace it?</source>
+        <translation>{name} ya existe. ¿Reemplazarlo?</translation>
+    </message>
+    <message>
+        <source>Could not write the FITS file:
+{error}</source>
+        <translation>No se pudo escribir el archivo FITS:
+{error}</translation>
+    </message>
+    <message>
+        <source>“{text}” is not a number.</source>
+        <translation>«{text}» no es un número.</translation>
     </message>
     <message>
         <source>Hour</source>
@@ -14835,6 +15383,14 @@ Detalles:
         <source>Hardware-accelerated plotting unavailable.</source>
         <extracomment>Axis labels of the empty plot, before any data is drawn.</extracomment>
         <translation>Gráficos con aceleración por hardware no disponibles.</translation>
+    </message>
+    <message>
+        <source>{count} of {total} points lie where the image is clipped. Their true peak is unknown, and shock speeds can be 10% off or more.</source>
+        <translation>{count} de {total} puntos están donde la imagen está saturada. Se desconoce su máximo real, y las velocidades del choque pueden desviarse un 10% o más.</translation>
+    </message>
+    <message>
+        <source>The points cover only {count} columns of the image, as in a Type III burst. The drift rate is approximate.</source>
+        <translation>Los puntos cubren solo {count} columnas de la imagen, como en un estallido de tipo III. La tasa de deriva es aproximada.</translation>
     </message>
 </context>
 </TS>

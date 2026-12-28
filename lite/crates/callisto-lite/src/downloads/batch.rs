@@ -2,6 +2,7 @@
 //! the chosen folder, several at a time (`DownloadTask` / `EventDownloadTask`
 //! on Qt's global thread pool).
 
+use crate::i18n::{shown, text};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
@@ -39,14 +40,22 @@ impl DownloadBatch {
                 loop {
                     let Some((c, out)) = queue.lock().unwrap().pop() else { break };
                     let name = c.filename.clone();
-                    let _ = tx.send(TaskMsg::Progress(name.clone(), 0.0, format!("Preparing {name}...")));
+                    let _ = tx.send(TaskMsg::Progress(
+                        name.clone(),
+                        0.0,
+                        text!("Preparing {filename}...", filename = &name),
+                    ));
                     let result = deliver_archive_file(&root, &c.url, &out, &c.filename, |fraction, message| {
                         let _ = tx.send(TaskMsg::Progress(name.clone(), fraction.clamp(0.0, 0.99), message.to_owned()));
                         ctx.request_repaint();
                     });
                     let msg = match result {
                         Ok(cached) => {
-                            let _ = tx.send(TaskMsg::Progress(name.clone(), 1.0, format!("Ready: {name}")));
+                            let _ = tx.send(TaskMsg::Progress(
+                                name.clone(),
+                                1.0,
+                                text!("Ready: {filename}", filename = &name),
+                            ));
                             TaskMsg::Done {
                                 filename: name,
                                 out_path: out.to_string_lossy().into_owned(),
@@ -113,5 +122,5 @@ impl DownloadBatch {
 
 /// `QFileDialog.getExistingDirectory(self, "Select Download Folder")`.
 pub fn pick_folder(title: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title(title).pick_folder()
+    rfd::FileDialog::new().set_title(shown(title)).pick_folder()
 }

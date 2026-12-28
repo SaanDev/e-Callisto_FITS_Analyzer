@@ -12,6 +12,7 @@ use callisto_core::analysis::session::{
 use callisto_core::radio::array::Array2;
 
 use super::{Session, normalize_plot_type};
+use crate::i18n::mark;
 
 impl Session {
     /// `_analysis_source_context`.
@@ -147,7 +148,7 @@ impl Session {
     pub fn analysis_summary_text(&self) -> String {
         let summary = match self.analysis.as_ref().filter(|s| s.is_meaningful()) {
             Some(s) => s.summary_text(),
-            None => "No analysis session loaded.".into(),
+            None => mark("No analysis session loaded.").into(),
         };
         // Which of the project's sessions and events this is, when it has several.
         match self.project_extras.workspace.as_ref().map(|ws| ws.on_show_text()).filter(|t| !t.is_empty()) {

@@ -1,6 +1,6 @@
 # Translation glossary
 
-The Spanish and German names of the main terms in the windows. Both languages are **beta**: no fluent speaker with a solar physics background has checked them yet.
+The Spanish and German names of the main terms in the windows of the full app and Lite. Both languages are **beta**: no fluent speaker with a solar physics background has checked them yet.
 
 Corrections are welcome: use **View → Language → Report Wrong Wording…** in the app, or open an [issue](https://github.com/SaanDev/e-Callisto_FITS_Analyzer/issues).
 
@@ -92,6 +92,11 @@ Corrections are welcome: use **View → Language → Report Wrong Wording…** i
 | settings | ajustes | Einstellungen |
 | pick (a point) | marcar | setzen |
 | color scale (its limits) | escala de color | Farbskalierung |
+| colour scale (of an image: which colour means which value) | escala de colores | Farbzuordnung, Skala |
+| colour bar | barra de colores | Farbbalken |
+| clipped (part of an image) | saturado | übersteuert |
+| tick (of an axis) | marca | Teilstrich |
+| layout (of an image) | disposición | Layout |
 | ridge tracking | seguimiento de la cresta | Kammverfolgung |
 | outlier | valor atípico | Ausreißer |
 | chunk (of a day's file) | bloque | Abschnitt |

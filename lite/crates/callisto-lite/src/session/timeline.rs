@@ -16,6 +16,7 @@ use callisto_core::radio::timeline::{
 };
 
 use super::*;
+use crate::i18n::{mark, text, word};
 
 /// `callisto_cache.DEFAULT_MAX_CACHE_BYTES`.
 pub const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -133,7 +134,8 @@ impl Session {
 
     /// `_refresh_timeline_panel` (the state part), then the availability probe.
     pub fn refresh_timeline_panel(&mut self) {
-        let paths = self.timeline_source_paths();
+        // The archive has no neighbours for the spectrum of an image.
+        let paths = if self.db_available() { self.timeline_source_paths() } else { Vec::new() };
         self.timeline = if paths.is_empty() { None } else { describe_timeline(&paths).ok() };
         self.timeline_message = None;
         self.timeline_available = None;
@@ -188,7 +190,7 @@ impl Session {
         let steps = steps.max(1);
         let options = self.data.as_ref().and_then(|d| d.combined_options).unwrap_or_default();
         self.timeline_undo = self.capture_dataset_state().map(Box::new);
-        self.timeline_message = Some(format!("Fetching {steps} observation(s)..."));
+        self.timeline_message = Some(text!("Fetching {steps} observation(s)...", steps));
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let send = |m| {
@@ -197,31 +199,39 @@ impl Session {
             let mut state = state;
             let mut added = 0;
             for step in 0..steps {
-                send(TimelineMsg::Progress(format!("Fetching observation {} of {steps}...", step + 1)));
+                send(TimelineMsg::Progress(text!("Fetching observation {step} of {steps}...", step = step + 1, steps)));
                 let paths = match resolve_segment(&state, direction, &cache_root, |_, _| {}) {
                     Ok(paths) => paths,
                     Err(e) if added == 0 => return send(TimelineMsg::Failed(e)),
                     Err(e) => {
                         // Partial success: keep what we already have.
-                        send(TimelineMsg::Progress(format!("Stopped after {added}: {e}")));
+                        send(TimelineMsg::Progress(text!("Stopped after {added}: {error}", added, error = word(e))));
                         break;
                     }
                 };
                 let merged = extended_paths(&state, &paths, direction);
                 state = match describe_timeline(&merged) {
                     Ok(s) => s,
-                    Err(e) => return send(TimelineMsg::Failed(format!("Could not extend the timeline:\n{e}"))),
+                    Err(e) => {
+                        return send(TimelineMsg::Failed(text!(
+                            "Could not extend the timeline:\n{error}",
+                            error = word(e)
+                        )));
+                    }
                 };
                 added += 1;
             }
             if added == 0 {
-                return send(TimelineMsg::Failed("No further observations are available.".into()));
+                return send(TimelineMsg::Failed(mark("No further observations are available.").into()));
             }
-            send(TimelineMsg::Progress("Combining...".into()));
+            send(TimelineMsg::Progress(mark("Combining...").into()));
             let combined = match combine::combine_compatible(&state.paths(), options) {
                 Ok(c) => c,
                 Err(e) => {
-                    return send(TimelineMsg::Failed(format!("The extended selection could not be combined:\n{e}")));
+                    return send(TimelineMsg::Failed(text!(
+                        "The extended selection could not be combined:\n{error}",
+                        error = word(e.to_string())
+                    )));
                 }
             };
             enforce_cache_limit(&cache_root, DEFAULT_MAX_CACHE_BYTES);
@@ -317,7 +327,11 @@ impl Session {
         let dataset = match dataset {
             Ok(d) => d,
             Err(e) => {
-                self.warn(NoticeKind::Critical, "Timeline", format!("Could not trim the dataset:\n{e}"));
+                self.warn(
+                    NoticeKind::Critical,
+                    "Timeline",
+                    text!("Could not trim the dataset:\n{error}", error = word(e.to_string())),
+                );
                 return;
             }
         };

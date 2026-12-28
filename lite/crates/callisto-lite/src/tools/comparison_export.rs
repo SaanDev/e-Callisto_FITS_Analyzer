@@ -6,12 +6,15 @@ use egui::{Id, Rect, Ui, pos2, vec2};
 
 use crate::downloads::{at, lay_out};
 use crate::fonts::Weight;
+use crate::i18n::{mark, tr};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Container, FormLayout, Item, Layout, Policy, Size, WidgetSpec};
 use crate::ui::{qt, widgets};
 
 pub const DEFAULT_TITLE: &str = "e-CALLISTO Multi-Station Comparison";
-const NOTE: &str = "Grid exports use a shared time axis, each station's native frequency range, and a white publication-style background.";
+const NOTE: &str = mark(
+    "Grid exports use a shared time axis, each station's native frequency range, and a white publication-style background.",
+);
 const COLUMNS: [Option<usize>; 4] = [None, Some(2), Some(3), Some(4)];
 
 /// `ComparisonExportOptions`.
@@ -79,22 +82,22 @@ impl ExportDialog {
             })
         };
         let layout_box = BoxLayout::v([9; 4], 6)
-            .widget(radio("visible", "Visible View"))
-            .widget(radio("grid", "Grid / Table Layout"));
+            .widget(radio("visible", tr("Visible View")))
+            .widget(radio("grid", tr("Grid / Table Layout")));
         let form = FormLayout::new([9; 4], 6, 6)
             .row(
-                qt::label_spec(ui, "columns_label", "Columns"),
-                Item::Widget(qt::combo_spec(ui, "columns", &["Auto", "2", "3", "4"])),
+                qt::label_spec(ui, "columns_label", tr("Columns")),
+                Item::Widget(qt::combo_spec(ui, "columns", &[tr("Auto"), "2", "3", "4"])),
             )
-            .row(qt::label_spec(ui, "title_label", "Overall title"), Item::Widget(qt::line_edit_spec("title")))
+            .row(qt::label_spec(ui, "title_label", tr("Overall title")), Item::Widget(qt::line_edit_spec("title")))
             .row(
-                qt::label_spec(ui, "dpi_label", "Raster resolution"),
+                qt::label_spec(ui, "dpi_label", tr("Raster resolution")),
                 Item::Widget(qt::spin_spec(ui, "dpi", "1200 DPI")),
             );
         let buttons = BoxLayout::h([0; 4], 6)
             .stretch(1)
-            .widget(qt::button_spec(ui, "ok", "OK", false))
-            .widget(qt::button_spec(ui, "cancel", "Cancel", false));
+            .widget(qt::button_spec(ui, "ok", tr("OK"), false))
+            .widget(qt::button_spec(ui, "cancel", tr("Cancel"), false));
         BoxLayout::v([11; 4], 6)
             .add(group("layout_group", layout_box.into()))
             .add(group("grid_group", form.into()))
@@ -112,7 +115,7 @@ impl ExportDialog {
     fn wanted_height(&self, ui: &Ui) -> f32 {
         let s = self.layout(ui).summary();
         let note = if self.grid {
-            let lines = qt::wrap_lines(ui.ctx(), NOTE, 418.0, Weight::Regular).len().max(1) as i32;
+            let lines = qt::wrap_lines(ui.ctx(), tr(NOTE), 418.0, Weight::Regular).len().max(1) as i32;
             (lines - 1) * qt::LINE as i32
         } else {
             0
@@ -133,28 +136,44 @@ impl ExportDialog {
         let layout = self.layout(ui);
         let (g, o) = lay_out(&layout, ui.max_rect());
         let r = |id: &str| at(&g, o, id);
-        qt::group_box(ui, r("layout_group"), "Layout", p);
-        qt::group_box(ui, r("grid_group"), "Grid / Table Options", p);
-        if crate::analysis::radio(ui, r("visible"), Id::new("cmp_export_visible"), "Visible View", !self.grid, true, p)
-        {
+        qt::group_box(ui, r("layout_group"), tr("Layout"), p);
+        qt::group_box(ui, r("grid_group"), tr("Grid / Table Options"), p);
+        if crate::analysis::radio(
+            ui,
+            r("visible"),
+            Id::new("cmp_export_visible"),
+            tr("Visible View"),
+            !self.grid,
+            true,
+            p,
+        ) {
             self.grid = false;
         }
-        if crate::analysis::radio(ui, r("grid"), Id::new("cmp_export_grid"), "Grid / Table Layout", self.grid, true, p)
-        {
+        if crate::analysis::radio(
+            ui,
+            r("grid"),
+            Id::new("cmp_export_grid"),
+            tr("Grid / Table Layout"),
+            self.grid,
+            true,
+            p,
+        ) {
             self.grid = true;
         }
         // `grid_group.setEnabled(grid)`: the stylesheet keeps label and field text colours.
         let on = self.grid;
-        for (id, text) in
-            [("columns_label", "Columns"), ("title_label", "Overall title"), ("dpi_label", "Raster resolution")]
-        {
+        for (id, text) in [
+            ("columns_label", tr("Columns")),
+            ("title_label", tr("Overall title")),
+            ("dpi_label", tr("Raster resolution")),
+        ] {
             let lr = r(id);
             // QFormLayout gives the label the row's height less the field's
             // padding; the text sits centred in the label's own box.
             let label = Rect::from_min_size(lr.min, vec2(lr.width(), lr.height().min(28.0)));
             qt::label(ui, label, text, qt::text_color(on, p));
         }
-        let items: Vec<String> = ["Auto", "2", "3", "4"].iter().map(|s| (*s).to_owned()).collect();
+        let items: Vec<String> = [tr("Auto"), "2", "3", "4"].iter().map(|s| (*s).to_owned()).collect();
         if let Some(i) =
             qt::combo(ui, r("columns"), Id::new("cmp_export_columns"), &items, Some(self.columns), "", on, p)
         {
@@ -165,10 +184,10 @@ impl ExportDialog {
         if self.grid {
             qt::wrapped(ui, r("note"), NOTE, p.text, false);
         }
-        if qt::button(ui, r("ok"), Id::new("cmp_export_ok"), "OK", false, true, p).clicked() {
+        if qt::button(ui, r("ok"), Id::new("cmp_export_ok"), tr("OK"), false, true, p).clicked() {
             out = Some(Some(self.selected()));
         }
-        if qt::button(ui, r("cancel"), Id::new("cmp_export_cancel"), "Cancel", false, true, p).clicked() {
+        if qt::button(ui, r("cancel"), Id::new("cmp_export_cancel"), tr("Cancel"), false, true, p).clicked() {
             out = Some(None);
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -179,7 +198,7 @@ impl ExportDialog {
 
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<ExportOptions>> {
         let size = vec2(440.0, self.height.unwrap_or(377.0));
-        crate::ui::dialogs::dialog_window(ctx, "comparison_export", "Export Comparison", size, p, None, |ui| {
+        crate::ui::dialogs::dialog_window(ctx, "comparison_export", tr("Export Comparison"), size, p, None, |ui| {
             let want = self.wanted_height(ui);
             if self.height != Some(want) {
                 self.height = Some(want);

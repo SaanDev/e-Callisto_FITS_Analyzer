@@ -25,18 +25,20 @@ use super::max_window::export_dialog;
 use super::{StatusLine, WindowEvent, rich, status_bar};
 use crate::figure_view::FigureView;
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{self, Language, mark, shown, text, tr, trf, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Geometry, IRect, Item, Layout, Policy, Size, WidgetSpec};
 use crate::ui::{qt, widgets};
 
-pub const TITLE: &str = "Analyzer";
+pub const TITLE: &str = mark("Analyzer");
 
 /// `_COMPARISON_COLUMNS`: (header, digits).
 const COLUMNS: [(&str, usize); 4] =
     [("v\u{2080} (km/s)", 1), ("h\u{2080} (R\u{2609})", 3), ("v\u{304} (km/s)", 1), ("h\u{304} (R\u{2609})", 3)];
 
-const EXTRA_PLOTS: [&str; 3] = ["Shock Speed vs Shock Height", "Shock Speed vs Frequency", "Shock Height vs Frequency"];
+const EXTRA_PLOTS: [&str; 3] =
+    [mark("Shock Speed vs Shock Height"), mark("Shock Speed vs Frequency"), mark("Shock Height vs Frequency")];
 
 /// What the canvas shows, as `fit_graph_figure` arguments (Save Graph).
 #[derive(Clone, Debug)]
@@ -146,7 +148,7 @@ impl AnalyzerWindow {
             shock: None,
             summary: ShockSummary::default(),
             comparison: BTreeMap::new(),
-            shock_header: "<b>Shock Parameters:</b>".into(),
+            shock_header: mark("<b>Shock Parameters:</b>").into(),
             summary_shown: false,
             equation: String::new(),
             r2_text: "R\u{b2} = ".into(),
@@ -389,7 +391,8 @@ impl AnalyzerWindow {
             return;
         }
         self.update_shock_parameters(self.fold);
-        self.status.show(format!("Updated using {} {}-fold model.", self.model.label(), self.fold), 3000);
+        self.status
+            .show(text!("Updated using {label} {n}-fold model.", label = self.model.label(), n = self.fold), 3000);
         self.emit_session_changed();
     }
 
@@ -397,7 +400,7 @@ impl AnalyzerWindow {
     fn density_model_changed(&mut self) {
         if self.fit.is_some() {
             self.update_shock_parameters(self.fold);
-            self.status.show(format!("Updated using the {} density model.", self.model.label()), 3000);
+            self.status.show(text!("Updated using the {label} density model.", label = self.model.label()), 3000);
         }
         self.emit_session_changed();
     }
@@ -406,7 +409,7 @@ impl AnalyzerWindow {
     fn set_summary_labels(&mut self) {
         let fold = if self.summary.fold > 0 { self.summary.fold } else { self.fold as i64 };
         let model = self.summary.density_model.unwrap_or(self.model);
-        self.shock_header = format!("<b>Shock Parameters ({} {fold}-fold):</b>", model.label());
+        self.shock_header = text!("<b>Shock Parameters ({model} {fold}-fold):</b>", model = model.label(), fold);
         self.summary_shown = true;
     }
 
@@ -416,17 +419,28 @@ impl AnalyzerWindow {
             return vec![String::new(); 7];
         }
         let s = &self.summary;
-        let pair = |label: &str, v: Option<f64>, e: Option<f64>, d: usize, unit: &str| {
-            format!("{label}: <b>{} \u{b1} {}</b> {unit}", fmt_value(v, d), fmt_value(e, d))
-        };
+        let pair =
+            |v: Option<f64>, e: Option<f64>, d: usize| format!("<b>{} \u{b1} {}</b>", fmt_value(v, d), fmt_value(e, d));
         vec![
-            pair("Average Frequency", s.avg_freq_mhz, s.avg_freq_err_mhz, 2, "MHz"),
-            pair("Average Drift Rate", s.avg_drift_mhz_s, s.avg_drift_err_mhz_s, 4, "MHz/s"),
-            pair("Starting Frequency", s.start_freq_mhz, s.start_freq_err_mhz, 2, "MHz"),
-            pair("Initial Shock Speed", s.initial_shock_speed_km_s, s.initial_shock_speed_err_km_s, 2, "km/s"),
-            pair("Initial Shock Height", s.initial_shock_height_rs, s.initial_shock_height_err_rs, 3, "R\u{209b}"),
-            pair("Average Shock Speed", s.avg_shock_speed_km_s, s.avg_shock_speed_err_km_s, 2, "km/s"),
-            pair("Average Shock Height", s.avg_shock_height_rs, s.avg_shock_height_err_rs, 3, "R\u{209b}"),
+            trf!("Average Frequency: {value} MHz", value = pair(s.avg_freq_mhz, s.avg_freq_err_mhz, 2)),
+            trf!("Average Drift Rate: {value} MHz/s", value = pair(s.avg_drift_mhz_s, s.avg_drift_err_mhz_s, 4)),
+            trf!("Starting Frequency: {value} MHz", value = pair(s.start_freq_mhz, s.start_freq_err_mhz, 2)),
+            trf!(
+                "Initial Shock Speed: {value} km/s",
+                value = pair(s.initial_shock_speed_km_s, s.initial_shock_speed_err_km_s, 2)
+            ),
+            trf!(
+                "Initial Shock Height: {value} R\u{209b}",
+                value = pair(s.initial_shock_height_rs, s.initial_shock_height_err_rs, 3)
+            ),
+            trf!(
+                "Average Shock Speed: {value} km/s",
+                value = pair(s.avg_shock_speed_km_s, s.avg_shock_speed_err_km_s, 2)
+            ),
+            trf!(
+                "Average Shock Height: {value} R\u{209b}",
+                value = pair(s.avg_shock_height_rs, s.avg_shock_height_err_rs, 3)
+            ),
         ]
     }
 
@@ -478,7 +492,7 @@ impl AnalyzerWindow {
         });
         self.canvas = Canvas::Scatter { x, y, color, title, x_label: x_label.into(), y_label: y_label.into() };
         self.figure_due = true;
-        self.status.show(format!("{} plotted successfully!", EXTRA_PLOTS[self.extra_choice]), 3000);
+        self.status.show(text!("{choice} plotted successfully!", choice = word(EXTRA_PLOTS[self.extra_choice])), 3000);
     }
 
     fn figure(&self) -> Figure {
@@ -528,7 +542,7 @@ impl AnalyzerWindow {
                 self.notice = Some(Notice {
                     kind: NoticeKind::Information,
                     title: "Export Complete".into(),
-                    text: format!("Plot saved:\n{}", path.display()),
+                    text: text!("Plot saved:\n{file_path}", file_path = path.display().to_string()),
                 });
                 self.status.show("Export successful!", 3000);
             }
@@ -536,7 +550,7 @@ impl AnalyzerWindow {
                 self.notice = Some(Notice {
                     kind: NoticeKind::Critical,
                     title: "Export Failed".into(),
-                    text: format!("Could not save file:\n{e}"),
+                    text: text!("Could not save file:\n{error}", error = word(e.to_string())),
                 });
                 self.status.show("Export failed!", 3000);
             }
@@ -573,16 +587,18 @@ impl AnalyzerWindow {
         let row = self.data_row();
         let result = if self.existing_excel {
             let Some(path) = rfd::FileDialog::new()
-                .set_title("Select Existing Excel File")
+                .set_title(tr("Select Existing Excel File"))
                 .add_filter("Excel Files (*.xlsx)", &["xlsx"])
                 .pick_file()
             else {
                 return;
             };
-            xlsx::append_row(&path, &row).map_err(|e| ("Load Error", format!("Could not open Excel file:\n{e}")))
+            xlsx::append_row(&path, &row).map_err(|e| {
+                (mark("Load Error"), text!("Could not open Excel file:\n{error}", error = word(e.to_string())))
+            })
         } else {
             let Some(path) = rfd::FileDialog::new()
-                .set_title("Save as Excel")
+                .set_title(tr("Save as Excel"))
                 .set_file_name(format!("{}_data.xlsx", self.filename))
                 .add_filter("Excel Files (*.xlsx)", &["xlsx"])
                 .save_file()
@@ -593,8 +609,9 @@ impl AnalyzerWindow {
                 .iter()
                 .map(|h| xlsx::Cell::Str((*h).into()))
                 .collect();
-            xlsx::write_rows(&path, &[headers, row])
-                .map_err(|e| ("Write Error", format!("Could not write to Excel file:\n{e}")))
+            xlsx::write_rows(&path, &[headers, row]).map_err(|e| {
+                (mark("Write Error"), text!("Could not write to Excel file:\n{error}", error = word(e.to_string())))
+            })
         };
         match result {
             Ok(()) => self.status.show("\u{2705} Data saved to Excel successfully!", 3000),
@@ -607,13 +624,13 @@ impl AnalyzerWindow {
 
     // ------------------------------------------------------------ layout
 
-    fn main_layout(ui: &Ui, custom: Option<bool>) -> Layout {
+    fn main_layout(&self, ui: &Ui, custom: Option<bool>) -> Layout {
         let mut row = BoxLayout::h([0; 4], 6)
-            .widget(qt::button_spec(ui, "max", "Maximum Intensities", false))
-            .widget(qt::button_spec(ui, "fit", "Best Fit", false))
+            .widget(qt::button_spec(ui, "max", tr("Maximum Intensities"), false))
+            .widget(qt::button_spec(ui, "fit", tr("Best Fit"), false))
             .add(Item::Spacer { size: Size::new(12, 0), hpolicy: Policy::Fixed, vpolicy: Policy::Minimum })
             .widget(qt::label_spec(ui, "t0_label", "t\u{2080}:"))
-            .widget(qt::combo_spec(ui, "t0", &T0Mode::ALL.map(|m| m.label())));
+            .widget(qt::combo_spec(ui, "t0", &T0Mode::ALL.map(|m| tr(m.label()))));
         match custom {
             Some(true) => row = row.widget(qt::spin_spec(ui, "t0_time", "00:00:00.000")),
             Some(false) => row = row.widget(qt::spin_spec(ui, "t0_seconds", "-86400.00 s")),
@@ -624,7 +641,7 @@ impl AnalyzerWindow {
                 .min_hint(Size::new(10, 10)),
         );
         let right = WidgetSpec::new("panel", Size::new(288, 384), Policy::Expanding, Policy::Expanding)
-            .min_width(300)
+            .min_width(self.panel_width(ui))
             .min_hint(Size::new(56, 56));
         let main = BoxLayout::h([0; 4], 6).add_stretched(left.into_item(), 3).add_stretched(Item::Widget(right), 1);
         BoxLayout::v([11; 4], 6)
@@ -633,16 +650,33 @@ impl AnalyzerWindow {
             .into()
     }
 
+    fn comparison_header(&self) -> String {
+        trf!("<b>Density model comparison ({selected_fold}-fold):</b>", selected_fold = self.fold)
+    }
+
+    /// The panel's least width: 300, or what the longest line of another
+    /// language needs with the margins and the scroll bar.
+    fn panel_width(&self, ui: &Ui) -> i32 {
+        const ENGLISH: i32 = 300;
+        if i18n::active() == Language::English {
+            return ENGLISH;
+        }
+        let mut lines = self.summary_lines();
+        lines.extend([shown(&self.shock_header).into_owned(), self.comparison_header()]);
+        let longest = lines.iter().map(|l| rich::width(ui, l, qt::FONT_PX)).fold(0.0, f32::max);
+        (longest.ceil() as i32 + 34).clamp(ENGLISH, 440)
+    }
+
     /// The scrolled panel's contents (`right_inner`), at the viewport's width.
     fn panel_layout(&self, ui: &Ui) -> Layout {
         let line = |id: &'static str| WidgetSpec::new(id, Size::new(10, 16), Policy::Preferred, Policy::Preferred);
         let model_row = BoxLayout::h([0; 4], 6)
-            .widget(qt::label_spec(ui, "model_label", "Density model:"))
+            .widget(qt::label_spec(ui, "model_label", tr("Density model:")))
             .add_stretched(Item::Widget(qt::combo_spec(ui, "model", &DensityModel::ALL.map(|m| m.label()))), 1);
         let fold_row = BoxLayout::h([0; 4], 6)
-            .widget(qt::label_spec(ui, "fold_label", "Fold-number:"))
+            .widget(qt::label_spec(ui, "fold_label", tr("Fold-number:")))
             .widget(qt::combo_len_spec("fold", 2).min_width(107).max_width(107))
-            .widget(qt::button_spec(ui, "calculate", "Calculate", false));
+            .widget(qt::button_spec(ui, "calculate", tr("Calculate"), false));
         let equation_h = if self.equation.is_empty() { 29 } else { 30 };
         let mut v = BoxLayout::v([9; 4], 6)
             .add(model_row.into_item())
@@ -658,12 +692,12 @@ impl AnalyzerWindow {
         }
         v.widget(line("comparison_header"))
             .widget(WidgetSpec::new("table", Size::new(256, 224), Policy::Expanding, Policy::Fixed).min_height(224))
-            .widget(qt::button_spec(ui, "save_graph", "Save Graph", false))
-            .widget(qt::button_spec(ui, "save_data", "Save Data", false))
+            .widget(qt::button_spec(ui, "save_graph", tr("Save Graph"), false))
+            .widget(qt::button_spec(ui, "save_data", tr("Save Data"), false))
             .widget(WidgetSpec::new("existing", Size::new(116, 17), Policy::Minimum, Policy::Fixed))
             .widget(line("extra_label"))
-            .widget(qt::combo_spec(ui, "extra", &EXTRA_PLOTS))
-            .widget(qt::button_spec(ui, "plot_extra", "Plot", false))
+            .widget(qt::combo_spec(ui, "extra", &EXTRA_PLOTS.map(tr)))
+            .widget(qt::button_spec(ui, "plot_extra", tr("Plot"), false))
             .stretch(0)
             .stretch(0)
             .into()
@@ -679,18 +713,19 @@ impl AnalyzerWindow {
     fn contents(&mut self, ui: &mut Ui, p: &Palette) {
         let full = ui.max_rect();
         let custom = (self.t0_mode == T0Mode::Custom).then_some(self.ut_start_sec.is_some());
-        let g = Self::main_layout(ui, custom)
+        let g = self
+            .main_layout(ui, custom)
             .layout_window(Size::new(full.width().round() as i32, full.height().round() as i32));
         let rect = |id: &str| g.rect(id).to_egui(full.min);
-        if qt::button(ui, rect("max"), Id::new("an_max"), "Maximum Intensities", false, true, p).clicked() {
+        if qt::button(ui, rect("max"), Id::new("an_max"), tr("Maximum Intensities"), false, true, p).clicked() {
             self.plot_max();
         }
-        if qt::button(ui, rect("fit"), Id::new("an_fit"), "Best Fit", false, true, p).clicked() {
+        if qt::button(ui, rect("fit"), Id::new("an_fit"), tr("Best Fit"), false, true, p).clicked() {
             self.plot_fit(None);
         }
         let l = rect("t0_label");
         widgets::text_left(ui, l.left(), l.center().y, "t\u{2080}:", qt::FONT_PX, Weight::Regular, p.text);
-        let items: Vec<String> = T0Mode::ALL.iter().map(|m| m.label().to_owned()).collect();
+        let items: Vec<String> = T0Mode::ALL.iter().map(|m| tr(m.label()).to_owned()).collect();
         let current = T0Mode::ALL.iter().position(|m| *m == self.t0_mode);
         if let Some(i) = qt::combo(ui, rect("t0"), Id::new("an_t0"), &items, current, "", true, p) {
             self.set_t0_mode(T0Mode::ALL[i]);
@@ -815,62 +850,62 @@ impl AnalyzerWindow {
 
         let text = p.text;
         let lbl = |ui: &Ui, id: &str, html: &str| rich::label(ui, rect(id), html, qt::FONT_PX, text);
-        lbl(ui, "model_label", "Density model:");
+        lbl(ui, "model_label", tr("Density model:"));
         let models: Vec<String> = DensityModel::ALL.iter().map(|m| m.label().to_owned()).collect();
         let current = DensityModel::ALL.iter().position(|m| *m == self.model);
         if let Some(i) = qt::combo(ui, rect("model"), Id::new("an_model"), &models, current, "", true, p) {
             self.model = DensityModel::ALL[i];
             self.density_model_changed();
         }
-        lbl(ui, "fold_label", "Fold-number:");
+        lbl(ui, "fold_label", tr("Fold-number:"));
         let folds: Vec<String> = (1..=4).map(|n| n.to_string()).collect();
         if let Some(i) = qt::combo(ui, rect("fold"), Id::new("an_fold"), &folds, Some(self.fold - 1), "", true, p) {
             self.fold = i + 1;
         }
-        if qt::button(ui, rect("calculate"), Id::new("an_calculate"), "Calculate", false, self.fit.is_some(), p)
+        if qt::button(ui, rect("calculate"), Id::new("an_calculate"), tr("Calculate"), false, self.fit.is_some(), p)
             .clicked()
         {
             self.recalculate_shock_parameters();
         }
-        lbl(ui, "equation_label", "Best Fit Equation:");
+        lbl(ui, "equation_label", tr("Best Fit Equation:"));
         // `font-size: 16px; padding: 4px`: a styled frame, so QLabel also
         // indents the text by half an "x".
         let indent = (crate::fonts::design_width("x", 16.0, Weight::Regular).unwrap_or(8.0) / 2.0).floor();
         let eq = rect("equation").shrink(4.0);
         let eq = Rect::from_min_max(pos2(eq.left() + indent, eq.top()), eq.max);
         rich::label(ui, eq, &self.equation, 16.0, text);
-        lbl(ui, "stats_header", "<b>Fit Metrics:</b>");
+        lbl(ui, "stats_header", tr("<b>Fit Metrics:</b>"));
         lbl(ui, "r2", &self.r2_text);
         lbl(ui, "rmse", &self.rmse_text);
-        lbl(ui, "shock_header", &self.shock_header);
+        lbl(ui, "shock_header", &shown(&self.shock_header));
         for (i, line) in self.summary_lines().iter().enumerate() {
             lbl(ui, ["s0", "s1", "s2", "s3", "s4", "s5", "s6"][i], line);
         }
-        lbl(ui, "comparison_header", &format!("<b>Density model comparison ({}-fold):</b>", self.fold));
+        lbl(ui, "comparison_header", &self.comparison_header());
         self.comparison_table(ui, rect("table"), p);
-        if qt::button(ui, rect("save_graph"), Id::new("an_save_graph"), "Save Graph", false, true, p).clicked() {
+        if qt::button(ui, rect("save_graph"), Id::new("an_save_graph"), tr("Save Graph"), false, true, p).clicked() {
             self.save_graph(ui.ctx());
         }
-        if qt::button(ui, rect("save_data"), Id::new("an_save_data"), "Save Data", false, true, p).clicked() {
+        if qt::button(ui, rect("save_data"), Id::new("an_save_data"), tr("Save Data"), false, true, p).clicked() {
             self.save_data();
         }
         qt::check_box(
             ui,
             rect("existing"),
             Id::new("an_existing"),
-            "Existing Excel File",
+            tr("Existing Excel File"),
             &mut self.existing_excel,
             true,
             p,
         );
-        lbl(ui, "extra_label", "Extra Plots:");
-        let extras: Vec<String> = EXTRA_PLOTS.iter().map(|s| (*s).to_owned()).collect();
+        lbl(ui, "extra_label", tr("Extra Plots:"));
+        let extras: Vec<String> = EXTRA_PLOTS.iter().map(|s| tr(s).to_owned()).collect();
         if let Some(i) =
             qt::combo(ui, rect("extra"), Id::new("an_extra"), &extras, Some(self.extra_choice), "", true, p)
         {
             self.extra_choice = i;
         }
-        if qt::button(ui, rect("plot_extra"), Id::new("an_plot_extra"), "Plot", false, true, p).clicked() {
+        if qt::button(ui, rect("plot_extra"), Id::new("an_plot_extra"), tr("Plot"), false, true, p).clicked() {
             self.plot_extra();
         }
     }

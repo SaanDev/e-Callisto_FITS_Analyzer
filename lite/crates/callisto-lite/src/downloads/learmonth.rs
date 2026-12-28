@@ -13,6 +13,7 @@ use egui::{Id, vec2};
 
 use super::jobs::Job;
 use super::{at, lay_out};
+use crate::i18n::{mark, text, tr, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::itemview::{self, Check, Event, Row, Style, ViewState};
@@ -85,7 +86,7 @@ impl LearmonthDialog {
             loaded: None,
             chunks: Vec::new(),
             view: ViewState::default(),
-            raw_label: "Load a Learmonth date to inspect the daily .srs archive file.".into(),
+            raw_label: mark("Load a Learmonth date to inspect the daily .srs archive file.").into(),
             status: String::new(),
             busy: false,
             progress: qt::Progress::range(1),
@@ -115,18 +116,18 @@ impl LearmonthDialog {
 
     fn layout(&self, ui: &egui::Ui) -> Layout {
         let query = BoxLayout::h([9; 4], 6)
-            .widget(qt::label_spec(ui, "date_label", "Date:"))
+            .widget(qt::label_spec(ui, "date_label", tr("Date:")))
             .widget(qt::date_spec(ui, "date", "9999-12-31").min_width(140))
-            .widget(qt::label_spec(ui, "time_label", "Time:"))
+            .widget(qt::label_spec(ui, "time_label", tr("Time:")))
             .widget(qt::spin_spec(ui, "time", "23:59:59 ").min_width(120))
             .stretch(1)
-            .widget(qt::button_spec(ui, "show", "Show Available Data", false));
+            .widget(qt::button_spec(ui, "show", tr("Show Available Data"), false));
         let raw = BoxLayout::v([9; 4], 6)
             .widget(qt::wrap_label_spec(ui, "raw_label", &self.raw_label, false))
-            .add_aligned(Item::Widget(qt::button_spec(ui, "download", "Download", false)), Align::LEFT);
+            .add_aligned(Item::Widget(qt::button_spec(ui, "download", tr("Download"), false)), Align::LEFT);
         let mut buttons = BoxLayout::h([0; 4], 6);
         for (id, text) in BUTTONS {
-            buttons = buttons.widget(qt::button_spec(ui, id, text, false));
+            buttons = buttons.widget(qt::button_spec(ui, id, tr(text), false));
         }
         let chunk = BoxLayout::v([9; 4], 6).widget(qt::view_spec("list")).add(buttons.into_item());
         let group = |id: &'static str, l: BoxLayout| {
@@ -154,7 +155,7 @@ impl LearmonthDialog {
         super::window(
             ctx,
             "learmonth_downloader",
-            "Learmonth Solar Radio Browser",
+            tr("Learmonth Solar Radio Browser"),
             size,
             vec2(545.0, 424.0),
             p,
@@ -221,11 +222,13 @@ impl LearmonthDialog {
                     let filename = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                     let size = path.metadata().map_or(0, |m| m.len());
                     let url = resolve_learmonth_url(self.date);
-                    self.raw_label = format!(
-                        "Archive file: {filename}\nURL: {url}\nCached file: {}\nSize: {}\nAvailable chunks: {}",
-                        path.display(),
-                        format_size(size),
-                        chunks.len()
+                    self.raw_label = text!(
+                        "Archive file: {filename}\nURL: {loaded_url}\nCached file: {loaded_day_path}\nSize: {format_size}\nAvailable chunks: {count}",
+                        filename,
+                        loaded_url = url,
+                        loaded_day_path = path.display().to_string(),
+                        format_size = format_size(size),
+                        count = chunks.len(),
                     );
                     self.loaded = Some(Loaded { path, url, filename, size });
                     self.chunks = chunks.into_iter().map(|c| (c, false)).collect();
@@ -235,33 +238,36 @@ impl LearmonthDialog {
                     match self.chunks.iter().position(|(c, _)| c.start_dt <= target && target < c.end_dt) {
                         Some(i) => {
                             self.view.current = Some(i);
-                            self.status = format!(
-                                "Loaded {} Learmonth chunks. Highlighted chunk #{} for the selected time.",
-                                self.chunks.len(),
-                                i + 1
+                            self.status = text!(
+                                "Loaded {count} Learmonth chunks. Highlighted chunk #{matched_index} for the selected time.",
+                                count = self.chunks.len(),
+                                matched_index = i + 1,
                             );
                         }
                         None => {
-                            self.status = format!("Loaded {} Learmonth chunks for the selected day.", self.chunks.len())
+                            self.status = text!(
+                                "Loaded {count} Learmonth chunks for the selected day.",
+                                count = self.chunks.len()
+                            )
                         }
                     }
                 }
                 Err(LearmonthError::NotFound(m)) => {
-                    self.raw_label = "No Learmonth raw archive file was found for the selected date.".into();
+                    self.raw_label = mark("No Learmonth raw archive file was found for the selected date.").into();
                     self.status.clear();
                     self.notice(
                         NoticeKind::Information,
                         "No Data Found",
-                        if m.is_empty() { "No Learmonth data were found.".into() } else { m },
+                        if m.is_empty() { mark("No Learmonth data were found.").into() } else { m },
                     );
                 }
                 Err(LearmonthError::Archive(m)) => {
-                    self.raw_label = "Could not load Learmonth archive metadata.".into();
+                    self.raw_label = mark("Could not load Learmonth archive metadata.").into();
                     self.status.clear();
                     self.notice(
                         NoticeKind::Critical,
                         "Learmonth Error",
-                        if m.is_empty() { "Unknown Learmonth archive error.".into() } else { m },
+                        if m.is_empty() { mark("Unknown Learmonth archive error.").into() } else { m },
                     );
                 }
             }
@@ -288,7 +294,7 @@ impl LearmonthDialog {
                     Ok(paths) => self.notice(
                         NoticeKind::Information,
                         "Conversion Complete",
-                        format!("Converted {} Learmonth chunk(s) to FIT format.", paths.len()),
+                        text!("Converted {count} Learmonth chunk(s) to FIT format.", count = paths.len()),
                     ),
                     Err(m) => self.notice(NoticeKind::Critical, "Conversion Failed", m),
                 }
@@ -302,11 +308,11 @@ impl LearmonthDialog {
         }
         let (g, o) = lay_out(&self.layout(ui), ui.max_rect());
         let r = |id: &str| at(&g, o, id);
-        qt::group_box(ui, r("query"), "Observation Parameters", p);
-        qt::group_box(ui, r("raw"), "Daily Raw File", p);
-        qt::group_box(ui, r("chunks"), "Available 15-Minute Chunks", p);
-        qt::label(ui, r("date_label"), "Date:", p.text);
-        qt::label(ui, r("time_label"), "Time:", p.text);
+        qt::group_box(ui, r("query"), tr("Observation Parameters"), p);
+        qt::group_box(ui, r("raw"), tr("Daily Raw File"), p);
+        qt::group_box(ui, r("chunks"), tr("Available 15-Minute Chunks"), p);
+        qt::label(ui, r("date_label"), tr("Date:"), p.text);
+        qt::label(ui, r("time_label"), tr("Time:"), p.text);
         if !self.focused {
             // The dialog's first control takes the focus, its year selected.
             qt::focus_first_section(ui.ctx(), Id::new("lm_date"), 4);
@@ -318,11 +324,11 @@ impl LearmonthDialog {
         let has_day = self.loaded.as_ref().is_some_and(|l| l.path.is_file());
         let has_chunks = !self.chunks.is_empty();
         let checked = self.chunks.iter().filter(|c| c.1).count();
-        if qt::button(ui, r("show"), Id::new("lm_show"), "Show Available Data", false, !busy, p).clicked() {
+        if qt::button(ui, r("show"), Id::new("lm_show"), tr("Show Available Data"), false, !busy, p).clicked() {
             self.show_available(ctx);
         }
         qt::wrapped(ui, r("raw_label"), &self.raw_label, p.text, false);
-        if qt::button(ui, r("download"), Id::new("lm_download"), "Download", false, !busy && has_day, p).clicked() {
+        if qt::button(ui, r("download"), Id::new("lm_download"), tr("Download"), false, !busy && has_day, p).clicked() {
             self.download_day();
         }
         let list = r("list");
@@ -350,7 +356,7 @@ impl LearmonthDialog {
         }
         let enabled = [!busy && has_chunks, !busy && has_chunks, !busy && checked > 0, !busy && checked > 0];
         for ((id, text), on) in BUTTONS.iter().zip(enabled) {
-            if qt::button(ui, r(id), Id::new(("lm", *id)), text, false, on, p).clicked() {
+            if qt::button(ui, r(id), Id::new(("lm", *id)), tr(text), false, on, p).clicked() {
                 match *id {
                     "all" | "none" => {
                         for c in &mut self.chunks {
@@ -380,8 +386,8 @@ impl LearmonthDialog {
         }
         self.chunks.clear();
         self.loaded = None;
-        self.raw_label = "Loading Learmonth archive metadata...".into();
-        self.status = "Downloading or reusing the cached Learmonth day file...".into();
+        self.raw_label = mark("Loading Learmonth archive metadata...").into();
+        self.status = mark("Downloading or reusing the cached Learmonth day file...").into();
         self.set_busy(true, true);
         let (day, dir) = (self.date, self.cache_dir.clone());
         self.load = Some(Job::spawn(ctx, move |_| {
@@ -405,11 +411,13 @@ impl LearmonthDialog {
             Ok(_) => self.notice(
                 NoticeKind::Information,
                 "Download Complete",
-                format!("Learmonth raw file saved to:\n{}", dest.display()),
+                text!("Learmonth raw file saved to:\n{destination}", destination = dest.display().to_string()),
             ),
-            Err(e) => {
-                self.notice(NoticeKind::Critical, "Download Failed", format!("Could not copy the Learmonth file:\n{e}"))
-            }
+            Err(e) => self.notice(
+                NoticeKind::Critical,
+                "Download Failed",
+                text!("Could not copy the Learmonth file:\n{error}", error = word(e.to_string())),
+            ),
         }
     }
 
@@ -431,7 +439,7 @@ impl LearmonthDialog {
             }
             dir
         } else {
-            match rfd::FileDialog::new().set_title("Select Output Folder").pick_folder() {
+            match rfd::FileDialog::new().set_title(tr("Select Output Folder")).pick_folder() {
                 Some(d) => d,
                 None => return,
             }
@@ -447,19 +455,21 @@ impl LearmonthDialog {
             return self.notice(NoticeKind::Warning, "No File", "Load a Learmonth day file before converting chunks.");
         };
         self.import_after = import_after;
-        self.status = "Converting selected Learmonth chunks to FIT...".into();
+        self.status = mark("Converting selected Learmonth chunks to FIT...").into();
         self.set_busy(true, false);
         self.convert = Some(Job::spawn(ctx, move |r| {
-            r.send(ConvertMsg::Text("Converting selected Learmonth chunks...".into()));
+            r.send(ConvertMsg::Text(mark("Converting selected Learmonth chunks...").into()));
             r.send(ConvertMsg::Range(0, chunks.len() as i64));
             r.send(ConvertMsg::Value(0));
-            std::fs::create_dir_all(&out_dir)
-                .map_err(|e| format!("Could not convert Learmonth chunks to FIT:\n{e}"))?;
+            std::fs::create_dir_all(&out_dir).map_err(|e| {
+                text!("Could not convert Learmonth chunks to FIT:\n{error}", error = word(e.to_string()))
+            })?;
             let mut written = Vec::new();
             for (i, c) in chunks.iter().enumerate() {
                 let out = out_dir.join(learmonth_fit_filename(c));
-                let path = write_learmonth_chunk_fit(&day, c, &out)
-                    .map_err(|e| format!("Could not convert Learmonth chunks to FIT:\n{e}"))?;
+                let path = write_learmonth_chunk_fit(&day, c, &out).map_err(|e| {
+                    text!("Could not convert Learmonth chunks to FIT:\n{error}", error = word(e.to_string()))
+                })?;
                 written.push(path.to_string_lossy().into_owned());
                 r.send(ConvertMsg::Value(i as i64 + 1));
             }
@@ -469,10 +479,10 @@ impl LearmonthDialog {
 }
 
 const BUTTONS: [(&str, &str); 4] = [
-    ("all", "Select All"),
-    ("none", "Deselect All"),
-    ("convert", "Convert to FIT"),
-    ("convert_import", "Convert and Import"),
+    ("all", mark("Select All")),
+    ("none", mark("Deselect All")),
+    ("convert", mark("Convert to FIT")),
+    ("convert_import", mark("Convert and Import")),
 ];
 
 use chrono::Timelike;

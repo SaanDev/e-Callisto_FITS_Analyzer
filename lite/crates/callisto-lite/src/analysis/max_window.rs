@@ -22,6 +22,7 @@ use super::ridge_dialog::RidgeSettingsDialog;
 use super::{StatusLine, WindowEvent, menu, radio, status_bar, toggle_button, window_menubar};
 use crate::figure_view::FigureView;
 use crate::fonts::Weight;
+use crate::i18n::{joined, mark, text, tr, word};
 use crate::menus::WindowAction;
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
@@ -29,7 +30,7 @@ use crate::ui::menubar::{self, MenuBarState};
 use crate::ui::qlayout::{BoxLayout, Geometry, IRect, Layout, Policy, Size, WidgetSpec};
 use crate::ui::{qt, widgets};
 
-pub const TITLE: &str = "Maximum Intensities for Each Time Channel";
+pub const TITLE: &str = mark("Maximum Intensities for Each Time Channel");
 const MAX_TITLE: &str = "Maximum Intensity for Each Time Channel";
 
 /// The dynamic spectrum Track Ridge follows, with its axes.
@@ -257,7 +258,7 @@ impl MaxWindow {
         self.lasso = None;
         self.figure_due = true;
         let n = self.selected.iter().filter(|s| **s).count();
-        self.status.show(format!("{n} points selected"), 3000);
+        self.status.show(text!("{count} points selected", count = n), 3000);
     }
 
     /// `remove_selected_outliers`.
@@ -317,10 +318,14 @@ impl MaxWindow {
         self.seed_drawn = self.seed.is_some();
         let (first, last) =
             (self.time_seconds.first().copied().unwrap_or(0.0), self.time_seconds.last().copied().unwrap_or(0.0));
-        let mut message = format!("Tracked {} points from t = {first:.2} s to {last:.2} s.", result.time_indices.len());
+        let mut message = text!(
+            "Tracked {count} points from t = {start:.2f} s to {end:.2f} s.",
+            count = result.time_indices.len(),
+            start = format!("{first:.2}"),
+            end = format!("{last:.2}"),
+        );
         if !result.warnings.is_empty() {
-            message.push(' ');
-            message.push_str(&result.warnings.join(" "));
+            message = joined(" ", std::iter::once(&message).chain(&result.warnings));
         }
         self.status.show(message, 6000);
         self.emit_session_changed();
@@ -359,7 +364,7 @@ impl MaxWindow {
     /// `save_as_csv`.
     fn save_as_csv(&mut self) {
         let Some(path) =
-            rfd::FileDialog::new().set_title("Save CSV File").add_filter("CSV files (*.csv)", &["csv"]).save_file()
+            rfd::FileDialog::new().set_title(tr("Save CSV File")).add_filter("CSV files (*.csv)", &["csv"]).save_file()
         else {
             return;
         };
@@ -368,8 +373,8 @@ impl MaxWindow {
             out.push_str(&format!("{},{},{}\r\n", py_repr(*c), py_repr(*t), py_repr(*f)));
         }
         match std::fs::write(&path, out) {
-            Ok(()) => self.status.show(format!("Saved to {}", path.display()), 3000),
-            Err(e) => self.status.show(format!("Error: {e}"), 3000),
+            Ok(()) => self.status.show(text!("Saved to {file_path}", file_path = path.display().to_string()), 3000),
+            Err(e) => self.status.show(text!("Error: {error}", error = e.to_string()), 3000),
         }
     }
 
@@ -406,12 +411,12 @@ impl MaxWindow {
                 Ok(()) => Notice {
                     kind: NoticeKind::Information,
                     title: "Export Complete".into(),
-                    text: format!("Figure saved:\n{}", path.display()),
+                    text: text!("Figure saved:\n{file_path}", file_path = path.display().to_string()),
                 },
                 Err(e) => Notice {
                     kind: NoticeKind::Critical,
                     title: "Export Failed".into(),
-                    text: format!("An error occurred:\n{e}"),
+                    text: text!("An error occurred:\n{error}", error = word(e.to_string())),
                 },
             });
     }
@@ -419,7 +424,7 @@ impl MaxWindow {
     fn about(&mut self) {
         self.notice = Some(Notice {
             kind: NoticeKind::Information,
-            title: format!("About {}", crate::APP_NAME),
+            title: text!("About {app}", app = crate::APP_NAME),
             text: format!(
                 "{} version {}.\n\nDeveloped by Sahan S Liyanage\n\nAstronomical and Space Science Unit\nUniversity of Colombo, Sri Lanka\n\n2026\u{a9}Copyright, All Rights Reserved.",
                 crate::APP_NAME,
@@ -439,13 +444,13 @@ impl MaxWindow {
             WidgetSpec::new(id, Size::new(w, 17), Policy::Minimum, Policy::Fixed)
         };
         let row = BoxLayout::h([0; 4], 6)
-            .widget(qt::button_spec(ui, "select", "Select Outliers", false).min_width(150))
-            .widget(qt::button_spec(ui, "remove", "Remove Outliers", false).min_width(150))
-            .widget(qt::button_spec(ui, "track", "Track Ridge", false))
-            .widget(qt::button_spec(ui, "pick", "Pick Start", false))
-            .widget(radio_spec("fundamental", "Fundamental"))
-            .widget(radio_spec("harmonic", "Harmonic"))
-            .widget(qt::button_spec(ui, "analyze", "Analyze Burst", false).min_width(150))
+            .widget(qt::button_spec(ui, "select", tr("Select Outliers"), false).min_width(150))
+            .widget(qt::button_spec(ui, "remove", tr("Remove Outliers"), false).min_width(150))
+            .widget(qt::button_spec(ui, "track", tr("Track Ridge"), false))
+            .widget(qt::button_spec(ui, "pick", tr("Pick Start"), false))
+            .widget(radio_spec("fundamental", tr("Fundamental")))
+            .widget(radio_spec("harmonic", tr("Harmonic")))
+            .widget(qt::button_spec(ui, "analyze", tr("Analyze Burst"), false).min_width(150))
             .stretch(1);
         BoxLayout::v([11; 4], 6)
             .add(row.into_item())
@@ -500,9 +505,10 @@ impl MaxWindow {
                         self.seed_drawn = true;
                         self.figure_due = true;
                         self.status.show(
-                            format!(
-                                "Tracking will start near t = {:.2} s, f = {:.2} MHz. Press Track Ridge.",
-                                d.0, d.1
+                            text!(
+                                "Tracking will start near t = {time:.2f} s, f = {frequency:.2f} MHz. Press Track Ridge.",
+                                time = format!("{:.2}", d.0),
+                                frequency = format!("{:.2}", d.1),
                             ),
                             6000,
                         );
@@ -543,16 +549,16 @@ impl MaxWindow {
         let g = Self::geometry(ui, full);
         let rect = |id: &str| g.rect(id).to_egui(full.min);
         let enabled_ridge = self.ridge_source.is_some();
-        if qt::button(ui, rect("select"), Id::new("max_select"), "Select Outliers", false, true, p).clicked() {
+        if qt::button(ui, rect("select"), Id::new("max_select"), tr("Select Outliers"), false, true, p).clicked() {
             self.activate_lasso();
         }
-        if qt::button(ui, rect("remove"), Id::new("max_remove"), "Remove Outliers", false, true, p).clicked() {
+        if qt::button(ui, rect("remove"), Id::new("max_remove"), tr("Remove Outliers"), false, true, p).clicked() {
             self.remove_selected_outliers();
         }
-        if qt::button(ui, rect("track"), Id::new("max_track"), "Track Ridge", false, enabled_ridge, p).clicked() {
+        if qt::button(ui, rect("track"), Id::new("max_track"), tr("Track Ridge"), false, enabled_ridge, p).clicked() {
             self.track_ridge();
         }
-        if toggle_button(ui, rect("pick"), Id::new("max_pick"), "Pick Start", self.pick_start, enabled_ridge, p) {
+        if toggle_button(ui, rect("pick"), Id::new("max_pick"), tr("Pick Start"), self.pick_start, enabled_ridge, p) {
             // _on_ridge_start_toggled.
             self.pick_start = !self.pick_start;
             if self.pick_start {
@@ -560,15 +566,15 @@ impl MaxWindow {
                 self.status.show("Click a point on the burst to start tracking from there.", 5000);
             }
         }
-        if radio(ui, rect("fundamental"), Id::new("max_fundamental"), "Fundamental", !self.harmonic, true, p) {
+        if radio(ui, rect("fundamental"), Id::new("max_fundamental"), tr("Fundamental"), !self.harmonic, true, p) {
             self.harmonic = false;
             self.emit_session_changed();
         }
-        if radio(ui, rect("harmonic"), Id::new("max_harmonic"), "Harmonic", self.harmonic, true, p) {
+        if radio(ui, rect("harmonic"), Id::new("max_harmonic"), tr("Harmonic"), self.harmonic, true, p) {
             self.harmonic = true;
             self.emit_session_changed();
         }
-        if qt::button(ui, rect("analyze"), Id::new("max_analyze"), "Analyze Burst", false, true, p).clicked() {
+        if qt::button(ui, rect("analyze"), Id::new("max_analyze"), tr("Analyze Burst"), false, true, p).clicked() {
             self.open_analyze_window();
         }
 
@@ -643,7 +649,7 @@ impl MaxWindow {
 pub(crate) fn export_dialog(default_name: &str) -> Option<PathBuf> {
     use crate::figure_export::{FIGURE_EXTENSIONS, figure_file_name, with_figure_extension};
     let path = rfd::FileDialog::new()
-        .set_title("Export Figure")
+        .set_title(tr("Export Figure"))
         .set_file_name(figure_file_name(default_name))
         .add_filter("PNG (*.png)", &["png"])
         .add_filter("PDF (*.pdf)", &["pdf"])

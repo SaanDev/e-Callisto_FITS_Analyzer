@@ -8,6 +8,7 @@ use callisto_core::report::project::{Cancelled, ReportInput, ReportResult, gener
 use egui::{Id, Rect, pos2, vec2};
 
 use crate::downloads::jobs::Job;
+use crate::i18n::{mark, shown, tr};
 use crate::theme::Palette;
 use crate::ui::qt;
 
@@ -54,7 +55,7 @@ impl ReportDialog {
                 Err(e) => Outcome::Failed(e.to_string()),
             }
         });
-        ReportDialog { label: "Generating project report...".into(), progress: qt::Progress::default(), job }
+        ReportDialog { label: mark("Generating project report...").into(), progress: qt::Progress::default(), job }
     }
 
     /// Draws the dialog; returns what happened this frame.
@@ -72,10 +73,11 @@ impl ReportDialog {
             events.push(Event::Done(outcome));
             return events;
         }
+        let label = shown(&self.label).into_owned();
         let width = {
             let w = ctx.fonts_mut(|f| {
                 f.layout_no_wrap(
-                    self.label.clone(),
+                    label.clone(),
                     crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular),
                     egui::Color32::WHITE,
                 )
@@ -86,13 +88,13 @@ impl ReportDialog {
         };
         let size = vec2(width, 104.0);
         let builder = egui::ViewportBuilder::default()
-            .with_title("Generate Project Report")
+            .with_title(tr("Generate Project Report"))
             .with_inner_size(size)
             .with_resizable(false)
             .with_minimize_button(false)
             .with_maximize_button(false)
             .with_always_on_top();
-        let (label, progress, bg) = (self.label.clone(), self.progress.clone(), p.page_bg);
+        let (progress, bg) = (self.progress.clone(), p.page_bg);
         let mut cancel = false;
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("project_report_progress"), builder, |ctx, _| {
             if ctx.input(|i| i.viewport().close_requested()) {
@@ -106,11 +108,10 @@ impl ReportDialog {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(top), |ui| {
                     crate::downloads::import::body(ui, &label, &progress, p)
                 });
-                let b = Rect::from_min_size(
-                    pos2(full.right() - 11.0 - 80.0, full.bottom() - 11.0 - 25.0),
-                    vec2(80.0, 25.0),
-                );
-                if qt::button(ui, b, Id::new("report_cancel"), "Cancel", false, !self.job.cancel_requested(), p)
+                // 80 px wide in English; wider for a longer word.
+                let w = (qt::text_w_hint(ui, tr("Cancel")) as f32 + 28.0).max(80.0);
+                let b = Rect::from_min_size(pos2(full.right() - 11.0 - w, full.bottom() - 11.0 - 25.0), vec2(w, 25.0));
+                if qt::button(ui, b, Id::new("report_cancel"), tr("Cancel"), false, !self.job.cancel_requested(), p)
                     .clicked()
                 {
                     cancel = true;

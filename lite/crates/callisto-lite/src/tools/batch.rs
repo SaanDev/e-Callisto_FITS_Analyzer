@@ -18,6 +18,7 @@ use egui::{Id, Ui, vec2};
 use crate::downloads::jobs::{Job, Reporter};
 use crate::downloads::{at, lay_out};
 use crate::fonts::Weight;
+use crate::i18n::{joined, mark, text, tr, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Container, GridLayout, Item, Layout, Policy, Size, WidgetSpec};
@@ -27,9 +28,9 @@ use crate::ui::{qt, widgets};
 pub const COLORMAPS: [&str; 11] =
     ["Custom", "viridis", "plasma", "inferno", "magma", "cividis", "turbo", "RdYlBu", "jet", "cubehelix", "bone_r"];
 const METHODS: [(&str, BackgroundMethod); 3] = [
-    ("Mean", BackgroundMethod::Mean),
-    ("Median", BackgroundMethod::Median),
-    ("Plotutil Median (dB)", BackgroundMethod::PlotutilMedianDb),
+    (mark("Mean"), BackgroundMethod::Mean),
+    (mark("Median"), BackgroundMethod::Median),
+    (mark("Plotutil Median (dB)"), BackgroundMethod::PlotutilMedianDb),
 ];
 
 /// What the main window lends the dialog (its providers): the colormap,
@@ -83,33 +84,39 @@ pub struct BatchSummary {
 impl BatchSummary {
     /// The lines `_on_finished` shows.
     pub fn text(&self) -> String {
-        let yes = |b: bool| if b { "Yes" } else { "No" };
+        let yes = |b: bool| word(if b { mark("Yes") } else { mark("No") });
         let mut lines = vec![
-            format!("Total files found: {}", self.total),
-            format!("Processed: {}", self.processed),
-            format!("Succeeded: {}", self.succeeded),
-            format!("Failed: {}", self.failed),
-            format!("Cancelled: {}", yes(self.cancelled)),
-            format!("Output mode: {}", if self.raw { "Raw" } else { "Background Subtracted" }),
-            format!("Background method: {}", if self.raw { "N/A" } else { background_method_label(self.method) }),
-            format!("Colormap: {}", self.cmap),
-            format!("Locked axes: {}", yes(self.locked_axes)),
+            text!("Total files found: {total}", total = self.total),
+            text!("Processed: {processed}", processed = self.processed),
+            text!("Succeeded: {succeeded}", succeeded = self.succeeded),
+            text!("Failed: {failed}", failed = self.failed),
+            text!("Cancelled: {answer}", answer = yes(self.cancelled)),
+            text!(
+                "Output mode: {mode_text}",
+                mode_text = word(if self.raw { mark("Raw") } else { mark("Background Subtracted") }),
+            ),
+            text!(
+                "Background method: {method_text}",
+                method_text = word(if self.raw { mark("N/A") } else { background_method_label(self.method) }),
+            ),
+            text!("Colormap: {cmap_name}", cmap_name = &self.cmap),
+            text!("Locked axes: {answer}", answer = yes(self.locked_axes)),
         ];
         let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        for (title, items) in [("Warnings:", &self.warnings), ("Errors:", &self.errors)] {
+        for (title, items) in [(mark("Warnings:"), &self.warnings), (mark("Errors:"), &self.errors)] {
             if items.is_empty() {
                 continue;
             }
             lines.push(String::new());
             lines.push(title.into());
             for (path, msg) in items.iter().take(8) {
-                lines.push(format!("- {}: {msg}", name(path)));
+                lines.push(joined(" ", [&format!("- {}:", name(path)), msg]));
             }
             if items.len() > 8 {
-                lines.push(format!("- ... and {} more", items.len() - 8));
+                lines.push(text!("- ... and {count} more", count = items.len() - 8));
             }
         }
-        lines.join("\n")
+        joined("\n", lines)
     }
 }
 
@@ -125,9 +132,10 @@ struct RunOptions {
 /// `BatchProcessWorker.run`.
 fn run(ctx: &egui::Context, o: RunOptions, r: &Reporter<Msg>) -> Result<BatchSummary, String> {
     if !o.input_dir.is_dir() {
-        return Err("Input folder does not exist.".into());
+        return Err(mark("Input folder does not exist.").into());
     }
-    std::fs::create_dir_all(&o.output_dir).map_err(|e| format!("Could not create output folder:\n{e}"))?;
+    std::fs::create_dir_all(&o.output_dir)
+        .map_err(|e| text!("Could not create output folder:\n{error}", error = word(e.to_string())))?;
     let files = list_fit_files(&o.input_dir, false);
     let total = files.len();
     r.send(Msg::Range(0, total as i64));
@@ -150,7 +158,7 @@ fn run(ctx: &egui::Context, o: RunOptions, r: &Reporter<Msg>) -> Result<BatchSum
         ..Default::default()
     };
     if total == 0 {
-        r.send(Msg::Text("No FIT files found in selected input folder.".into()));
+        r.send(Msg::Text(mark("No FIT files found in selected input folder.").into()));
         return Ok(s);
     }
     for (i, path) in files.iter().enumerate() {
@@ -159,13 +167,13 @@ fn run(ctx: &egui::Context, o: RunOptions, r: &Reporter<Msg>) -> Result<BatchSum
         }
         s.processed = i + 1;
         let base = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        r.send(Msg::Text(format!("Processing {base} ({}/{total})...", i + 1)));
+        r.send(Msg::Text(text!("Processing {base} ({idx}/{total})...", base = &base, idx = i + 1, total)));
         let one = || -> Result<(PathBuf, Option<String>), String> {
             let res = load_callisto_fits(path).map_err(|e| e.to_string())?;
             let out = unique_output_png_path(&o.output_dir, &base);
             let warning = (o.view_config.as_ref().is_some_and(|c| c.range.is_some())
                 && !locked_view_overlaps_data(&res.freqs, &res.time, o.view_config.as_ref()))
-            .then(|| "Locked display range does not overlap this file's time/frequency extent.".to_owned());
+            .then(|| mark("Locked display range does not overlap this file's time/frequency extent.").to_owned());
             let spec = batch_figure_spec(&res, &base, o.mode, &cmap, o.cold_digits, o.view_config.as_ref())?;
             let fig = callisto_core::mpl::figures::batch_figure(&spec);
             crate::figure_export::save_figure(ctx, &fig, &out, 300.0).map_err(|e| e.to_string())?;
@@ -185,7 +193,9 @@ fn run(ctx: &egui::Context, o: RunOptions, r: &Reporter<Msg>) -> Result<BatchSum
     s.succeeded = s.outputs.len();
     s.failed = s.errors.len();
     s.cancelled = r.cancelled() && s.processed < total;
-    r.send(Msg::Text(if s.cancelled { "Batch processing cancelled." } else { "Batch processing complete." }.into()));
+    r.send(Msg::Text(
+        if s.cancelled { mark("Batch processing cancelled.") } else { mark("Batch processing complete.") }.into(),
+    ));
     Ok(s)
 }
 
@@ -226,8 +236,8 @@ impl BatchDialog {
             use_range: false,
             use_visual: false,
             loaded_config: None,
-            loaded_label: "No view config loaded.".into(),
-            status: "Select input/output folders, then click Start.".into(),
+            loaded_label: mark("No view config loaded.").into(),
+            status: mark("Select input/output folders, then click Start.").into(),
             progress: qt::Progress { min: 0, max: 1, value: 0, format: "%p%".into() },
             job: None,
             close_after_finish: false,
@@ -273,7 +283,7 @@ impl BatchDialog {
     /// `_load_view_config_file`.
     fn load_view_config(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Load View Config")
+            .set_title(tr("Load View Config"))
             .add_filter("e-CALLISTO View Config (*.efaview.json)", &["json"])
             .add_filter("JSON Files (*.json)", &["json"])
             .pick_file()
@@ -283,18 +293,18 @@ impl BatchDialog {
         match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| ViewConfig::parse(&t)) {
             Ok(cfg) => {
                 self.loaded_config = Some(cfg);
-                self.loaded_label = format!(
-                    "Loaded: {}",
-                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                self.loaded_label = text!(
+                    "Loaded: {filename}",
+                    filename = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 );
             }
             Err(e) => {
                 self.loaded_config = None;
-                self.loaded_label = "No view config loaded.".into();
+                self.loaded_label = mark("No view config loaded.").into();
                 self.notice(
                     NoticeKind::Warning,
                     "Load View Config Failed",
-                    format!("Could not load view config:\n{e}"),
+                    text!("Could not load view config:\n{error}", error = word(e)),
                 );
             }
         }
@@ -330,12 +340,12 @@ impl BatchDialog {
             return self.notice(
                 NoticeKind::Critical,
                 "Output Folder Error",
-                format!("Could not create output folder:\n{e}"),
+                text!("Could not create output folder:\n{error}", error = word(e.to_string())),
             );
         }
         self.last_summary = None;
         self.progress = qt::Progress { min: 0, max: 1, value: 0, format: "%p%".into() };
-        self.status = "Preparing batch processing...".into();
+        self.status = mark("Preparing batch processing...").into();
         let view_config = self.selected_view_config(env);
         if (self.use_range || self.use_visual) && self.loaded_config.is_none() && view_config.is_none() {
             return self.notice(
@@ -380,7 +390,7 @@ impl BatchDialog {
             Ok(s) => {
                 self.progress.max = self.progress.max.max(s.total.max(s.processed) as i64);
                 self.progress.value = s.processed as i64;
-                self.status = "Batch processing finished.".into();
+                self.status = mark("Batch processing finished.").into();
                 let text = s.text();
                 if s.total == 0 {
                     self.notice(NoticeKind::Information, "Batch Processing", text);
@@ -392,7 +402,7 @@ impl BatchDialog {
                 self.last_summary = Some(s);
             }
             Err(e) => {
-                self.status = "Batch processing failed.".into();
+                self.status = mark("Batch processing failed.").into();
                 self.notice(NoticeKind::Critical, "Batch Processing Failed", e);
             }
         }
@@ -409,23 +419,25 @@ impl BatchDialog {
             )
         };
         let form = GridLayout::new([0; 4], 8, 10)
-            .widget(qt::label_spec(ui, "in_label", "Input Folder"), 0, 0)
+            .widget(qt::label_spec(ui, "in_label", tr("Input Folder")), 0, 0)
             .widget(qt::line_edit_spec("input"), 0, 1)
-            .widget(qt::button_spec(ui, "in_browse", "Browse...", false), 0, 2)
-            .widget(qt::label_spec(ui, "out_label", "Output Folder"), 1, 0)
+            .widget(qt::button_spec(ui, "in_browse", tr("Browse..."), false), 0, 2)
+            .widget(qt::label_spec(ui, "out_label", tr("Output Folder")), 1, 0)
             .widget(qt::line_edit_spec("output"), 1, 1)
-            .widget(qt::button_spec(ui, "out_browse", "Browse...", false), 1, 2);
-        let output =
-            BoxLayout::h([9; 4], 6).widget(check("raw", "Raw")).widget(check("bg", "Background Subtracted")).stretch(1);
+            .widget(qt::button_spec(ui, "out_browse", tr("Browse..."), false), 1, 2);
+        let output = BoxLayout::h([9; 4], 6)
+            .widget(check("raw", tr("Raw")))
+            .widget(check("bg", tr("Background Subtracted")))
+            .stretch(1);
         let process = GridLayout::new([9; 4], 8, 8)
-            .widget(qt::label_spec(ui, "method_label", "Background Method"), 0, 0)
-            .widget(qt::combo_spec(ui, "method", &METHODS.map(|m| m.0)), 0, 1)
-            .widget(qt::label_spec(ui, "cmap_label", "Colormap"), 1, 0)
+            .widget(qt::label_spec(ui, "method_label", tr("Background Method")), 0, 0)
+            .widget(qt::combo_spec(ui, "method", &METHODS.map(|m| tr(m.0))), 0, 1)
+            .widget(qt::label_spec(ui, "cmap_label", tr("Colormap")), 1, 0)
             .widget(qt::combo_spec(ui, "cmap", &COLORMAPS), 1, 1);
         let aligned = GridLayout::new([9; 4], 8, 8)
-            .widget(check("use_range", "Use current display range"), 0, 0)
-            .widget(check("use_visual", "Use current visual settings"), 0, 1)
-            .widget(qt::button_spec(ui, "load_config", "Load View Config...", false), 1, 0)
+            .widget(check("use_range", tr("Use current display range")), 0, 0)
+            .widget(check("use_visual", tr("Use current visual settings")), 0, 1)
+            .widget(qt::button_spec(ui, "load_config", tr("Load View Config..."), false), 1, 0)
             .widget(qt::wrap_label_spec(ui, "loaded", &self.loaded_label, false), 1, 1);
         let group = |id: &'static str, l: Layout| {
             Item::Container(Container {
@@ -436,9 +448,9 @@ impl BatchDialog {
         };
         let buttons = BoxLayout::h([0; 4], 10)
             .stretch(1)
-            .widget(qt::button_spec(ui, "start", "Start", false))
-            .widget(qt::button_spec(ui, "cancel", "Cancel", false))
-            .widget(qt::button_spec(ui, "close", "Close", false));
+            .widget(qt::button_spec(ui, "start", tr("Start"), false))
+            .widget(qt::button_spec(ui, "cancel", tr("Cancel"), false))
+            .widget(qt::button_spec(ui, "close", tr("Close"), false));
         BoxLayout::v([14; 4], 10)
             .add(Item::Layout(Box::new(form.into())))
             .add(group("output_group", output.into()))
@@ -468,11 +480,11 @@ impl BatchDialog {
         let (g, o) = lay_out(&self.layout(ui), ui.max_rect());
         let r = |id: &str| at(&g, o, id);
         let idle = !self.is_running();
-        qt::group_box(ui, r("output_group"), "Output Type", p);
-        qt::group_box(ui, r("process_group"), "Processing Options", p);
-        qt::group_box(ui, r("aligned_group"), "Aligned View", p);
-        qt::label(ui, r("in_label"), "Input Folder", p.text);
-        qt::label(ui, r("out_label"), "Output Folder", p.text);
+        qt::group_box(ui, r("output_group"), tr("Output Type"), p);
+        qt::group_box(ui, r("process_group"), tr("Processing Options"), p);
+        qt::group_box(ui, r("aligned_group"), tr("Aligned View"), p);
+        qt::label(ui, r("in_label"), tr("Input Folder"), p.text);
+        qt::label(ui, r("out_label"), tr("Output Folder"), p.text);
         // The first focusable widget takes the focus when the window opens.
         let opened = Id::new("batch_focus_given");
         if !ui.data(|d| d.get_temp::<bool>(opened).unwrap_or(false)) {
@@ -484,7 +496,7 @@ impl BatchDialog {
             r("input"),
             Id::new("batch_input"),
             &mut self.input_dir,
-            "Select folder containing FIT files",
+            tr("Select folder containing FIT files"),
             idle,
             p,
         );
@@ -493,38 +505,38 @@ impl BatchDialog {
             r("output"),
             Id::new("batch_output"),
             &mut self.output_dir,
-            "Select folder for output PNG files",
+            tr("Select folder for output PNG files"),
             idle,
             p,
         );
         for (id, out, title) in
-            [("in_browse", true, "Select Input Folder"), ("out_browse", false, "Select Output Folder")]
+            [("in_browse", true, mark("Select Input Folder")), ("out_browse", false, mark("Select Output Folder"))]
         {
-            if qt::button(ui, r(id), Id::new(("batch", id)), "Browse...", false, idle, p).clicked() {
+            if qt::button(ui, r(id), Id::new(("batch", id)), tr("Browse..."), false, idle, p).clicked() {
                 let current = if out { &self.input_dir } else { &self.output_dir };
                 let start = if current.trim().is_empty() { dirs_home() } else { PathBuf::from(current.trim()) };
-                if let Some(path) = rfd::FileDialog::new().set_title(title).set_directory(start).pick_folder() {
+                if let Some(path) = rfd::FileDialog::new().set_title(tr(title)).set_directory(start).pick_folder() {
                     let s = path.to_string_lossy().into_owned();
                     if out { self.input_dir = s } else { self.output_dir = s }
                 }
             }
         }
-        if crate::analysis::radio(ui, r("raw"), Id::new("batch_raw"), "Raw", self.raw, idle, p) {
+        if crate::analysis::radio(ui, r("raw"), Id::new("batch_raw"), tr("Raw"), self.raw, idle, p) {
             self.raw = true;
         }
-        if crate::analysis::radio(ui, r("bg"), Id::new("batch_bg"), "Background Subtracted", !self.raw, idle, p) {
+        if crate::analysis::radio(ui, r("bg"), Id::new("batch_bg"), tr("Background Subtracted"), !self.raw, idle, p) {
             self.raw = false;
         }
         // `_sync_background_method_enabled`.
         let method_on = idle && !self.raw;
-        qt::label(ui, r("method_label"), "Background Method", qt::text_color(method_on, p));
-        let methods: Vec<String> = METHODS.iter().map(|m| m.0.to_owned()).collect();
+        qt::label(ui, r("method_label"), tr("Background Method"), qt::text_color(method_on, p));
+        let methods: Vec<String> = METHODS.iter().map(|m| tr(m.0).to_owned()).collect();
         if let Some(i) =
             qt::combo(ui, r("method"), Id::new("batch_method"), &methods, Some(self.method), "", method_on, p)
         {
             self.method = i;
         }
-        qt::label(ui, r("cmap_label"), "Colormap", p.text);
+        qt::label(ui, r("cmap_label"), tr("Colormap"), p.text);
         let cmaps: Vec<String> = COLORMAPS.iter().map(|c| (*c).to_owned()).collect();
         if let Some(i) = qt::combo(ui, r("cmap"), Id::new("batch_cmap"), &cmaps, Some(self.cmap), "", idle, p) {
             self.cmap = i;
@@ -533,7 +545,7 @@ impl BatchDialog {
             ui,
             r("use_range"),
             Id::new("batch_use_range"),
-            "Use current display range",
+            tr("Use current display range"),
             &mut self.use_range,
             idle,
             p,
@@ -542,12 +554,12 @@ impl BatchDialog {
             ui,
             r("use_visual"),
             Id::new("batch_use_visual"),
-            "Use current visual settings",
+            tr("Use current visual settings"),
             &mut self.use_visual,
             idle,
             p,
         );
-        if qt::button(ui, r("load_config"), Id::new("batch_load_config"), "Load View Config...", false, idle, p)
+        if qt::button(ui, r("load_config"), Id::new("batch_load_config"), tr("Load View Config..."), false, idle, p)
             .clicked()
         {
             self.load_view_config();
@@ -555,22 +567,22 @@ impl BatchDialog {
         qt::wrapped(ui, r("loaded"), &self.loaded_label, p.text, false);
         qt::wrapped(ui, r("status"), &self.status, p.text, false);
         qt::progress_bar(ui, r("progress"), &self.progress, p);
-        let start = qt::button(ui, r("start"), Id::new("batch_start"), "Start", false, idle, p).clicked();
+        let start = qt::button(ui, r("start"), Id::new("batch_start"), tr("Start"), false, idle, p).clicked();
         if start || std::mem::take(&mut self.start_due) {
             let ctx = ui.ctx().clone();
             self.start(&ctx, env);
         }
-        if qt::button(ui, r("cancel"), Id::new("batch_cancel"), "Cancel", false, true, p).clicked() {
+        if qt::button(ui, r("cancel"), Id::new("batch_cancel"), tr("Cancel"), false, true, p).clicked() {
             // `_on_cancel_clicked`.
             match &self.job {
                 Some(job) if !job.is_finished() => {
                     job.request_cancel();
-                    self.status = "Cancelling current batch run...".into();
+                    self.status = mark("Cancelling current batch run...").into();
                 }
                 _ => action = Some(BatchAction::Close),
             }
         }
-        if qt::button(ui, r("close"), Id::new("batch_close"), "Close", false, idle, p).clicked() {
+        if qt::button(ui, r("close"), Id::new("batch_close"), tr("Close"), false, idle, p).clicked() {
             action = Some(BatchAction::Close);
         }
         if let Some(n) = self.notices.first()
@@ -591,7 +603,7 @@ impl BatchDialog {
         crate::downloads::window(
             ctx,
             "batch_processing",
-            "Batch FIT Processing",
+            tr("Batch FIT Processing"),
             size,
             vec2(401.0, 360.0),
             p,

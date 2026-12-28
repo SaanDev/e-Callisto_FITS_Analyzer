@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import os
 import sys
+from dataclasses import replace
 
 import numpy as np
 from matplotlib.path import Path
@@ -42,8 +43,9 @@ from src.ui.common.i18n import joined, tr
 from src.ui.radio.dialogs.analyze_dialog import AnalyzeDialog
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
 from src.ui.radio.dialogs.session_header import SessionHeader
+from src.ui.radio.image_notes import image_point_notes
 from src.ui.common.mpl_style import style_axes
-from src.ui.widgets.responsive import flow_row
+from src.ui.widgets.responsive import WrappedLabel, flow_row
 from src.version import APP_NAME, APP_VERSION
 
 class MaxIntensityPlotDialog(QDialog):
@@ -89,6 +91,12 @@ class MaxIntensityPlotDialog(QDialog):
         self._ridge_seed = None
         self._ridge_seed_cid = None
         self._pre_ridge_points = None
+
+        # Only for a spectrum read from an image.
+        self._image_picks = None
+        self._ridge_settings_changed = False
+        self.image_note = WrappedLabel()
+        self.image_note.setVisible(False)
 
         # Canvas
         self.canvas = MplCanvas(self, width=10, height=6)
@@ -189,6 +197,7 @@ class MaxIntensityPlotDialog(QDialog):
         layout.setMenuBar(menubar)
         layout.addWidget(self.control_row)
         layout.addWidget(self.canvas, 1)
+        layout.addWidget(self.image_note)
         layout.addWidget(self.status)
         self.setLayout(layout)
 
@@ -237,6 +246,25 @@ class MaxIntensityPlotDialog(QDialog):
         self.canvas.ax.set_title(title)
         self.canvas.draw()
         self._plot_title = title
+        self._show_image_note()
+
+    def set_image_picks(self, picks) -> None:
+        """For a spectrum read from an image: how far its points can be trusted. None for any other."""
+        self._image_picks = picks
+        if not self._ridge_settings_changed:
+            # The window counts channels, and a picture has several rows for each.
+            default = RidgeSettings()
+            window = default.search_channels if picks is None else picks.rows(default.search_channels)
+            self._ridge_settings = replace(self._ridge_settings, search_channels=window)
+        self._show_image_note()
+
+    def _show_image_note(self) -> None:
+        notes = image_point_notes(self._image_picks, [(self.time_seconds, self.freqs)])
+        self.image_note.setText(joined(" ", notes))
+        self.image_note.setVisible(bool(notes))
+
+    def language_changed(self) -> None:
+        self._show_image_note()
 
     def _on_mode_toggled(self, _checked=False):
         self._emit_session_changed()
@@ -452,6 +480,7 @@ class MaxIntensityPlotDialog(QDialog):
 
         if dialog.exec() != QDialog.Accepted:
             return False
+        self._ridge_settings_changed = True
         self._ridge_settings = RidgeSettings(
             search_channels=int(window_spin.value()),
             threshold_sigma=float(threshold_spin.value()),

@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use super::array::Array2;
-use super::artemis::{db_scale_for_header, is_artemis_header};
+use super::artemis::db_scale_for_header;
+use super::image_source::{IMAGE_HAS_NO_DB, is_image_header, linear_unit_for_header};
 use super::fits_io::{FitsLoadResult, extract_ut_start_sec};
 use super::frequency_axis::{finite_data_limits, matplotlib_extent};
 use super::processing::{BackgroundMethod, DEFAULT_DB_SCALE, PLOTUTIL_DB_SCALE, subtract_background};
@@ -164,7 +165,12 @@ pub fn batch_figure_spec(
 ) -> Result<BatchFigureSpec, String> {
     let instrument_db_scale = db_scale_for_header(&res.header0, DEFAULT_DB_SCALE);
     let plotutil_db_scale = db_scale_for_header(&res.header0, PLOTUTIL_DB_SCALE);
-    let linear_unit = if is_artemis_header(&res.header0) { "Counts" } else { "Digits" };
+    let linear_unit = linear_unit_for_header(&res.header0);
+    // The spectrum of an image is drawn in its own unit, whatever the view asks for.
+    let from_image = is_image_header(&res.header0);
+    if from_image && mode == OutputMode::BackgroundSubtracted(BackgroundMethod::PlotutilMedianDb) {
+        return Err(IMAGE_HAS_NO_DB.into());
+    }
     let (data, title_suffix, input_is_db, db_scale, default_limits) = match mode {
         OutputMode::Raw => (res.data.clone(), "Raw".to_owned(), false, instrument_db_scale, None),
         OutputMode::BackgroundSubtracted(m) => {
@@ -197,7 +203,7 @@ pub fn batch_figure_spec(
     // The visual settings apply when the config carries them.
     let apply_visual = cfg.is_some_and(|c| c.include_visual);
     let visual = cfg.filter(|_| apply_visual).map(|c| &c.visual);
-    let use_db = visual.is_none_or(|v| v.use_db);
+    let use_db = !from_image && visual.is_none_or(|v| v.use_db);
     let mut display = data;
     if input_is_db {
         if !use_db {

@@ -19,6 +19,7 @@ pub mod widgets;
 
 use egui::{CornerRadius, Id, Rect, Sense, Ui, pos2, vec2};
 
+use crate::i18n::tr;
 use crate::session::Session;
 
 use crate::menus::{self, Command, MenuState};
@@ -112,6 +113,6 @@ fn sidebar_toggle(ui: &Ui, rect: Rect, collapsed: bool, commands: &mut Vec<Comma
     if resp.clicked() {
         commands.push(Command::ToggleSidebar);
     }
-    let tip = if collapsed { "Show the controls sidebar" } else { "Hide the controls sidebar" };
+    let tip = if collapsed { tr("Show the controls sidebar") } else { tr("Hide the controls sidebar") };
     resp.on_hover_text(tip);
 }

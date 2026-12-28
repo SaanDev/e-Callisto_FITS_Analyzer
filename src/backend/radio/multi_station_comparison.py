@@ -21,6 +21,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 
+from src.backend.radio.artemis import linear_unit_for_header
 from src.backend.radio.frequency_axis import (
     finite_data_limits,
     masked_display_data,
@@ -29,6 +30,7 @@ from src.backend.radio.frequency_axis import (
     transparent_bad_cmap,
 )
 from src.backend.radio.fits_io import extract_ut_start_sec, load_callisto_fits
+from src.backend.radio.image_spectrum import is_image_header
 from src.backend.radio.noise_reduction import subtract_background_rows
 from src.backend.session.view_config import normalize_display_range, normalize_visual_config, normalize_view_config
 
@@ -513,6 +515,32 @@ def _resolve_cmap(cmap_name: str):
     return comparison_cmap(cmap_name)
 
 
+def has_image_source(datasets: Iterable[ComparisonDataset]) -> bool:
+    """Whether a dataset was read from an image, so that dB cannot be used."""
+    return any(is_image_header(dataset.header0) for dataset in datasets)
+
+
+def visual_for_datasets(datasets: Iterable[ComparisonDataset], visual: dict[str, Any] | None) -> dict[str, Any]:
+    """The visual settings, without dB when a dataset has no receiver behind it."""
+    normalized = normalize_visual_config(visual or {})
+    if normalized.get("use_db", False) and has_image_source(datasets):
+        normalized["use_db"] = False
+    return normalized
+
+
+def comparison_unit(datasets: Iterable[ComparisonDataset], visual: dict[str, Any] | None) -> str:
+    """The intensity unit all panels share, or "mixed units"."""
+    items = list(datasets)
+    if visual_for_datasets(items, visual).get("use_db", False):
+        return "dB"
+    units = {linear_unit_for_header(item.header0) for item in items}
+    return units.pop() if len(units) == 1 else ("mixed units" if units else "Digits")
+
+
+def comparison_intensity_label(datasets: Iterable[ComparisonDataset], visual: dict[str, Any] | None) -> str:
+    return f"Intensity [{comparison_unit(datasets, visual)}]"
+
+
 def display_data_for_visual(data: np.ndarray, visual: dict[str, Any] | None, *, cold_digits: float = 0.0) -> np.ndarray:
     normalized = normalize_visual_config(visual or {})
     arr = np.asarray(data, dtype=np.float32)
@@ -575,7 +603,7 @@ def compute_color_limits(
     ]
     return _compute_color_limits_for_arrays(
         processed,
-        visual,
+        visual_for_datasets(items, visual),
         color_scale_mode,
         manual_limits=manual_limits,
         cold_digits=cold_digits,
@@ -595,7 +623,7 @@ def comparison_panel_payloads(
     items = list(datasets)
     if not items:
         return [], TIME_ALIGNMENT_SECONDS, tuple()
-    normalized_visual = normalize_visual_config(visual or {})
+    normalized_visual = visual_for_datasets(items, visual)
     settings_seq = _noise_settings_sequence(len(items), noise_settings)
     time_axes, effective_mode, warnings = aligned_time_axes(items, alignment_mode)
     cold_seq = _cold_digits_sequence(len(items), cold_digits)
@@ -672,7 +700,7 @@ def render_comparison_figure(
         FigureCanvasAgg(fig)
     fig.clear()
 
-    normalized_visual = normalize_visual_config(visual or {})
+    normalized_visual = visual_for_datasets(items, visual)
     display_range_norm = _normalize_display_range_or_none(display_range)
     panel_payloads, effective_mode, alignment_warnings = comparison_panel_payloads(
         items,
@@ -732,7 +760,7 @@ def render_comparison_figure(
     else:
         axes[-1].set_xlabel("Time [s]")
 
-    unit_label = "Intensity [dB]" if bool(normalized_visual.get("use_db", False)) else "Intensity [Digits]"
+    unit_label = comparison_intensity_label(items, normalized_visual)
     if str(color_scale_mode or "").strip().lower() == COLOR_SCALE_PER_STATION:
         for ax, image in zip(axes, images):
             cbar = fig.colorbar(image, ax=ax, fraction=0.025, pad=0.01)
@@ -791,7 +819,8 @@ def render_comparison_grid_figure(
     fig.clear()
     fig.patch.set_facecolor("white")
 
-    normalized_visual = normalize_visual_config(visual or {})
+    items = [payload.dataset for payload in payloads]
+    normalized_visual = visual_for_datasets(items, visual)
     display_range_norm = _normalize_display_range_or_none(display_range)
     if display_range_norm:
         xlim = (float(display_range_norm["time_start_s"]), float(display_range_norm["time_stop_s"]))
@@ -850,7 +879,7 @@ def render_comparison_grid_figure(
         if display_range_norm and min(float(xlim[1]), native_extent[1]) - max(float(xlim[0]), native_extent[0]) <= 0.0:
             warnings.append(f"{item.label}: no data inside the locked display range.")
 
-    unit_label = "Intensity [dB]" if bool(normalized_visual.get("use_db", False)) else "Intensity [Digits]"
+    unit_label = comparison_intensity_label(items, normalized_visual)
     per_station_scale = str(color_scale_mode or "").strip().lower() == COLOR_SCALE_PER_STATION
     fig.subplots_adjust(
         left=0.075,

@@ -6,6 +6,7 @@ use egui::{Color32, CornerRadius, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use super::widgets;
 use crate::fonts::Weight;
+use crate::i18n::{self, Language, mark, tr};
 use crate::icons::Icon;
 use crate::menus::Command;
 use crate::session::ToolbarState;
@@ -19,6 +20,7 @@ const SEPARATOR: f32 = 6.0;
 
 pub struct ToolButton {
     pub icon: Icon,
+    /// In English; also what tells the buttons apart.
     pub tooltip: &'static str,
     pub command: Command,
     pub enabled: bool,
@@ -28,25 +30,25 @@ pub struct ToolButton {
 pub fn buttons(t: &ToolbarState) -> Vec<Option<ToolButton>> {
     let b = |icon, tooltip, command, enabled| Some(ToolButton { icon, tooltip, command, enabled });
     vec![
-        b(Icon::Open, "Open / Load", Command::Open, true),
-        b(Icon::Download, "Download", Command::LaunchDownloader, true),
-        b(Icon::Export, "Export", Command::ExportFigure, t.export),
-        b(Icon::ExportFits, "Export as FITS", Command::ExportToFit, t.export),
-        b(Icon::ExportProject, "Save Project", Command::SaveProject, t.save_project),
+        b(Icon::Open, mark("Open / Load"), Command::Open, true),
+        b(Icon::Download, mark("Download"), Command::LaunchDownloader, true),
+        b(Icon::Export, mark("Export"), Command::ExportFigure, t.export),
+        b(Icon::ExportFits, mark("Export as FITS"), Command::ExportToFit, t.export),
+        b(Icon::ExportProject, mark("Save Project"), Command::SaveProject, t.save_project),
         None,
-        b(Icon::Undo, "Undo", Command::Undo, t.undo),
-        b(Icon::Redo, "Redo", Command::Redo, t.redo),
+        b(Icon::Undo, mark("Undo"), Command::Undo, t.undo),
+        b(Icon::Redo, mark("Redo"), Command::Redo, t.redo),
         None,
-        b(Icon::Drift, "Estimate Drift Rate", Command::EstimateDriftRate, t.processed_tools),
-        b(Icon::Isolate, "Isolate Burst", Command::IsolateBurst, t.processed_tools),
-        b(Icon::Max, "Plot Maximum Intensities", Command::PlotMaximumIntensities, t.processed_tools),
-        b(Icon::Zoom, "Rectangular Zooming", Command::RectangularZoom, t.rect_zoom),
-        b(Icon::Lock, "Lock zooming and panning", Command::LockNavigation, t.lock),
-        b(Icon::Unlock, "Unlock zooming and panning", Command::UnlockNavigation, t.unlock),
+        b(Icon::Drift, mark("Estimate Drift Rate"), Command::EstimateDriftRate, t.processed_tools),
+        b(Icon::Isolate, mark("Isolate Burst"), Command::IsolateBurst, t.processed_tools),
+        b(Icon::Max, mark("Plot Maximum Intensities"), Command::PlotMaximumIntensities, t.processed_tools),
+        b(Icon::Zoom, mark("Rectangular Zooming"), Command::RectangularZoom, t.rect_zoom),
+        b(Icon::Lock, mark("Lock zooming and panning"), Command::LockNavigation, t.lock),
+        b(Icon::Unlock, mark("Unlock zooming and panning"), Command::UnlockNavigation, t.unlock),
         None,
-        b(Icon::ResetSelection, "Reset Selection", Command::ResetSelection, t.reset_selection),
-        b(Icon::ResetToRaw, "Reset to Raw", Command::ResetToRaw, t.reset_to_raw),
-        b(Icon::ResetAll, "Reset All", Command::ResetAll, t.reset_all),
+        b(Icon::ResetSelection, mark("Reset Selection"), Command::ResetSelection, t.reset_selection),
+        b(Icon::ResetToRaw, mark("Reset to Raw"), Command::ResetToRaw, t.reset_to_raw),
+        b(Icon::ResetAll, mark("Reset All"), Command::ResetAll, t.reset_all),
     ]
 }
 
@@ -78,8 +80,11 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
     }
 
     // QPushButton#ToolbarCiteButton, right-aligned with the 8 px padding.
-    let label = "Cite this Software";
-    let cite = Rect::from_min_size(pos2(rect.right() - 8.0 - 121.0, rect.top() + 9.0), vec2(121.0, 46.0));
+    let label = tr("Cite this Software");
+    // 121 px on the full app; wider in a language that needs it.
+    let cite_w = (widgets::text_width(ui, label, 12.0, Weight::Regular) + 28.0).ceil();
+    let cite_w = if i18n::active() == Language::English { 121.0 } else { cite_w.max(121.0) };
+    let cite = Rect::from_min_size(pos2(rect.right() - 8.0 - cite_w, rect.top() + 9.0), vec2(cite_w, 46.0));
     let resp = ui.interact(cite, Id::new("cite_software"), Sense::click());
     let fill = if resp.is_pointer_button_down_on() {
         p.pressed
@@ -93,7 +98,7 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
     if resp.clicked() {
         commands.push(Command::CiteSoftware);
     }
-    resp.on_hover_text("Open the citation window for this software");
+    resp.on_hover_text(tr("Open the citation window for this software"));
 
     donate_button(ui, cite.left() - SPACING, cite.top(), commands, p);
 }
@@ -101,7 +106,7 @@ pub fn show(ui: &Ui, rect: Rect, items: &[Option<ToolButton>], commands: &mut Ve
 /// QPushButton#ToolbarDonateButton: a 16 px heart and semibold "Donate" in
 /// the soft pink of `_modern_qss`, right-aligned at `right`.
 fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: &Palette) {
-    const LABEL: &str = "Donate";
+    let label = tr("Donate");
     const HEART: f32 = 16.0;
     const GAP: f32 = 4.0;
     // (background, border, text, hover, pressed), as in `_modern_qss`.
@@ -112,7 +117,7 @@ fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: 
     };
     let rgb = |c: u32| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
 
-    let text_w = widgets::text_width(ui, LABEL, 12.0, Weight::Semibold);
+    let text_w = widgets::text_width(ui, label, 12.0, Weight::Semibold);
     // Qt: 13 px padding and a 1 px border each side around icon + gap + text.
     let width = (HEART + GAP + text_w + 28.0).ceil();
     let rect = Rect::from_min_size(pos2(right - width, top), vec2(width, 46.0));
@@ -128,11 +133,11 @@ fn donate_button(ui: &Ui, right: f32, top: f32, commands: &mut Vec<Command>, p: 
     let left = rect.center().x - (HEART + GAP + text_w) / 2.0;
     let heart = Rect::from_min_size(pos2(left, rect.center().y - HEART / 2.0), vec2(HEART, HEART));
     widgets::icon(ui, heart, Icon::Heart, p.dark, 1.0);
-    widgets::text_left(ui, heart.right() + GAP, rect.center().y, LABEL, 12.0, Weight::Semibold, rgb(text));
+    widgets::text_left(ui, heart.right() + GAP, rect.center().y, label, 12.0, Weight::Semibold, rgb(text));
     if resp.clicked() {
         commands.push(Command::Donate);
     }
-    resp.on_hover_text("Support this software on GitHub Sponsors");
+    resp.on_hover_text(tr("Support this software on GitHub Sponsors"));
 }
 
 fn tool_button(ui: &Ui, r: Rect, button: &ToolButton, commands: &mut Vec<Command>, p: &Palette) {
@@ -153,7 +158,7 @@ fn tool_button(ui: &Ui, r: Rect, button: &ToolButton, commands: &mut Vec<Command
     if resp.clicked() {
         commands.push(button.command);
     }
-    resp.on_hover_text(button.tooltip);
+    resp.on_hover_text(tr(button.tooltip));
 }
 
 /// Fusion's toolbar separator: a 2 px dark line and a 1 px light line in

@@ -30,7 +30,8 @@ OUT = REPO / "lite" / "crates" / "callisto-lite" / "assets" / "user_guide.html"
 
 # Chapters Lite does not have, by anchor (each runs to the next anchor).
 DROPPED = [
-    "solar-image-analysis", "pfss", "gcs-fitting", "swaves", "context-viewers", "geomagnetic-response",
+    "solar-image-analysis", "pfss", "gcs-fitting", "swaves", "image-import",
+    "context-viewers", "geomagnetic-response",
     "event-context-strip", "event-figure", "sunpy-explorer",
 ]
 
@@ -115,6 +116,7 @@ def lite_body() -> str:
                  "processing, analysis and Type II results, the spectra and the fits. Every graph in the report is drawn "
                  "in the OriginPro style, in light mode.") + b[j:]
     b = drop_row(b, "<tr><td><b>Export &#8594; Event Figure…</b></td>")
+    b = drop_row(b, "<tr><td><b>Import from Image...</b></td>")
 
     # 4. Edit menu.
     b = once(b, """readouts and undo history are cleared, and the analysis, Geomagnetic Response, Event Figure, Solar Image Analysis
@@ -134,7 +136,6 @@ cache are kept.</li>""")
 
     # 7. View, 8. Analysis, 9. Processing.
     b = drop_row(b, "<li><b>Event Context Strip</b>")
-    b = drop_row(b, "<li><b>Language</b>")  # Lite is in English only
     b = drop_row(b, "<li><b>Mode</b>")
     b = drop_row(b, "<li><b>Solar Image Analysis</b>: open the multi-mission imaging workspace")
     b = drop_row(b, "<li><b>GCS CME Fitting...</b>")
@@ -167,6 +168,11 @@ cache are kept.</li>""")
     b = once(b, "<td>The one project file: radio analysis, Solar Image Analysis and GCS fitting, with the solar and GCS images linked or embedded. Projects saved by v3.2 cannot be opened by v3.1.</td>",
              "<td>The project file, shared with the full e-CALLISTO FITS Analyzer: Lite opens its projects and keeps the parts it does not show. Of several named analysis sessions and band-splitting events, Lite shows the ones that were on show in the full app, and keeps the others.</td>")
     b = drop_row(b, "<tr><td><code>.ecsolar</code></td>")
+    i = b.index("<tr><td><code>.png .jpg .gif .tif .bmp</code></td>")
+    b = b[:i] + ("<tr><td><code>_img.fit</code></td><td>A FITS file that the full app made from a picture of a "
+                 "spectrum. Lite opens it with its own intensity unit; dB, Median (dB) and archive stepping are off, "
+                 "and it cannot be combined with files from a receiver. Lite does not warn when picked points lie "
+                 "where the picture is clipped, so measure such lanes in the full app.</td></tr>\n") + b[b.index("<tr><td><code>.efaproj</code></td>"):]
     b = drop_row(b, "<li><b>GCS panel says it has no data?</b>")
 
     # Footer.

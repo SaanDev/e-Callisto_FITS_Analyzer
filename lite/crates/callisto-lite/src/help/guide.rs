@@ -16,6 +16,7 @@ use std::sync::Arc;
 use egui::{Color32, CursorIcon, FontId, Id, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use crate::fonts::{Weight, mono_font, qt_metrics, ui_font};
+use crate::i18n::{text, tr, trf};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Item, Layout, Size};
@@ -903,7 +904,7 @@ impl UserGuide {
     }
 
     pub fn title() -> String {
-        format!("{} User Guide", crate::APP_NAME)
+        trf!("{app} User Guide", app = crate::APP_NAME)
     }
 
     fn laid(&mut self, ctx: &egui::Context, width: f32, dark: bool) -> Arc<Laid> {
@@ -920,12 +921,12 @@ impl UserGuide {
 
     fn layout_spec(ui: &Ui) -> Layout {
         let toolbar = BoxLayout::h([0; 4], 8)
-            .widget(qt::button_spec(ui, "home", "Home", false))
-            .widget(qt::button_spec(ui, "back", "Back", false))
+            .widget(qt::button_spec(ui, "home", tr("Home"), false))
+            .widget(qt::button_spec(ui, "back", tr("Back"), false))
             .stretch(1)
             .add_stretched(Item::Widget(qt::line_edit_spec("find")), 1)
-            .widget(qt::button_spec(ui, "find_next", "Find Next", false));
-        let buttons = BoxLayout::h([0; 4], 8).stretch(1).widget(qt::button_spec(ui, "close", "Close", false));
+            .widget(qt::button_spec(ui, "find_next", tr("Find Next"), false));
+        let buttons = BoxLayout::h([0; 4], 8).stretch(1).widget(qt::button_spec(ui, "close", tr("Close"), false));
         BoxLayout::v([12; 4], 8)
             .add(toolbar.into_item())
             .add_stretched(Item::Widget(qt::view_spec("browser")), 1)
@@ -972,7 +973,7 @@ impl UserGuide {
             self.not_found = Some(Notice {
                 kind: NoticeKind::Information,
                 title: "Find".into(),
-                text: format!("\"{text}\" was not found."),
+                text: text!("\"{text}\" was not found.", text),
             });
         }
     }
@@ -1099,10 +1100,10 @@ impl UserGuide {
         }
 
         // Buttons.
-        if qt::button(ui, rect("home"), Id::new("guide_home"), "Home", false, true, p).clicked() {
+        if qt::button(ui, rect("home"), Id::new("guide_home"), tr("Home"), false, true, p).clicked() {
             self.scroll_to_anchor(&laid, "top", view_h);
         }
-        if qt::button(ui, rect("back"), Id::new("guide_back"), "Back", false, true, p).clicked()
+        if qt::button(ui, rect("back"), Id::new("guide_back"), tr("Back"), false, true, p).clicked()
             && let Some(y) = self.history.pop()
         {
             self.scroll = y.clamp(0.0, max_scroll);
@@ -1110,7 +1111,7 @@ impl UserGuide {
         let find_rect = rect("find");
         let find_id = Id::new("guide_find");
         let had_focus = ui.memory(|m| m.has_focus(find_id));
-        qt::line_edit(ui, find_rect, find_id, &mut self.find, "Find in guide...", true, p);
+        qt::line_edit(ui, find_rect, find_id, &mut self.find, tr("Find in guide..."), true, p);
         // `returnPressed`; the field keeps the focus.
         let enter = had_focus && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if enter {
@@ -1119,13 +1120,13 @@ impl UserGuide {
         if !self.find.is_empty() && clear_button(ui, find_rect, p) {
             self.find.clear();
         }
-        if qt::button(ui, rect("find_next"), Id::new("guide_find_next"), "Find Next", false, true, p).clicked()
+        if qt::button(ui, rect("find_next"), Id::new("guide_find_next"), tr("Find Next"), false, true, p).clicked()
             || enter
             || std::mem::take(&mut self.pending_find)
         {
             self.find_next(&laid);
         }
-        let close = qt::button(ui, rect("close"), Id::new("guide_close"), "Close", false, true, p).clicked();
+        let close = qt::button(ui, rect("close"), Id::new("guide_close"), tr("Close"), false, true, p).clicked();
 
         // The browser frame.
         qt::qt_box(ui, browser, 10.0, p.input_bg, p.border);

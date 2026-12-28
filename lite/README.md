@@ -98,6 +98,37 @@ python packaging/check_release_assets.py v3.3.1
 It checks the names, and which installer every update check, old and new,
 full app and Lite, x64 and ARM64, would download.
 
+## Window text and translations
+
+**View → Language** shows the windows in English, Spanish or German. English text
+is written in the code. The translations come from the full app's
+`../assets/translations/app_es.ts` and `app_de.ts`, and what only Lite says, or
+says shorter, from `crates/callisto-lite/assets/translations/lite_es.ts` and
+`lite_de.ts`, which win. `build.rs` packs them into the program.
+
+Every frame is drawn anew, so text is translated where it is drawn, with
+`tr("...")` or `trf!("... {name}", name = value)` from `src/i18n.rs`. Text that
+is kept, such as a status message, stays English: make it with a plain literal
+or `text!`, and pass it through `shown` where it is drawn. Plot titles, axis
+labels, saved files, reports and logs stay in English.
+
+`tests/translations.rs` fails when a text has no translation. To add what is
+missing to Lite's own files, run it as below, fill in the entries marked
+`unfinished` with the words of the
+[glossary](../docs/translation_glossary.md), and take the mark out:
+
+```powershell
+$env:CALLISTO_LITE_UPDATE_TRANSLATIONS = "1"
+cargo test -p callisto-lite --test translations
+Remove-Item Env:CALLISTO_LITE_UPDATE_TRANSLATIONS
+```
+
+`tests/language_windows.rs` draws every window in the three languages and fails
+when text is left in English or does not fit. Add a new window there. With
+`CALLISTO_LITE_LANGUAGE_SHOTS=1` it also saves pictures to
+`reference/compare/language/`. `CALLISTO_LITE_LANGUAGE=es` (or `de`, `en`)
+starts Lite in a language whatever the saved choice.
+
 ## Tests
 
 ```powershell

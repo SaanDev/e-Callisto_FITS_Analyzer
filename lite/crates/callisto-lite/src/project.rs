@@ -15,6 +15,7 @@ use callisto_core::project::{
 };
 use callisto_core::pyjson::{Json, Object};
 
+use crate::i18n::{Value, mark, text, word};
 use crate::session::Session;
 use crate::session::project::is_radio_array;
 
@@ -182,8 +183,8 @@ impl ProjectState {
         self.storage = project_storage_of(&self.last_meta);
         self.set_clean(s, Some(path.to_path_buf()));
         let name = basename(path);
-        let detail = if restored.is_empty() { "empty".to_owned() } else { restored.join(", ") };
-        s.show_message(format!("Project loaded: {name} ({detail})"), 5000);
+        let detail = if restored.is_empty() { word(mark("empty")) } else { Value::Plain(restored.join(", ")) };
+        s.show_message(text!("Project loaded: {file_name} ({detail})", file_name = name, detail), 5000);
         s.log_analysis(format!("Loaded project: {name}"));
         Ok(restored)
     }
@@ -226,7 +227,7 @@ impl ProjectState {
         self.set_clean(s, None);
         s.mark_project_dirty();
         let name = basename(path);
-        s.show_message(format!("Recovered session from {name}"), 5000);
+        s.show_message(text!("Recovered session from {file_name}", file_name = name), 5000);
         s.log_analysis(format!("Recovered snapshot: {name}"));
         Ok(())
     }
@@ -240,7 +241,7 @@ impl ProjectState {
         let r = callisto_core::project::recovery::save_snapshot(root, &meta, &arrays, self.path.as_deref(), "timer");
         match &r {
             Ok(_) => s.show_message("Autosaved recovery snapshot.", 2500),
-            Err(e) => s.show_message(format!("Autosave failed: {e}"), 4000),
+            Err(e) => s.show_message(text!("Autosave failed: {error}", error = word(e.to_string())), 4000),
         }
         Some(r)
     }
@@ -252,7 +253,7 @@ impl ProjectState {
         self.storage = storage;
         self.set_clean(s, Some(path.to_path_buf()));
         let name = basename(path);
-        s.show_message(format!("Project saved: {name}"), 5000);
+        s.show_message(text!("Project saved: {file_name}", file_name = name), 5000);
         s.log_analysis(format!("Saved project: {name}"));
         // The log entry above is the session's own; it does not dirty the project.
         self.clean_at = s.project_changes;
@@ -285,6 +286,6 @@ fn basename(path: &Path) -> String {
 pub fn open_error_text(e: &ProjectError) -> String {
     match e {
         ProjectError::Format(m) => m.clone(),
-        other => format!("Could not open project:\n{other}"),
+        other => text!("Could not open project:\n{error}", error = word(other.to_string())),
     }
 }

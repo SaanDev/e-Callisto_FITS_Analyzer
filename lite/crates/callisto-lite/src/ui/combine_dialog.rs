@@ -12,29 +12,30 @@ use egui::{Id, Rect, Ui, pos2, vec2};
 use super::widgets;
 use crate::canvas::{ImageUpdate, PlotCanvas};
 use crate::fonts::Weight;
+use crate::i18n::{mark, shown, text, tr, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 
 const GAP_FILLS: [(GapFill, &str); 4] = [
-    (GapFill::Background, "Interpolated background"),
-    (GapFill::Hatched, "Gray hatched gap"),
-    (GapFill::Average, "Average edge background"),
-    (GapFill::Zero, "Zero fill"),
+    (GapFill::Background, mark("Interpolated background")),
+    (GapFill::Hatched, mark("Gray hatched gap")),
+    (GapFill::Average, mark("Average edge background")),
+    (GapFill::Zero, mark("Zero fill")),
 ];
 const OVERLAPS: [(Overlap, &str); 4] = [
-    (Overlap::Split, "Split at connection frequency"),
-    (Overlap::Low, "Keep low band in overlap"),
-    (Overlap::High, "Keep high band in overlap"),
-    (Overlap::Reject, "Reject overlap"),
+    (Overlap::Split, mark("Split at connection frequency")),
+    (Overlap::Low, mark("Keep low band in overlap")),
+    (Overlap::High, mark("Keep high band in overlap")),
+    (Overlap::Reject, mark("Reject overlap")),
 ];
 
 /// `_mode_label`.
 fn mode_label(t: Option<CombineType>) -> &'static str {
     match t {
-        Some(CombineType::Time) => "Time",
-        Some(CombineType::Frequency) => "Frequency",
-        Some(CombineType::TimeFrequency) => "Time + frequency",
-        None => "Unknown",
+        Some(CombineType::Time) => mark("Time"),
+        Some(CombineType::Frequency) => mark("Frequency"),
+        Some(CombineType::TimeFrequency) => mark("Time + frequency"),
+        None => mark("Unknown"),
     }
 }
 
@@ -49,6 +50,7 @@ pub struct CombineFitsDialog {
     paths: Vec<String>,
     inspection: Option<Inspection>,
     combined: Option<Combined>,
+    /// Kept in English, like the placeholder.
     summary: String,
     placeholder: String,
     gap_fill: usize,
@@ -71,9 +73,9 @@ impl CombineFitsDialog {
             inspection: None,
             combined: None,
             summary:
-                "Select consecutive time segments, matching frequency bands, or a complete timestamp × focus-code grid."
+                mark("Select consecutive time segments, matching frequency bands, or a complete timestamp × focus-code grid.")
                     .into(),
-            placeholder: "Combined output will appear here.".into(),
+            placeholder: mark("Combined output will appear here.").into(),
             gap_fill: 0,
             overlap: 0,
             connection: 0.0,
@@ -96,7 +98,7 @@ impl CombineFitsDialog {
     /// `load_files`.
     fn load_files(&mut self) -> Option<CombineAction> {
         let files = rfd::FileDialog::new()
-            .set_title("Select FITS Files to Combine")
+            .set_title(tr("Select FITS Files to Combine"))
             .add_filter("FITS files (*.fit *.fits *.fit.gz *.fits.gz)", &["fit", "fits", "gz", "FIT", "FITS"])
             .pick_files()?;
         if files.len() < 2 {
@@ -106,20 +108,22 @@ impl CombineFitsDialog {
         self.combined = None;
         let inspection = combine::inspect_combination(&self.paths);
         if !inspection.valid {
-            let error = inspection.error.clone().unwrap_or_else(|| "The selected files cannot be combined.".into());
+            let error =
+                inspection.error.clone().unwrap_or_else(|| mark("The selected files cannot be combined.").into());
             self.summary = error.clone();
-            self.placeholder = "Select a valid FITS combination to continue.".into();
+            self.placeholder = mark("Select a valid FITS combination to continue.").into();
             self.inspection = None;
             return Some(warning("Invalid Combination", &error));
         }
         let focus =
             if inspection.focus_codes.is_empty() { "n/a".to_owned() } else { inspection.focus_codes.join(", ") };
-        self.summary = format!(
-            "Detected mode: {}\nStation: {} | Files: {} | Timestamps: {} | Focus codes: {focus}",
-            mode_label(inspection.combine_type),
-            inspection.station,
-            self.paths.len(),
-            inspection.timestamp_groups.len()
+        self.summary = text!(
+            "Detected mode: {mode}\nStation: {station} | Files: {files} | Timestamps: {timestamps} | Focus codes: {focus_codes}",
+            mode = word(mode_label(inspection.combine_type)),
+            station = inspection.station,
+            files = self.paths.len(),
+            timestamps = inspection.timestamp_groups.len(),
+            focus_codes = focus
         );
         self.inspection = Some(inspection);
         if let Some(rel) = self.relation()
@@ -130,7 +134,7 @@ impl CombineFitsDialog {
             self.connection_range = (lo.min(hi), lo.max(hi));
             self.connection = 0.5 * (lo + hi);
         }
-        self.placeholder = "Selection is valid. Click Combine and Preview.".into();
+        self.placeholder = mark("Selection is valid. Click Combine and Preview.").into();
         None
     }
 
@@ -186,9 +190,15 @@ impl CombineFitsDialog {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<CombineAction> {
         let options_h = if self.is_frequency() { 7.0 + 12.0 + 3.0 * 32.0 + 2.0 * 6.0 + 12.0 + 6.0 } else { 0.0 };
         let size = vec2(620.0, 9.0 * 2.0 + 46.0 + 6.0 + 40.0 + 6.0 + options_h + 2.0 * (46.0 + 6.0) + 340.0);
-        super::dialogs::dialog_window(ctx, "combine_fits", "Combine FITS Files", size, p, CombineAction::Close, |ui| {
-            self.body(ui, p)
-        })
+        super::dialogs::dialog_window(
+            ctx,
+            "combine_fits",
+            tr("Combine FITS Files"),
+            size,
+            p,
+            CombineAction::Close,
+            |ui| self.body(ui, p),
+        )
     }
 
     fn body(&mut self, ui: &mut Ui, p: &Palette) -> Option<CombineAction> {
@@ -197,34 +207,42 @@ impl CombineFitsDialog {
         let row = |y: f32, h: f32| Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), h));
 
         let mut action = None;
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_select"), "Select FITS Files", true, p).clicked() {
+        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_select"), tr("Select FITS Files"), true, p).clicked() {
             action = self.load_files();
         }
         y += 46.0 + 6.0;
         let galley = ui.ctx().fonts_mut(|f| {
-            f.layout(self.summary.clone(), crate::fonts::ui_font(12.0, Weight::Regular), p.text, full.width())
+            f.layout(
+                shown(&self.summary).into_owned(),
+                crate::fonts::ui_font(12.0, Weight::Regular),
+                p.text,
+                full.width(),
+            )
         });
         ui.painter().galley(pos2(full.left(), y), galley, p.text);
         y += 40.0 + 6.0;
 
         if self.is_frequency() {
             let h = 7.0 + 12.0 + 3.0 * 32.0 + 2.0 * 6.0 + 12.0;
-            let inner = widgets::group_box(ui, row(y, h), "Frequency Combine Options", true, p);
-            let label_w = 150.0;
+            let inner = widgets::group_box(ui, row(y, h), tr("Frequency Combine Options"), true, p);
+            let label_w = 150.0_f32;
             let field = |i: usize| {
                 Rect::from_min_size(
                     pos2(inner.left() + label_w, inner.top() + i as f32 * 38.0),
                     vec2(inner.width() - label_w, 32.0),
                 )
             };
-            for (i, label) in ["Gap handling", "Overlap handling", "Connection frequency"].into_iter().enumerate() {
-                widgets::text_left(ui, inner.left(), field(i).center().y, label, 12.0, Weight::Regular, p.text);
+            for (i, label) in
+                [tr("Gap handling"), tr("Overlap handling"), tr("Connection frequency")].into_iter().enumerate()
+            {
+                let (y, width) = (field(i).center().y, label_w - 6.0);
+                widgets::text_left_in(ui, inner.left(), y, width, label, 12.0, Weight::Regular, p.text);
             }
-            let gap_labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| *l).collect();
+            let gap_labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| tr(l)).collect();
             if let Some(i) = widgets::combo(ui, field(0), Id::new("cf_gap"), &gap_labels, self.gap_fill, true, p) {
                 self.gap_fill = i;
             }
-            let overlap_labels: Vec<&str> = OVERLAPS.iter().map(|(_, l)| *l).collect();
+            let overlap_labels: Vec<&str> = OVERLAPS.iter().map(|(_, l)| tr(l)).collect();
             if let Some(i) = widgets::combo(ui, field(1), Id::new("cf_overlap"), &overlap_labels, self.overlap, true, p)
             {
                 self.overlap = i;
@@ -247,14 +265,15 @@ impl CombineFitsDialog {
         }
 
         let can_combine = self.inspection.as_ref().is_some_and(|i| i.valid);
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_combine"), "Combine and Preview", can_combine, p)
+        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_combine"), tr("Combine and Preview"), can_combine, p)
             .clicked()
         {
             action = self.combine_files();
         }
         y += 46.0 + 6.0;
         let can_import = self.combined.is_some();
-        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_import"), "Import to Analyzer", can_import, p).clicked()
+        if widgets::dialog_button(ui, row(y, 46.0), Id::new("cf_import"), tr("Import to Analyzer"), can_import, p)
+            .clicked()
             && let Some(c) = self.combined.take()
         {
             return Some(CombineAction::Import(Box::new(c)));
@@ -266,12 +285,13 @@ impl CombineFitsDialog {
             self.preview.set_dark(p.dark);
             self.preview.show(ui, preview);
         } else {
-            widgets::text_center(ui, preview.center(), &self.placeholder, 12.0, Weight::Regular, p.text);
+            widgets::text_center(ui, preview.center(), &shown(&self.placeholder), 12.0, Weight::Regular, p.text);
         }
         action
     }
 }
 
+/// `title` and `text` in English, as every notice.
 fn warning(title: &str, text: &str) -> CombineAction {
     CombineAction::Notice(Notice { kind: NoticeKind::Warning, title: title.into(), text: text.into() })
 }

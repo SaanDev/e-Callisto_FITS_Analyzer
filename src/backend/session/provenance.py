@@ -92,6 +92,13 @@ def payload_to_markdown(payload: dict[str, Any]) -> str:
         lines.append(f"- {key}: `{value}`")
     lines.append("")
 
+    image = dict(source.get("image") or {})
+    if image:
+        lines.append("## Read From an Image")
+        for key, value in image.items():
+            lines.append(f"- {key}: `{value}`")
+        lines.append("")
+
     lines.append("## Processing")
     for key in ("plot_type", "use_db", "use_utc", "slider_low", "slider_high", "cmap"):
         lines.append(f"- {key}: `{proc.get(key)}`")

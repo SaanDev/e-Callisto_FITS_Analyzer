@@ -36,6 +36,7 @@ from src.backend.radio.batch_processing import (
 )
 from src.backend.radio import callisto_cache
 from src.backend.radio.artemis import db_scale_for_header, linear_unit_for_header
+from src.backend.radio.image_spectrum import IMAGE_HAS_NO_DB, is_image_header
 from src.backend.radio.fits_io import extract_ut_start_sec, load_callisto_fits
 from src.backend.space_weather.goes_overlay import goes_overlay_payload_from_dict
 from src.backend.session.project_report import ReportGenerationCancelled, generate_project_report_pdf
@@ -659,6 +660,10 @@ class BatchProcessWorker(QObject):
                 instrument_db_scale = db_scale_for_header(res.header0, DEFAULT_DB_SCALE)
                 plotutil_db_scale = db_scale_for_header(res.header0, PLOTUTIL_DB_SCALE)
                 linear_unit = linear_unit_for_header(res.header0)
+                # The spectrum of an image is drawn in its own unit, whatever the view asks for.
+                from_image = is_image_header(res.header0)
+                if from_image and self.output_mode != "raw" and self.background_method == BACKGROUND_METHOD_PLOTUTIL:
+                    raise ValueError(IMAGE_HAS_NO_DB)
                 if self.output_mode == "raw":
                     out_data = np.asarray(res.data, dtype=np.float32)
                     title_suffix = "Raw"
@@ -723,6 +728,7 @@ class BatchProcessWorker(QObject):
                     default_display_limits=default_display_limits,
                     view_config=self.view_config,
                     linear_unit=linear_unit,
+                    allow_db=not from_image,
                 )
                 results.append({"input_path": file_path, "output_path": out_path})
             except Exception as e:

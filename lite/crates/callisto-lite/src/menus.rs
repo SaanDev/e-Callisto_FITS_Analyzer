@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 
+use crate::i18n::{Language, tr};
 use crate::theme::ThemeMode;
 
 /// Everything a menu item, toolbar button or sidebar control can ask for.
@@ -43,6 +44,9 @@ pub enum Command {
     ImportViewConfig,
     MultiStationComparison,
     Theme(ThemeMode),
+    Language(Language),
+    /// View → Language → Report Wrong Wording…
+    ReportWording,
     OpenMaximumIntensities,
     OpenTypeIIBandSplitting,
     LightCurveEnterFrequency,
@@ -111,6 +115,8 @@ pub enum WindowAction {
     About,
 }
 
+/// Labels are English: fixed text borrowed from the code, which is drawn in
+/// the active language, or an owned name (a recent file), which stays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     Action {
@@ -164,6 +170,17 @@ impl Item {
             Item::Separator => None,
         }
     }
+
+    /// The label as drawn, in the active language.
+    pub fn shown_label(&self) -> &str {
+        match self {
+            Item::Action { label, .. } | Item::Submenu { label, .. } => match label {
+                Cow::Borrowed(text) => tr(text),
+                Cow::Owned(name) => name,
+            },
+            Item::Separator => "",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -185,6 +202,7 @@ pub struct MenuState {
     pub can_undo: bool,
     pub can_redo: bool,
     pub theme: ThemeMode,
+    pub language: Language,
     pub prefetch_adjacent: bool,
     pub auto_clean_max_outliers: bool,
     pub click_light_curve: bool,
@@ -218,6 +236,22 @@ fn recent_projects_items(names: &[String]) -> Vec<Item> {
     items.push(Item::Separator);
     items.push(Item::action("Clear Recent Projects", Command::ClearRecentProjects));
     items
+}
+
+/// View → Language. The languages are listed by their own names, and the
+/// menu's title keeps its English word, so that it can be found again.
+fn language_menu(active: Language) -> Item {
+    let title: Cow<'static, str> = match active {
+        Language::English => "Language".into(),
+        _ => format!("{} (Language)", tr("Language")).into(),
+    };
+    let mut items: Vec<Item> = Language::ALL
+        .into_iter()
+        .map(|l| Item::action(l.name().to_owned(), Command::Language(l)).checked(l == active))
+        .collect();
+    items.push(Item::Separator);
+    items.push(Item::action("Report Wrong Wording…", Command::ReportWording));
+    Item::submenu(title, items)
 }
 
 pub fn menu_bar(s: &MenuState) -> Vec<Menu> {
@@ -296,6 +330,7 @@ pub fn menu_bar(s: &MenuState) -> Vec<Menu> {
                         .map(|m| a(m.label(), C::Theme(m)).checked(s.theme == m))
                         .collect(),
                 ),
+                language_menu(s.language),
             ],
         },
         Menu {

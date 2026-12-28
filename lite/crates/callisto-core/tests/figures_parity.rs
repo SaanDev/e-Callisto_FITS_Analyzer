@@ -544,6 +544,7 @@ fn figures_match_matplotlib() {
                 let (payloads, effective, _) = panel_payloads(&datasets, &processed, &cold, &options);
                 let range = &case["display_range"];
                 let grid = GridOptions {
+                    linear_unit: "Digits".into(),
                     alignment: effective,
                     time_range: (!range.is_null())
                         .then(|| (range["time_start_s"].as_f64().unwrap(), range["time_stop_s"].as_f64().unwrap())),

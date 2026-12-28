@@ -53,8 +53,9 @@ from src.backend.radio.radio_figures import draw_fit_graph, fit_graph_figure, or
 from src.backend.radio.station_names import station_from_filename
 from src.backend.session.analysis_session import DEFAULT_T0_MODE, normalize_t0_mode
 from src.ui.common.gui_shared import MplCanvas, fit_window_to_screen, pick_export_path
-from src.ui.common.i18n import add_values, tr
+from src.ui.common.i18n import add_values, joined, tr
 from src.ui.radio.dialogs.session_header import SessionHeader
+from src.ui.radio.image_notes import image_point_notes
 from src.backend.common.table_export import (
     DATA_EXPORT_FILTERS,
     DATA_EXPORT_OPEN_FILTER,
@@ -292,6 +293,10 @@ class AnalyzeDialog(QDialog):
         self.initial_shock_height_display = QLabel("")
         self.avg_shock_speed_display = QLabel("")
         self.avg_shock_height_display = QLabel("")
+        # Only for a spectrum read from an image.
+        self._image_picks = None
+        self.image_note = QLabel("")
+        self.image_note.setVisible(False)
 
         def card(title: str, *widgets: QWidget) -> QGroupBox:
             group = QGroupBox(title)
@@ -319,7 +324,7 @@ class AnalyzeDialog(QDialog):
                 self.shock_header,
                 self.avg_freq_display, self.drift_display, self.start_freq_display,
                 self.initial_shock_speed_display, self.initial_shock_height_display,
-                self.avg_shock_speed_display, self.avg_shock_height_display,
+                self.avg_shock_speed_display, self.avg_shock_height_display, self.image_note,
             ),
             card(tr("Compare Models"), self.comparison_header, self.comparison_table),
         ):
@@ -337,6 +342,7 @@ class AnalyzeDialog(QDialog):
             self.equation_display, self.r2_display, self.rmse_display, self.avg_freq_display,
             self.drift_display, self.start_freq_display, self.initial_shock_speed_display,
             self.initial_shock_height_display, self.avg_shock_speed_display, self.avg_shock_height_display,
+            self.image_note,
         ):
             label.setWordWrap(True)
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -419,6 +425,20 @@ class AnalyzeDialog(QDialog):
         x = np.asarray(time_values, dtype=float).reshape(-1)
         y = np.asarray(freq_values, dtype=float).reshape(-1)
         return np.isfinite(x) & np.isfinite(y) & (x > 0) & (y > 0)
+
+    # ---- a spectrum read from an image ---------------------------------------
+    def set_image_picks(self, picks) -> None:
+        """For a spectrum read from an image: how far its points can be trusted. None for any other."""
+        self._image_picks = picks
+        self._show_image_note()
+
+    def _show_image_note(self) -> None:
+        notes = image_point_notes(self._image_picks, [(self.time_seconds, self.freq)])
+        self.image_note.setText(joined("\n", notes))
+        self.image_note.setVisible(bool(notes))
+
+    def language_changed(self) -> None:
+        self._show_image_note()
 
     # ---- power-law time origin t0 -------------------------------------------
     def set_ut_start_sec(self, ut_start_sec) -> None:
@@ -885,6 +905,7 @@ class AnalyzeDialog(QDialog):
                 self._set_summary_labels_from_dict(self._shock_summary)
 
             self._type_ii_state = dict(type_ii) if isinstance(type_ii, dict) and type_ii else None
+            self._show_image_note()
         finally:
             self._suppress_emit = False
         if emit_change:

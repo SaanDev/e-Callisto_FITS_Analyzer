@@ -95,6 +95,7 @@ from src.ui.common.backend_texts import backend_sentences, backend_text
 from src.ui.common.i18n import filled, joined, made_again, plural, tr
 from src.ui.common.live_language import keep_text
 from src.ui.radio.dialogs.session_header import ask_name
+from src.ui.radio.image_notes import image_point_notes
 from src.version import APP_NAME, APP_ORG
 from src.backend.common.table_export import DATA_EXPORT_FILTERS, DATA_EXPORT_OPEN_FILTER, path_with_extension
 from src.backend.radio.type_ii_export import date_from_filename, format_ut_clock, write_type_ii_export
@@ -215,6 +216,7 @@ class TypeIIBandSplittingDialog(QDialog):
         self.time_seconds = np.asarray(time_seconds, dtype=float).reshape(-1)
         self.filename = os.path.splitext(os.path.basename(str(filename or "dynamic_spectrum")))[0]
         self.display_unit = str(display_unit or "Digits")
+        self._image_picks = None
         self.cmap = cmap if cmap is not None else colormaps.get_cmap("viridis")
         self.frequency_step_mhz = frequency_step_mhz
         # The main window's noise clipping thresholds, in display units. They are
@@ -2887,12 +2889,21 @@ class TypeIIBandSplittingDialog(QDialog):
         y = float(mapped.y())
         if not (np.isfinite(x) and np.isfinite(y)):
             return
+        clipped = False
         if self.snap_check.isChecked():
-            x, y = nearest_peak(self.display_data, self.freqs, self.time_seconds, x, y)
+            if self._image_picks is None:
+                x, y = nearest_peak(self.display_data, self.freqs, self.time_seconds, x, y)
+            else:
+                x, y, clipped = self._image_picks.snap(self.display_data, x, y)
 
         band = self._active_band_key()
         self._push_undo()
         self._band_points(band).append((x, y))
+        if clipped:
+            self._points_changed(
+                tr("Added a point where you clicked. The image is clipped here, so there is no peak to move it to.")
+            )
+            return
         self._points_changed(
             tr("Added a point to the upper band.") if band == "upper" else tr("Added a point to the lower band.")
         )
@@ -3145,6 +3156,15 @@ class TypeIIBandSplittingDialog(QDialog):
                 reason = tr("The session's fit cannot be repeated from its points. Press Best Fit in the Analyzer again.")
         self.model_panel.set_comparison(comparison, reason)
 
+    def set_image_picks(self, picks) -> None:
+        """For a spectrum read from an image: how far its points can be trusted. None for any other."""
+        self._image_picks = picks
+        self._update_result_labels()
+
+    def _image_notes(self) -> list[str]:
+        lanes = [zip(*points) for points in (self._upper_points, self._lower_points) if points]
+        return image_point_notes(self._image_picks, [tuple(map(list, lane)) for lane in lanes])
+
     def _update_result_labels(self) -> None:
         """The Results box, and the averages in Details."""
         # An attempt's results stay hidden, so they do not steer the picking.
@@ -3169,7 +3189,8 @@ class TypeIIBandSplittingDialog(QDialog):
         message = tr("Hidden while you repeat the picks.") if picking else self._message
         self.message_label.setText(html.escape(message))
         self.message_label.setVisible(bool(message))
-        warning = backend_sentences(str(result.get("warning") or "").strip())
+        notes = [backend_sentences(str(result.get("warning") or "").strip()), *self._image_notes()]
+        warning = joined(" ", [note for note in notes if note])
         self.warning_label.setText(
             tr("<span style='color:#b26a00;'><b>Note:</b> {warning}</span>").format(warning=html.escape(warning)) if warning else ""
         )

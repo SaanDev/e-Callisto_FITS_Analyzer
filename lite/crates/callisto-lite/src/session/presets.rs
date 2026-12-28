@@ -7,6 +7,7 @@ use callisto_core::pyjson::{Json, Object};
 
 use super::project::{rfi_from, rfi_json, style_defaults_from, style_defaults_json};
 use super::*;
+use crate::i18n::text;
 
 impl Session {
     /// `_preset_settings_payload`.
@@ -72,7 +73,10 @@ impl Session {
         let version =
             preset.get("version").map_or(Some(PRESET_SCHEMA_VERSION), Json::as_i64).unwrap_or(PRESET_SCHEMA_VERSION);
         if version != PRESET_SCHEMA_VERSION {
-            return Err(format!("Preset version {version} is not supported by this build."));
+            return Err(text!(
+                "Preset version {version} is not supported by this build.",
+                version = version.to_string()
+            ));
         }
         let settings = match preset.get("settings") {
             Some(s @ Json::Object(_)) => s.clone(),
@@ -104,6 +108,7 @@ impl Session {
         }
         self.set_noise_clip_state(Some(lo), Some(hi), Some(scale));
         self.use_db = settings.get("use_db").is_some_and(Json::truthy);
+        self.drop_db_of_images();
         self.use_utc = settings.get("use_utc").is_some_and(Json::truthy);
         self.graph.cmap =
             settings.get("cmap").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_else(|| "Custom".into());
@@ -167,6 +172,7 @@ impl Session {
             .map_or(Some(self.background_method), |m| BackgroundMethod::normalize(&m.py_str(), true).ok())
             .unwrap_or_default();
         self.background_method = method;
+        self.drop_db_of_images();
         let wanted = match settings.get("background_subtracted") {
             Some(b) => b.truthy(),
             None => ["noise_clip_low", "noise_clip_high"]
@@ -227,6 +233,7 @@ impl Session {
         }
         self.set_noise_clip_state(Some(lo), Some(hi), Some(scale));
         self.use_db = v.use_db;
+        self.drop_db_of_images();
         self.use_utc = v.use_utc;
         self.graph.cmap = if v.cmap.is_empty() { "Custom".into() } else { v.cmap.clone() };
         let graph = callisto_core::pyjson::from_serde(&serde_json::Value::Object(v.graph.clone()));

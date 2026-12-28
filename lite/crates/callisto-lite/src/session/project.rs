@@ -19,6 +19,7 @@ use callisto_core::radio::processing::RfiSettings;
 
 use super::tools::AnnotationStyleDefaults;
 use super::*;
+use crate::i18n::{text, word};
 
 /// What the radio part held that Lite keeps without using.
 #[derive(Clone, Debug, Default)]
@@ -693,7 +694,9 @@ impl Session {
                     pending.open_analyzer = ui.restore_analyzer_window;
                     pending.open_type_ii = ui.restore_type_ii_window;
                 }
-                Err(reason) => pending.warning = format!("Analysis restore loaded with warning: {reason}"),
+                Err(reason) => {
+                    pending.warning = text!("Analysis restore loaded with warning: {reason}", reason = word(reason))
+                }
             }
         }
 

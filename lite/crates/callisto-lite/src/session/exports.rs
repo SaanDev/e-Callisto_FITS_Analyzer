@@ -7,6 +7,7 @@ use callisto_core::pyjson::{self, Json, Object};
 
 use super::project::rfi_json;
 use super::*;
+use crate::i18n::text;
 
 /// `CSV_COLUMNS`.
 pub const CSV_COLUMNS: [&str; 28] = [
@@ -304,10 +305,10 @@ impl Session {
         t.write_all(lines.join("\n").as_bytes())?;
         if has_fit {
             self.show_message(
-                format!(
-                    "Analysis log exported: {}, {}",
-                    basename(&csv_path.to_string_lossy()),
-                    basename(&txt_path.to_string_lossy())
+                text!(
+                    "Analysis log exported: {first}, {second}",
+                    first = basename(&csv_path.to_string_lossy()),
+                    second = basename(&txt_path.to_string_lossy())
                 ),
                 5000,
             );
@@ -504,10 +505,10 @@ impl Session {
         std::fs::write(&json_path, pyjson::dumps(&payload))?;
         std::fs::write(&md_path, Self::provenance_markdown(&payload))?;
         self.show_message(
-            format!(
-                "Provenance exported: {}, {}",
-                basename(&json_path.to_string_lossy()),
-                basename(&md_path.to_string_lossy())
+            text!(
+                "Provenance exported: {first}, {second}",
+                first = basename(&json_path.to_string_lossy()),
+                second = basename(&md_path.to_string_lossy())
             ),
             5000,
         );
@@ -518,6 +519,11 @@ impl Session {
     /// What Export to FIT writes: the data on show, else the product.
     pub fn fits_export_source(&self) -> Option<Arc<Array2>> {
         self.has_data().then(|| self.current_display_data.clone().or_else(|| self.current_product())).flatten()
+    }
+
+    /// The export type to suggest; values read from an image are not whole numbers.
+    pub fn recommended_bitpix(&self, data: &Array2) -> i32 {
+        if self.db_available() { callisto_core::radio::fits_export::recommend_bitpix(&data.data) } else { -32 }
     }
 
     /// `export_to_fits` once the BITPIX and the path are chosen.
@@ -541,7 +547,14 @@ impl Session {
                 bitpix,
             },
         )?;
-        self.show_message(format!("Exported FITS (BITPIX={bitpix}): {}", basename(&path.to_string_lossy())), 5000);
+        self.show_message(
+            text!(
+                "Exported FITS (BITPIX={bitpix}): {file_name}",
+                bitpix,
+                file_name = basename(&path.to_string_lossy())
+            ),
+            5000,
+        );
         Ok(())
     }
 }

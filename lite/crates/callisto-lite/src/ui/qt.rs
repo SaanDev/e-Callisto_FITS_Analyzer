@@ -16,6 +16,7 @@ use egui::{Color32, CornerRadius, Id, Pos2, Rect, Response, Sense, Stroke, Strok
 use super::qlayout::{Policy, Size, WidgetSpec};
 use super::widgets::{text_left, text_left_clipped, text_width};
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{mark, shown, tr};
 use crate::theme::Palette;
 
 pub const FONT_PX: f32 = 12.0;
@@ -134,6 +135,7 @@ pub fn wrap_lines(ctx: &egui::Context, text: &str, width: f32, weight: Weight) -
 /// A word-wrapping `QLabel` with `padding` (horizontal, vertical); status
 /// labels (`#DownloaderStatusLabel`) also indent by Qt's frame rule.
 pub fn wrap_label_spec(ui: &Ui, id: &'static str, text: &str, status: bool) -> WidgetSpec {
+    let text = &*shown(text);
     let (pad_x, pad_y) = if status { (4, 2) } else { (0, 0) };
     let extra = if status { X_ADVANCE } else { 0 };
     let ctx = ui.ctx().clone();
@@ -160,6 +162,7 @@ pub fn wrap_label_spec(ui: &Ui, id: &'static str, text: &str, status: bool) -> W
 
 /// A one-line status label (`#DownloaderStatusLabel`, no word wrap).
 pub fn status_spec(ui: &Ui, id: &'static str, text: &str) -> WidgetSpec {
+    let text = &*shown(text);
     WidgetSpec::new(
         id,
         Size::new(round_w(ui, text, Weight::Regular) + X_ADVANCE + 8, LINE as i32 + 4),
@@ -216,6 +219,7 @@ pub fn label(ui: &Ui, rect: Rect, text: &str, color: Color32) {
 
 /// A word-wrapped label: lines centred as a block in `rect`.
 pub fn wrapped(ui: &Ui, rect: Rect, text: &str, color: Color32, status: bool) {
+    let text = &*shown(text);
     let (pad_x, pad_y, indent) = if status { (4.0, 2.0, 3.0) } else { (0.0, 0.0, 0.0) };
     let inner = Rect::from_min_max(
         pos2(rect.left() + pad_x, rect.top() + pad_y),
@@ -242,7 +246,7 @@ pub fn status(ui: &Ui, rect: Rect, text: &str, p: &Palette) {
 /// Returns true when the link is clicked.
 pub fn status_with_link(ui: &Ui, rect: Rect, id: Id, text: &str, link: &str, p: &Palette) -> bool {
     let x = rect.left() + 7.0;
-    let r = text_left(ui, x, rect.center().y, text, FONT_PX, Weight::Regular, p.muted);
+    let r = text_left(ui, x, rect.center().y, &shown(text), FONT_PX, Weight::Regular, p.muted);
     let link_x = r.right() + text_width(ui, " ", FONT_PX, Weight::Regular);
     let lr = text_left(ui, link_x, rect.center().y, link, FONT_PX, Weight::Regular, p.accent);
     let underline_y = lr.bottom() - 2.0;
@@ -629,6 +633,7 @@ pub fn combo(
     enabled: bool,
     p: &Palette,
 ) -> Option<usize> {
+    let placeholder = &*shown(placeholder);
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     let popup = id.with("popup");
     let mut open = ui.data(|d| d.get_temp::<bool>(popup)).unwrap_or(false);
@@ -980,7 +985,7 @@ fn calendar_popup(
         }
         // Month and year tool buttons, centred between the arrows:
         // QToolButton::sizeHint is the text and two spaces, plus 13.
-        let (month, year) = (shown.format("%B").to_string(), shown.year().to_string());
+        let (month, year) = (tr(MONTHS[shown.month0() as usize]).to_owned(), shown.year().to_string());
         let mw = text_width(ui, &month, FONT_PX, Weight::Regular).ceil() + 19.0;
         let yw = text_width(ui, &year, FONT_PX, Weight::Regular).ceil() + 19.0;
         let mx = nav.left() + 29.0 + ((w - 58.0 - mw - yw) / 2.0).floor();
@@ -1033,11 +1038,11 @@ fn calendar_popup(
             CornerRadius::ZERO,
             p.qt.base,
         );
-        for (c, name) in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].iter().enumerate() {
+        for (c, name) in WEEKDAYS.iter().enumerate() {
             super::widgets::text_center(
                 ui,
                 cell(c + 1, 0).center(),
-                name,
+                tr(name),
                 FONT_PX,
                 Weight::Regular,
                 if c >= 5 { red } else { p.text },
@@ -1084,6 +1089,23 @@ fn calendar_popup(
     }
     picked
 }
+
+/// The calendar's month and day names.
+const MONTHS: [&str; 12] = [
+    mark("January"),
+    mark("February"),
+    mark("March"),
+    mark("April"),
+    mark("May"),
+    mark("June"),
+    mark("July"),
+    mark("August"),
+    mark("September"),
+    mark("October"),
+    mark("November"),
+    mark("December"),
+];
+const WEEKDAYS: [&str; 7] = [mark("Mon"), mark("Tue"), mark("Wed"), mark("Thu"), mark("Fri"), mark("Sat"), mark("Sun")];
 
 /// `QSpinBox` with an optional suffix and special text for the minimum.
 /// Returns true when the value changed.
@@ -1306,7 +1328,7 @@ pub fn progress_bar(ui: &Ui, rect: Rect, prog: &Progress, p: &Palette) {
         let chunk = Rect::from_min_size(inner.min, vec2((inner.width() * frac).floor(), inner.height()));
         ui.painter().rect_filled(chunk, CornerRadius::same(6), p.accent);
     }
-    let text = prog.format.replace("%p", &prog.percent().to_string());
+    let text = shown(&prog.format).replace("%p", &prog.percent().to_string());
     super::widgets::text_center(ui, rect.center(), &text, FONT_PX, Weight::Regular, p.text);
 }
 
@@ -1325,6 +1347,7 @@ pub fn tab_bar(
     let mut x = origin.x;
     let mut clicked = None;
     for (i, title) in tabs.iter().enumerate() {
+        let title = &*shown(title);
         let w = tab_width(ui, title);
         let r = Rect::from_min_size(pos2(x, origin.y), vec2(w, 44.0));
         let on = enabled.get(i).copied().unwrap_or(true);

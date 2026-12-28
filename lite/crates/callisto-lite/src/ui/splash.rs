@@ -6,18 +6,19 @@
 use egui::{Color32, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{mark, shown, tr, trf};
 
 pub const SIZE: egui::Vec2 = egui::vec2(540.0, 300.0);
 
 /// The loading steps `_run_main_mode` reports.
 pub const STEPS: [(i32, &str); 4] = [
-    (15, "Loading analysis modules..."),
-    (45, "Applying interface styling..."),
-    (80, "Preparing the main workspace..."),
-    (100, "Opening analyzer..."),
+    (15, mark("Loading analysis modules...")),
+    (45, mark("Applying interface styling...")),
+    (80, mark("Preparing the main workspace...")),
+    (100, mark("Opening analyzer...")),
 ];
 
-const SUMMARY: &str = "Preparing plotting tools, project recovery, and analysis controls for the main workspace.";
+const SUMMARY: &str = mark("Preparing plotting tools, project recovery, and analysis controls for the main workspace.");
 
 fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, (a * 255.0).round() as u8)
@@ -100,7 +101,15 @@ pub fn draw(ui: &Ui, progress: i32, status: &str) {
     }
 
     let x = r.left() + 154.0;
-    text(ui, x, r.top() + 28.0 + 7.5, "Solar Radio Burst Toolkit", 11.0, Weight::Semibold, rgba(225, 241, 255, 0.72));
+    text(
+        ui,
+        x,
+        r.top() + 28.0 + 7.5,
+        tr("Solar Radio Burst Toolkit"),
+        11.0,
+        Weight::Semibold,
+        rgba(225, 241, 255, 0.72),
+    );
     let title = crate::APP_NAME;
     let title_lines = wrap(ui, title, 22.0, Weight::Bold, 358.0);
     let line_h = 30.0;
@@ -112,19 +121,19 @@ pub fn draw(ui: &Ui, progress: i32, status: &str) {
         ui,
         x,
         r.top() + 119.0 + 9.0,
-        &format!("Version {}", crate::APP_VERSION),
+        &trf!("Version {version}", version = crate::APP_VERSION),
         13.0,
         Weight::Semibold,
         Color32::from_rgb(0xcd, 0xe7, 0xf5),
     );
-    for (k, l) in wrap(ui, SUMMARY, 13.0, Weight::Regular, 358.0).iter().enumerate() {
+    for (k, l) in wrap(ui, tr(SUMMARY), 13.0, Weight::Regular, 358.0).iter().enumerate() {
         text(ui, x, r.top() + 149.0 + 18.0 * (k as f32 + 0.5), l, 13.0, Weight::Regular, rgba(233, 244, 251, 0.88));
     }
     text(
         ui,
         r.left() + 28.0,
         r.top() + 222.0 + 8.0,
-        status,
+        &shown(status),
         12.0,
         Weight::Semibold,
         Color32::from_rgb(0xf5, 0xfb, 0xff),

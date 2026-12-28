@@ -9,6 +9,7 @@ use callisto_core::radio::downloader::{self, ImportPayload, ImportProgress};
 use egui::{Rect, Ui, pos2, vec2};
 
 use super::jobs::Job;
+use crate::i18n::{mark, shown, tr};
 use crate::theme::Palette;
 use crate::ui::qt;
 
@@ -54,7 +55,7 @@ impl ImportDialog {
     fn fit(&mut self, ctx: &egui::Context) {
         let w = ctx.fonts_mut(|f| {
             f.layout_no_wrap(
-                self.label.clone(),
+                shown(&self.label).into_owned(),
                 crate::fonts::ui_font(12.0, crate::fonts::Weight::Regular),
                 egui::Color32::WHITE,
             )
@@ -68,7 +69,7 @@ impl ImportDialog {
         for m in msgs {
             match m {
                 ImportProgress::Text(t) => {
-                    self.label = if t.is_empty() { "Importing FITS files...".into() } else { t };
+                    self.label = if t.is_empty() { mark("Importing FITS files...").into() } else { t };
                     self.fit(ctx);
                 }
                 ImportProgress::Range(a, b) => {
@@ -103,7 +104,7 @@ impl ImportDialog {
         }
         let size = vec2(self.width, 70.0);
         let builder = egui::ViewportBuilder::default()
-            .with_title("Importing FITS Files")
+            .with_title(tr("Importing FITS Files"))
             .with_inner_size(size)
             .with_resizable(false)
             .with_minimize_button(false)
@@ -131,7 +132,14 @@ pub fn body(ui: &Ui, label: &str, progress: &qt::Progress, p: &Palette) {
     let full = ui.max_rect();
     let lh = full.height() - 11.0 - 26.0 - 6.0;
     let label_rect = Rect::from_min_size(pos2(full.left() + 11.0, full.top()), vec2(full.width() - 22.0, lh));
-    crate::ui::widgets::text_center(ui, label_rect.center(), label, qt::FONT_PX, crate::fonts::Weight::Regular, p.text);
+    crate::ui::widgets::text_center(
+        ui,
+        label_rect.center(),
+        &shown(label),
+        qt::FONT_PX,
+        crate::fonts::Weight::Regular,
+        p.text,
+    );
     let bar = Rect::from_min_size(pos2(full.left() + 11.0, full.top() + lh + 6.0), vec2(full.width() - 22.0, 26.0));
     qt::progress_bar(ui, bar, progress, p);
 }

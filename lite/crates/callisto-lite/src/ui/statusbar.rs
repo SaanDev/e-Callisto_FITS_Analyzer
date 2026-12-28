@@ -5,11 +5,14 @@ use egui::{CornerRadius, Rect, Stroke, Ui, pos2, vec2};
 
 use super::widgets;
 use crate::fonts::Weight;
+use crate::i18n::shown;
 use crate::theme::Palette;
 
 pub const HEIGHT: f32 = 22.0;
 
+/// `message`, `update_status` and `cursor` in English, as they are kept.
 pub fn show(ui: &Ui, rect: Rect, message: Option<&str>, update_status: &str, cursor: &str, p: &Palette) {
+    let (update_status, cursor) = (&*shown(update_status), &*shown(cursor));
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, p.surface_bg);
     painter.line_segment(
@@ -19,7 +22,7 @@ pub fn show(ui: &Ui, rect: Rect, message: Option<&str>, update_status: &str, cur
 
     let cy = rect.top() + 11.5;
     if let Some(message) = message {
-        widgets::text_left(ui, rect.left() + 6.0, cy, message, 12.0, Weight::Regular, p.text);
+        widgets::text_left(ui, rect.left() + 6.0, cy, &shown(message), 12.0, Weight::Regular, p.text);
     }
 
     // Permanent widgets, laid out from the right as QStatusBar does: the

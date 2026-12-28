@@ -1,13 +1,14 @@
 //! First start: the full app's settings, read from its `QSettings` store
 //! (`SaanDev` / `e-CALLISTO FITS Analyzer`: the registry on Windows, a
 //! plist on macOS, an INI file elsewhere) and taken over into Lite's own:
-//! the theme, sidebar sections, frequency axis scale, the processing and
+//! the theme, the language, sidebar sections, frequency axis scale, the processing and
 //! display range presets, the light-curve settings, the auto-clean switch
 //! and the recent files and projects. The full app's store is only read.
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::app::{LightCurvePrefs, Settings};
+use crate::i18n::Language;
 use crate::session::DisplayRangePreset;
 use crate::theme::ThemeMode;
 
@@ -32,6 +33,9 @@ pub fn import(values: &HashMap<String, String>) -> Settings {
             "dark" => ThemeMode::Dark,
             _ => ThemeMode::System,
         };
+    }
+    if let Some(code) = get("ui/language") {
+        s.language = Language::from_code(code).code().to_owned();
     }
     if let Some(Ok(serde_json::Value::Object(o))) =
         get("ui/sidebar_sections_main").map(serde_json::from_str::<serde_json::Value>)

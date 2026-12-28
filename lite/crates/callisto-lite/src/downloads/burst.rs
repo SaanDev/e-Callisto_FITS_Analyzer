@@ -2,6 +2,7 @@
 //! Monstein catalog, pick a burst, find the FITS files covering it, then
 //! preview, download, import or compare them.
 
+use std::borrow::Cow;
 use std::sync::atomic::Ordering;
 
 use callisto_core::radio::archive::Source;
@@ -16,6 +17,7 @@ use super::batch::{DownloadBatch, pick_folder};
 use super::jobs::Job;
 use super::stations::{LoaderEvent, StationLoader, StationService};
 use super::{Retry, Shared, at, lay_out};
+use crate::i18n::{joined, mark, shown, text, tr, trf, word};
 use crate::session::NoticeKind;
 use crate::ui::itemview::{self, Check, Event, Row, Style, ViewState};
 use crate::ui::qlayout::{BoxLayout, Container, GridLayout, Item, Layout, Policy, Size, Splitter, WidgetSpec};
@@ -80,10 +82,19 @@ impl Default for BurstTab {
     }
 }
 
+/// An item as shown: "All types" and the like are the app's own text (their
+/// value is empty or [`REPORTED`]), the others come from the catalog.
+fn item_text(item: &(String, String)) -> Cow<'_, str> {
+    if item.1.is_empty() || item.1 == REPORTED { shown(&item.0) } else { Cow::Borrowed(&item.0) }
+}
+
+/// The value of "All reported stations".
+const REPORTED: &str = "__reported__";
+
 fn type_items(events: &[BurstEvent]) -> Vec<(String, String)> {
     let mut names: std::collections::BTreeSet<String> = TYPE_FAMILIES.iter().map(|s| s.to_string()).collect();
     names.extend(events.iter().filter(|e| !e.burst_type.is_empty()).map(|e| e.burst_type.clone()));
-    let mut out = vec![("All types".to_owned(), String::new())];
+    let mut out = vec![(mark("All types").to_owned(), String::new())];
     out.extend(names.into_iter().map(|n| (n.clone(), n)));
     out
 }
@@ -105,20 +116,21 @@ impl BurstTab {
             // QHeaderView starts on a descending indicator; filling the
             // table sorts it ascending (`sortItems(0, AscendingOrder)`).
             catalog_view: ViewState { sort: Some((0, false)), ..Default::default() },
-            catalog_status: "Choose a UTC date range and load the event list.".into(),
+            catalog_status: mark("Choose a UTC date range and load the event list.").into(),
             catalog_tip: String::new(),
-            selection_label: "Select a burst above, then find the FITS files covering it.".into(),
-            station_items: vec![("Choose a station".into(), String::new())],
-            station_text: "Choose a station".into(),
+            selection_label: mark("Select a burst above, then find the FITS files covering it.").into(),
+            station_items: vec![(mark("Choose a station").into(), String::new())],
+            station_text: mark("Choose a station").into(),
             wanted_station: String::new(),
             padding: 2,
             loader: StationLoader::default(),
             fits: Vec::new(),
             fits_view: ViewState::default(),
-            fits_status: "Catalog times are UTC with minute precision. Files are matched by time and station.".into(),
+            fits_status: mark("Catalog times are UTC with minute precision. Files are matched by time and station.")
+                .into(),
             fits_tip: String::new(),
-            activity: "Ready \u{2014} load events for the selected dates.".into(),
-            progress: qt::Progress { format: "Ready".into(), ..Default::default() },
+            activity: mark("Ready \u{2014} load events for the selected dates.").into(),
+            progress: qt::Progress { format: mark("Ready").into(), ..Default::default() },
             detail: String::new(),
             work: None,
             kind: None,
@@ -188,7 +200,7 @@ impl BurstTab {
         };
         if job_cancel && !self.cancel_requested {
             self.cancel_requested = true;
-            self.activity = "Cancelling \u{2014} waiting for the current operation to finish\u{2026}".into();
+            self.activity = mark("Cancelling \u{2014} waiting for the current operation to finish\u{2026}").into();
         }
     }
 
@@ -198,18 +210,18 @@ impl BurstTab {
         self.warnings.clear();
         self.shown.clear();
         self.clear_fits();
-        self.catalog_status = "Date range changed. Load Events to refresh the catalog.".into();
-        self.reset_progress("Dates changed \u{2014} load events to refresh the catalog.");
+        self.catalog_status = mark("Date range changed. Load Events to refresh the catalog.").into();
+        self.reset_progress(mark("Dates changed \u{2014} load events to refresh the catalog."));
     }
 
     fn clear_fits(&mut self) {
         self.fits.clear();
         self.fits_view = ViewState::default();
-        self.fits_status = "Find FITS to load files for the selected burst and station.".into();
+        self.fits_status = mark("Find FITS to load files for the selected burst and station.").into();
     }
 
     fn reset_progress(&mut self, message: &str) {
-        self.progress = qt::Progress { format: "Ready".into(), ..Default::default() };
+        self.progress = qt::Progress { format: mark("Ready").into(), ..Default::default() };
         self.detail.clear();
         self.activity = message.to_owned();
     }
@@ -226,9 +238,11 @@ impl BurstTab {
         self.progress = qt::Progress::busy();
         self.detail = "\u{2026}".into();
         self.activity = match kind {
-            JobKind::Catalog => "Loading the event catalog\u{2026}".into(),
-            JobKind::Fits => format!("Searching {} for FITS files\u{2026}", self.loader.source.label()),
-            _ => "Preparing spectrogram preview\u{2026}".into(),
+            JobKind::Catalog => mark("Loading the event catalog\u{2026}").into(),
+            JobKind::Fits => {
+                text!("Searching {source_label} for FITS files\u{2026}", source_label = self.loader.source.label())
+            }
+            _ => mark("Preparing spectrogram preview\u{2026}").into(),
         };
     }
 
@@ -249,7 +263,7 @@ impl BurstTab {
         self.progress.min = 0;
         self.progress.max = 100;
         if self.outcome == "error" || self.outcome == "cancelled" {
-            let text = if self.outcome == "cancelled" { "Cancelled" } else { "Failed" };
+            let text = if self.outcome == "cancelled" { mark("Cancelled") } else { mark("Failed") };
             self.progress.value = 0;
             self.progress.format = text.into();
             self.detail = text.into();
@@ -263,10 +277,10 @@ impl BurstTab {
             self.progress.format = "%p%".into();
             self.detail = "100%".into();
             self.activity = match self.kind {
-                Some(JobKind::Catalog) => "Event catalog loaded.",
-                Some(JobKind::Fits) => "FITS search complete.",
-                Some(JobKind::Preview) => "Spectrogram preview ready.",
-                _ => "Complete.",
+                Some(JobKind::Catalog) => mark("Event catalog loaded."),
+                Some(JobKind::Fits) => mark("FITS search complete."),
+                Some(JobKind::Preview) => mark("Spectrogram preview ready."),
+                _ => mark("Complete."),
             }
             .into();
         }
@@ -321,27 +335,32 @@ impl BurstTab {
             let done = batch.done;
             let last = msgs.iter().next_back().map(|m| match m {
                 super::batch::TaskMsg::Progress(_, _, msg) => msg.clone(),
-                super::batch::TaskMsg::Done { filename, success, .. } => {
-                    format!("{} {filename}", if *success { "Saved" } else { "Failed" })
-                }
+                super::batch::TaskMsg::Done { filename, success: true, .. } => text!("Saved {filename}", filename),
+                super::batch::TaskMsg::Done { filename, .. } => text!("Failed {filename}", filename),
             });
             self.progress.value = (1000.0 * sum).round() as i64;
             self.detail = format!("{}%", (100.0 * sum / total as f64) as i64);
             if let Some(m) = last {
-                self.activity = format!("{m} \u{b7} {done}/{total} files complete");
+                self.activity = text!(
+                    "{message} \u{b7} {download_done}/{count} files complete",
+                    message = word(m),
+                    download_done = done,
+                    count = total,
+                );
             }
             if batch.finished() {
                 let batch = self.downloads.take().unwrap();
                 self.progress = qt::Progress { min: 0, max: 100, value: 100, format: "%p%".into() };
                 self.detail = "100%".into();
                 let failed = batch.failures.len();
-                let mut status = format!(
-                    "Downloaded {} of {total} selected FITS file(s) from {}.",
-                    total - failed,
-                    self.loader.source.label()
+                let mut status = text!(
+                    "Downloaded {count} of {total} selected FITS file(s) from {server}.",
+                    count = total - failed,
+                    total,
+                    server = self.loader.source.label(),
                 );
                 if failed > 0 {
-                    status.push_str(&format!(" {failed} failed."));
+                    status = joined(" ", [status, text!("{count} failed.", count = failed)]);
                     sh.out.server_failed(status.clone(), Retry::BurstDownload);
                 }
                 self.activity = status.clone();
@@ -353,7 +372,7 @@ impl BurstTab {
                     sh.out.notice(
                         NoticeKind::Warning,
                         "Download Complete",
-                        format!("{status}\n\n{}", lines.iter().take(8).cloned().collect::<Vec<_>>().join("\n")),
+                        joined("\n\n", [status, lines.iter().take(8).cloned().collect::<Vec<_>>().join("\n")]),
                     );
                 }
             }
@@ -364,11 +383,11 @@ impl BurstTab {
         match r {
             Err(BurstListError::Cancelled) => {
                 self.outcome = "cancelled";
-                self.catalog_status = "Catalog loading cancelled.".into();
+                self.catalog_status = mark("Catalog loading cancelled.").into();
             }
             Err(BurstListError::Failed(e) | BurstListError::Server(e)) => {
                 self.outcome = "error";
-                self.catalog_status = format!("Could not load the burst list: {e}");
+                self.catalog_status = text!("Could not load the burst list: {error}", error = word(e));
             }
             Ok(res) => {
                 self.events = res.events;
@@ -400,19 +419,17 @@ impl BurstTab {
             .collect();
         self.catalog_view = ViewState { sort: Some((0, true)), ..Default::default() };
         self.sort_catalog();
-        let mut status = format!("{} of {} events match the filters.", self.shown.len(), self.events.len());
-        if self.events.is_empty() {
-            status = "No burst events were available for this date range.".into();
+        let mut status = vec![if self.events.is_empty() {
+            mark("No burst events were available for this date range.").to_owned()
+        } else {
+            text!("{count} of {total} events match the filters.", count = self.shown.len(), total = self.events.len(),)
+        }];
+        status.extend(self.warnings.iter().take(2).cloned());
+        if self.warnings.len() > 2 {
+            status.push(text!("(+{count} more; hover for details.)", count = self.warnings.len() - 2));
         }
-        if !self.warnings.is_empty() {
-            status.push(' ');
-            status.push_str(&self.warnings.iter().take(2).cloned().collect::<Vec<_>>().join(" "));
-            if self.warnings.len() > 2 {
-                status.push_str(&format!(" (+{} more; hover for details.)", self.warnings.len() - 2));
-            }
-        }
-        self.catalog_status = status;
-        self.catalog_tip = self.warnings.join("\n");
+        self.catalog_status = joined(" ", status);
+        self.catalog_tip = joined("\n", &self.warnings);
         self.event_selected_changed();
     }
 
@@ -455,8 +472,8 @@ impl BurstTab {
     /// archive's stations for its days are added once loaded.
     fn fill_station_items(&mut self, event: Option<&BurstEvent>) {
         self.station_items = match event {
-            Some(e) if !e.stations.is_empty() => vec![("All reported stations".into(), "__reported__".into())],
-            _ => vec![("Choose a station".into(), String::new())],
+            Some(e) if !e.stations.is_empty() => vec![(mark("All reported stations").into(), REPORTED.into())],
+            _ => vec![(mark("Choose a station").into(), String::new())],
         };
         if let Some(e) = event {
             for s in &e.stations {
@@ -474,13 +491,12 @@ impl BurstTab {
         self.wanted_station.clear();
         self.fill_station_items(event.as_ref());
         self.selection_label = match &event {
-            None => "Select a burst above, then find the FITS files covering it.".into(),
-            Some(e) => format!(
-                "{} \u{b7} {} \u{2013} {} UTC",
-                if e.burst_type.is_empty() { "Unknown type" } else { &e.burst_type },
-                e.start_utc.format("%Y-%m-%d %H:%M:%S"),
-                e.end_utc.format("%Y-%m-%d %H:%M:%S")
-            ),
+            None => mark("Select a burst above, then find the FITS files covering it.").into(),
+            Some(e) => {
+                let kind = if e.burst_type.is_empty() { mark("Unknown type") } else { &e.burst_type };
+                let (start, end) = (e.start_utc.format("%Y-%m-%d %H:%M:%S"), e.end_utc.format("%Y-%m-%d %H:%M:%S"));
+                joined(" \u{b7} ", [kind, &format!("{start} \u{2013} {end} UTC")])
+            }
         };
         self.clear_fits();
         self.loader.cancel();
@@ -514,33 +530,33 @@ impl BurstTab {
         match r {
             Err(BurstListError::Cancelled) => {
                 self.outcome = "cancelled";
-                self.fits_status = "FITS search cancelled.".into();
+                self.fits_status = mark("FITS search cancelled.").into();
             }
             Err(BurstListError::Failed(e)) => {
                 self.outcome = "error";
-                self.fits_status = format!("Could not find FITS files: {e}");
+                self.fits_status = text!("Could not find FITS files: {error}", error = word(&e));
             }
             Err(BurstListError::Server(e)) => {
                 self.outcome = "error";
-                self.fits_status = format!("Could not find FITS files: {e}");
+                self.fits_status = text!("Could not find FITS files: {error}", error = word(&e));
                 sh.out.server_failed(e, Retry::BurstFind);
             }
             Ok(res) => {
                 self.fits = res.candidates.iter().map(|c| (c.clone(), true)).collect();
                 self.fits_view = ViewState::default();
                 let server = self.loader.source.label();
-                let mut status =
-                    format!("Found {} FITS file(s) on {server} covering the selected window.", res.candidates.len());
-                if res.candidates.is_empty() {
-                    status =
-                        format!("No matching FITS files on {server}. Try another station or increase the padding.");
-                }
-                if !res.warnings.is_empty() {
-                    status.push(' ');
-                    status.push_str(&res.warnings.iter().take(2).cloned().collect::<Vec<_>>().join(" "));
-                }
-                self.fits_status = status;
-                self.fits_tip = res.warnings.join("\n");
+                let mut status = vec![if res.candidates.is_empty() {
+                    text!("No matching FITS files on {server}. Try another station or increase the padding.", server,)
+                } else {
+                    text!(
+                        "Found {count} FITS file(s) on {server} covering the selected window.",
+                        count = res.candidates.len(),
+                        server,
+                    )
+                }];
+                status.extend(res.warnings.iter().take(2).cloned());
+                self.fits_status = joined(" ", status);
+                self.fits_tip = joined("\n", &res.warnings);
             }
         }
     }
@@ -549,13 +565,13 @@ impl BurstTab {
         sh.out.cache_changed = true;
         if self.cancel_requested || matches!(r, Err(PrepareError::Cancelled)) {
             self.outcome = "cancelled";
-            self.fits_status = "Preview preparation cancelled.".into();
+            self.fits_status = mark("Preview preparation cancelled.").into();
             return;
         }
         match r {
             Err(PrepareError::Failed(e)) => {
                 self.outcome = "error";
-                self.fits_status = format!("Could not preview FITS files: {e}");
+                self.fits_status = text!("Could not preview FITS files: {error}", error = word(&e));
                 sh.out.server_failed(e, Retry::BurstPreview);
             }
             Err(PrepareError::Cancelled) => {}
@@ -564,13 +580,17 @@ impl BurstTab {
                 let window =
                     super::preview::PreviewWindow::new(&sh.ctx, res.panels).with_source(self.loader.source.label());
                 sh.out.previews.push(window);
-                let mut status =
-                    format!("Preview opened \u{b7} {n} panel(s) \u{b7} {cached} file(s) reused from cache.");
+                let mut status = text!(
+                    "Preview opened \u{b7} {panels} panel(s) \u{b7} {cached} file(s) reused from cache.",
+                    panels = n,
+                    cached,
+                );
                 if !errors.is_empty() {
-                    status.push_str(&format!(" {} warning(s); hover for details.", errors.len()));
+                    let more = text!("{count} warning(s); hover for details.", count = errors.len());
+                    status = joined(" ", [status, more]);
                 }
                 self.fits_status = status;
-                self.fits_tip = errors.join("\n");
+                self.fits_tip = joined("\n", errors);
             }
         }
     }
@@ -579,14 +599,20 @@ impl BurstTab {
         self.fits.iter().filter(|f| f.1).map(|f| f.0.clone()).collect()
     }
 
+    fn count_text(&self) -> String {
+        let selected = self.fits.iter().filter(|f| f.1).count();
+        trf!("{selected} of {rowcount} files selected", selected, rowcount = self.fits.len())
+    }
+
     fn layout(&self, ui: &Ui) -> Layout {
         let header = BoxLayout::h([0; 4], 8)
             .add_stretched(Item::Widget(qt::wrap_label_spec(ui, "intro", INTRO, false)), 1)
-            .widget(qt::label_spec(ui, "source", SOURCE));
-        let type_labels: Vec<&str> = self.types.iter().map(|t| t.0.as_str()).collect();
+            .widget(qt::label_spec(ui, "source", tr(SOURCE)));
+        let type_texts: Vec<Cow<str>> = self.types.iter().map(item_text).collect();
+        let type_labels: Vec<&str> = type_texts.iter().map(|t| &**t).collect();
         let mut grid = GridLayout::new([6; 4], 6, 6).column_stretch(3, 1);
         for (i, (id, text)) in FILTER_LABELS.iter().enumerate() {
-            grid = grid.widget(qt::label_spec(ui, id, text), 0, i);
+            grid = grid.widget(qt::label_spec(ui, id, tr(text)), 0, i);
         }
         grid = grid
             .widget(qt::date_spec(ui, "from", "9999-12-31"), 1, 0)
@@ -594,22 +620,22 @@ impl BurstTab {
             .widget(qt::combo_spec(ui, "type", &type_labels), 1, 2)
             .widget(qt::line_edit_spec("station_filter"), 1, 3)
             .widget(qt::spin_spec(ui, "min_stations", "200 "), 1, 4)
-            .widget(qt::button_spec(ui, "load", "Load Events", true), 1, 5)
+            .widget(qt::button_spec(ui, "load", tr("Load Events"), true), 1, 5)
             .widget_span(qt::line_edit_spec("text_filter"), 2, 0, 1, 5)
-            .widget(qt::button_spec(ui, "reset", "Reset Filters", false), 2, 5);
+            .widget(qt::button_spec(ui, "reset", tr("Reset Filters"), false), 2, 5);
         let filters = super::single::section("filters", grid);
         let progress_row = BoxLayout::h([0; 4], 3)
             .add_stretched(Item::Widget(qt::progress_spec("progress").min_height(18)), 1)
             .widget(
                 WidgetSpec::new(
                     "detail",
-                    Size::new(qt::text_w_hint(ui, &self.detail), 16),
+                    Size::new(qt::text_w_hint(ui, &shown(&self.detail)), 16),
                     Policy::Preferred,
                     Policy::Preferred,
                 )
                 .min_width(45),
             )
-            .widget(qt::button_spec(ui, "cancel", "Cancel", false));
+            .widget(qt::button_spec(ui, "cancel", tr("Cancel"), false));
         let activity = Item::Container(Container {
             spec: WidgetSpec::new("activity", Size::new(0, 0), Policy::Preferred, Policy::Preferred),
             margins: [0; 4],
@@ -624,19 +650,19 @@ impl BurstTab {
             .widget(qt::view_spec("catalog").min_height(80))
             .widget(super::status_label(ui, "catalog_status", &self.catalog_status));
         let controls = BoxLayout::h([0; 4], 5)
-            .widget(qt::label_spec(ui, "station_label", "Station:"))
+            .widget(qt::label_spec(ui, "station_label", tr("Station:")))
             .add_stretched(Item::Widget(qt::combo_len_spec("station", 16)), 1)
-            .widget(qt::label_spec(ui, "extra_label", "Extra time:"))
+            .widget(qt::label_spec(ui, "extra_label", tr("Extra time:")))
             .widget(qt::spin_spec(ui, "padding", "120 min "))
-            .widget(qt::button_spec(ui, "find", "Find FITS", true));
+            .widget(qt::button_spec(ui, "find", tr("Find FITS"), true));
         let mut actions = BoxLayout::h([0; 4], 5)
-            .widget(qt::button_spec(ui, "all", "Select All", false))
-            .widget(qt::button_spec(ui, "clear", "Clear Selection", false))
+            .widget(qt::button_spec(ui, "all", tr("Select All"), false))
+            .widget(qt::button_spec(ui, "clear", tr("Clear Selection"), false))
             .stretch(1);
         for (id, text) in FILE_ACTIONS {
-            actions = actions.widget(qt::button_spec(ui, id, text, false));
+            actions = actions.widget(qt::button_spec(ui, id, tr(text), false));
         }
-        let count = format!("{} of {} files selected", self.fits.iter().filter(|f| f.1).count(), self.fits.len());
+        let count = self.count_text();
         let status_row = BoxLayout::h([0; 4], 5)
             .add_stretched(Item::Widget(super::status_label(ui, "fits_status", &self.fits_status)), 1)
             .widget(qt::status_spec(ui, "count", &count));
@@ -676,14 +702,14 @@ impl BurstTab {
         }
         let r = |id: &str| at(&g, o, id);
         qt::wrapped(ui, r("intro"), INTRO, p.text, false);
-        if qt::link(ui, r("source"), Id::new("burst_source"), SOURCE, p) {
+        if qt::link(ui, r("source"), Id::new("burst_source"), tr(SOURCE), p) {
             ui.ctx().open_url(egui::OpenUrl::new_tab(BURST_LIST_BASE_URL));
         }
-        qt::section_box(ui, r("filters"), "Catalog filters", p);
-        qt::section_box(ui, r("catalog_panel"), "1. Choose a burst", p);
-        qt::section_box(ui, r("fits_panel"), "2. Preview or import FITS", p);
+        qt::section_box(ui, r("filters"), tr("Catalog filters"), p);
+        qt::section_box(ui, r("catalog_panel"), tr("1. Choose a burst"), p);
+        qt::section_box(ui, r("fits_panel"), tr("2. Preview or import FITS"), p);
         for (id, text) in FILTER_LABELS {
-            qt::label(ui, r(id), text, p.text);
+            qt::label(ui, r(id), tr(text), p.text);
         }
         let mut dates = qt::date_edit(ui, r("from"), Id::new("burst_from"), &mut self.start, !busy, p);
         dates |= qt::date_edit(ui, r("through"), Id::new("burst_through"), &mut self.end, !busy, p);
@@ -693,7 +719,7 @@ impl BurstTab {
         if dates {
             self.dates_changed();
         }
-        let type_labels: Vec<String> = self.types.iter().map(|t| t.0.clone()).collect();
+        let type_labels: Vec<String> = self.types.iter().map(|t| item_text(t).into_owned()).collect();
         let mut filters_changed = false;
         if let Some(i) =
             qt::combo(ui, r("type"), Id::new("burst_type"), &type_labels, Some(self.type_current), "", !busy, p)
@@ -707,7 +733,7 @@ impl BurstTab {
             r("station_filter"),
             Id::new("burst_station_filter"),
             &mut self.station_filter,
-            "Any reporting station",
+            tr("Any reporting station"),
             !busy,
             p,
         );
@@ -718,7 +744,7 @@ impl BurstTab {
             &mut self.min_stations,
             (0, 200),
             "",
-            "Any",
+            tr("Any"),
             !busy,
             p,
         );
@@ -727,14 +753,14 @@ impl BurstTab {
             r("text_filter"),
             Id::new("burst_text_filter"),
             &mut self.text_filter,
-            "Search type, stations or remarks",
+            tr("Search type, stations or remarks"),
             !busy,
             p,
         );
-        if qt::button(ui, r("load"), Id::new("burst_load"), "Load Events", true, !busy, p).clicked() {
+        if qt::button(ui, r("load"), Id::new("burst_load"), tr("Load Events"), true, !busy, p).clicked() {
             self.load_events(sh);
         }
-        if qt::button(ui, r("reset"), Id::new("burst_reset"), "Reset Filters", false, !busy, p).clicked() {
+        if qt::button(ui, r("reset"), Id::new("burst_reset"), tr("Reset Filters"), false, !busy, p).clicked() {
             self.type_current = 0;
             self.station_filter.clear();
             self.min_stations = 0;
@@ -753,13 +779,13 @@ impl BurstTab {
             ui,
             detail.right(),
             detail.center().y,
-            &self.detail,
+            &shown(&self.detail),
             qt::FONT_PX,
             crate::fonts::Weight::Regular,
             p.text,
         );
         let can_cancel = self.work.is_some() && !self.cancel_requested;
-        if qt::button(ui, r("cancel"), Id::new("burst_cancel"), "Cancel", false, can_cancel, p).clicked() {
+        if qt::button(ui, r("cancel"), Id::new("burst_cancel"), tr("Cancel"), false, can_cancel, p).clicked() {
             self.request_cancel();
         }
 
@@ -783,12 +809,16 @@ impl BurstTab {
             .events
             .iter()
             .map(|e| {
-                let mut row = Row::new(Self::cells(e));
+                let mut cells = Self::cells(e);
+                if e.burst_type.is_empty() {
+                    cells[2] = tr("Unknown").to_owned();
+                }
+                let mut row = Row::new(cells);
                 row.tooltip = Some(format!("{}\n\n{}", e.raw_line, e.source_url));
                 row
             })
             .collect();
-        let headers = ["Start (UTC)", "End (UTC)", "Type", "Stations", "Observatories / remarks"];
+        let headers = [tr("Start (UTC)"), tr("End (UTC)"), tr("Type"), tr("Stations"), tr("Observatories / remarks")];
         let widths = self.widths(ui, catalog, &style, &headers, &rows, &self.shown, false);
         let events = itemview::item_view(
             ui,
@@ -830,22 +860,32 @@ impl BurstTab {
         let cs = r("catalog_status");
         qt::status(ui, cs, &self.catalog_status, p);
         if !self.catalog_tip.is_empty() {
-            ui.interact(cs, Id::new("burst_catalog_tip"), Sense::hover()).on_hover_text(&self.catalog_tip);
+            ui.interact(cs, Id::new("burst_catalog_tip"), Sense::hover())
+                .on_hover_text(shown(&self.catalog_tip).into_owned());
         }
 
         // The files of the selected burst.
         qt::wrapped(ui, r("selection"), &self.selection_label, p.text, false);
-        qt::label(ui, r("station_label"), "Station:", p.text);
-        qt::label(ui, r("extra_label"), "Extra time:", p.text);
-        let items: Vec<String> = self.station_items.iter().map(|i| i.0.clone()).collect();
-        if qt::editable_combo(ui, r("station"), Id::new("burst_station"), &mut self.station_text, &items, !busy, p) {
+        qt::label(ui, r("station_label"), tr("Station:"), p.text);
+        qt::label(ui, r("extra_label"), tr("Extra time:"), p.text);
+        // The field shows the first item in the active language; it is kept in English.
+        let items: Vec<String> = self.station_items.iter().map(|i| item_text(i).into_owned()).collect();
+        let at = self.station_items.iter().position(|i| i.0 == self.station_text);
+        let mut station_text = at.map_or_else(|| self.station_text.clone(), |i| items[i].clone());
+        let edited =
+            qt::editable_combo(ui, r("station"), Id::new("burst_station"), &mut station_text, &items, !busy, p);
+        self.station_text = match items.iter().position(|i| *i == station_text) {
+            Some(i) => self.station_items[i].0.clone(),
+            None => station_text,
+        };
+        if edited {
             self.clear_fits();
         }
         if qt::spin_box(ui, r("padding"), Id::new("burst_padding"), &mut self.padding, (0, 120), " min", "", !busy, p) {
             self.clear_fits();
         }
         let has_event = self.selected_event().is_some();
-        if qt::button(ui, r("find"), Id::new("burst_find"), "Find FITS", true, !busy && has_event, p).clicked() {
+        if qt::button(ui, r("find"), Id::new("burst_find"), tr("Find FITS"), true, !busy && has_event, p).clicked() {
             self.find_fits(sh);
         }
         let fits_rect = r("fits");
@@ -866,7 +906,7 @@ impl BurstTab {
                 row
             })
             .collect();
-        let fheaders = ["", "Station", "Start (UTC)", "Focus", "Filename"];
+        let fheaders = ["", tr("Station"), tr("Start (UTC)"), tr("Focus"), tr("Filename")];
         let visible: Vec<usize> = (0..frows.len()).collect();
         let fwidths = self.widths(ui, fits_rect, &fstyle, &fheaders, &frows, &visible, true);
         for e in itemview::item_view(
@@ -888,29 +928,30 @@ impl BurstTab {
         }
         let has_files = !self.fits.is_empty();
         let selected = self.fits.iter().filter(|f| f.1).count();
-        if qt::button(ui, r("all"), Id::new("burst_all"), "Select All", false, !busy && has_files, p).clicked() {
+        if qt::button(ui, r("all"), Id::new("burst_all"), tr("Select All"), false, !busy && has_files, p).clicked() {
             for f in &mut self.fits {
                 f.1 = true;
             }
         }
-        if qt::button(ui, r("clear"), Id::new("burst_clear"), "Clear Selection", false, !busy && has_files, p).clicked()
+        if qt::button(ui, r("clear"), Id::new("burst_clear"), tr("Clear Selection"), false, !busy && has_files, p)
+            .clicked()
         {
             for f in &mut self.fits {
                 f.1 = false;
             }
         }
         for (id, text) in FILE_ACTIONS {
-            if qt::button(ui, r(id), Id::new(("burst", id)), text, false, !busy && selected > 0, p).clicked() {
+            if qt::button(ui, r(id), Id::new(("burst", id)), tr(text), false, !busy && selected > 0, p).clicked() {
                 self.file_action(id, sh);
             }
         }
         let fs = r("fits_status");
         qt::status(ui, fs, &self.fits_status, p);
         if !self.fits_tip.is_empty() {
-            ui.interact(fs, Id::new("burst_fits_tip"), Sense::hover()).on_hover_text(&self.fits_tip);
+            ui.interact(fs, Id::new("burst_fits_tip"), Sense::hover())
+                .on_hover_text(shown(&self.fits_tip).into_owned());
         }
-        let count = format!("{selected} of {} files selected", self.fits.len());
-        qt::status(ui, r("count"), &count, p);
+        qt::status(ui, r("count"), &self.count_text(), p);
     }
 
     /// Column widths: every column to its contents, the last stretched.
@@ -983,7 +1024,7 @@ impl BurstTab {
         self.warnings.clear();
         self.shown.clear();
         self.clear_fits();
-        self.catalog_status = "Loading the source catalog\u{2026}".into();
+        self.catalog_status = mark("Loading the source catalog\u{2026}").into();
         let (start, end) = (self.start, self.end);
         let job = Job::spawn(&sh.ctx, move |r| {
             let flag = r.cancel_flag();
@@ -1005,7 +1046,7 @@ impl BurstTab {
         let Some(event) = self.selected_event().cloned() else { return };
         let text = self.station_text.trim().to_owned();
         let value = self.station_items.iter().find(|i| i.0 == text).map_or(text.clone(), |i| i.1.clone());
-        let stations: Vec<String> = if value == "__reported__" {
+        let stations: Vec<String> = if value == REPORTED {
             event.stations.clone()
         } else if value.is_empty() {
             Vec::new()
@@ -1022,7 +1063,8 @@ impl BurstTab {
         sh.out.clear_server_failure = true;
         self.clear_fits();
         let source = self.loader.source;
-        self.fits_status = format!("Searching {} for files covering the burst\u{2026}", source.label());
+        self.fits_status =
+            text!("Searching {source_label} for files covering the burst\u{2026}", source_label = source.label(),);
         let padding = self.padding as i64;
         let job = Job::spawn(&sh.ctx, move |r| {
             let flag = r.cancel_flag();
@@ -1046,7 +1088,8 @@ impl BurstTab {
         match id {
             "preview" => {
                 sh.out.clear_server_failure = true;
-                self.fits_status = format!("Preparing a preview of {} selected FITS file(s)\u{2026}", selected.len());
+                self.fits_status =
+                    text!("Preparing a preview of {count} selected FITS file(s)\u{2026}", count = selected.len());
                 let root = sh.cache_root.to_path_buf();
                 let job = Job::spawn(&sh.ctx, move |r| {
                     let flag = r.cancel_flag();
@@ -1070,9 +1113,11 @@ impl BurstTab {
                 self.progress =
                     qt::Progress { min: 0, max: selected.len() as i64 * 1000, value: 0, format: "%p%".into() };
                 self.detail = "0%".into();
-                self.activity = format!("Downloading {} FITS file(s)\u{2026}", selected.len());
-                self.fits_status =
-                    format!("Downloading selected FITS files from {}\u{2026}", self.loader.source.label());
+                self.activity = text!("Downloading {count} FITS file(s)\u{2026}", count = selected.len());
+                self.fits_status = text!(
+                    "Downloading selected FITS files from {source_label}\u{2026}",
+                    source_label = self.loader.source.label(),
+                );
                 self.downloads = Some(DownloadBatch::start(&sh.ctx, sh.cache_root, &selected, &dir));
             }
             _ => {}
@@ -1080,14 +1125,18 @@ impl BurstTab {
     }
 }
 
-const INTRO: &str = "Find a burst, choose its FITS files, then preview or import the data.";
-const SOURCE: &str = "Monstein source catalog \u{2197}";
+const INTRO: &str = mark("Find a burst, choose its FITS files, then preview or import the data.");
+const SOURCE: &str = mark("Monstein source catalog \u{2197}");
 const FILTER_LABELS: [(&str, &str); 5] = [
-    ("l_from", "From (UTC)"),
-    ("l_through", "Through (UTC)"),
-    ("l_type", "Burst type"),
-    ("l_station", "Reporting station"),
-    ("l_min", "Min. stations"),
+    ("l_from", mark("From (UTC)")),
+    ("l_through", mark("Through (UTC)")),
+    ("l_type", mark("Burst type")),
+    ("l_station", mark("Reporting station")),
+    ("l_min", mark("Min. stations")),
 ];
-const FILE_ACTIONS: [(&str, &str); 4] =
-    [("preview", "Preview"), ("download", "Download"), ("import", "Import"), ("compare", "Compare")];
+const FILE_ACTIONS: [(&str, &str); 4] = [
+    ("preview", mark("Preview")),
+    ("download", mark("Download")),
+    ("import", mark("Import")),
+    ("compare", mark("Compare")),
+];

@@ -3,13 +3,14 @@
 //! the downloader's tabs and kept across reopenings, and a debounced loader
 //! per picker that reports the union over its days.
 
+use crate::i18n::{Value, mark, text, word};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use callisto_core::radio::archive::Source;
-use callisto_core::radio::downloader::{describe_days, merge_station_lists};
+use callisto_core::radio::downloader::merge_station_lists;
 use chrono::{NaiveDate, Utc};
 
 /// `LOOKUP_DELAY_MS`: coalesce the bursts of typing or stepping a date.
@@ -136,7 +137,7 @@ impl StationService {
                     self.stations.insert(key, (Instant::now(), s));
                 }
                 Err(e) => {
-                    self.errors.insert(key, if e.is_empty() { "Error".into() } else { e });
+                    self.errors.insert(key, if e.is_empty() { mark("Error").into() } else { e });
                 }
             }
             resolved.push(key);
@@ -212,10 +213,10 @@ impl StationLoader {
         }
         self.state = LoaderState::Loading;
         self.timer = Some(Instant::now() + LOOKUP_DELAY);
-        self.show_message(&format!(
-            "{}: loading the stations with data on {} (UTC)...",
-            self.source.label(),
-            describe_days(&self.days)
+        self.show_message(&text!(
+            "{server}: loading the stations with data on {describe_days} (UTC)...",
+            server = self.source.label(),
+            describe_days = days_text(&self.days),
         ));
         Some(LoaderEvent::Loading)
     }
@@ -241,21 +242,25 @@ impl StationLoader {
         self.tooltip.clear();
     }
 
+    /// Why nothing can be done without a station.
+    pub fn no_station_text(&self) -> String {
+        text!("No station is selected. {summary}", summary = word(&self.summary))
+    }
+
     fn finish_from_cache(&mut self, svc: &StationService) -> Option<LoaderEvent> {
         let lists: Option<Vec<&[String]>> = self.days.iter().map(|d| svc.cached(self.key(*d))).collect();
         let lists = lists?;
         self.timer = None;
         self.state = LoaderState::Loaded;
         let stations = merge_station_lists(lists);
-        let days = describe_days(&self.days);
+        let days = days_text(&self.days);
         let server = self.source.label();
         let count = stations.len();
-        if count > 0 {
-            let noun = if count == 1 { "station has" } else { "stations have" };
-            self.show_message(&format!("{server}: {count} {noun} data on {days} (UTC)."));
-        } else {
-            self.show_message(&format!("{server}: no station has published data for {days} (UTC)."));
-        }
+        self.show_message(&match count {
+            0 => text!("{server}: no station has published data for {days} (UTC).", server, days),
+            1 => text!("{server}: {count} station has data on {days} (UTC).", server, count, days),
+            _ => text!("{server}: {count} stations have data on {days} (UTC).", server, count, days),
+        });
         Some(LoaderEvent::Loaded(stations))
     }
 
@@ -287,8 +292,11 @@ impl StationLoader {
                 let err = err.to_owned();
                 self.timer = None;
                 self.state = LoaderState::Failed;
-                self.summary =
-                    format!("{}: could not load the stations for {}.", self.source.label(), describe_days(&self.days));
+                self.summary = text!(
+                    "{server}: could not load the stations for {describe_days}.",
+                    server = self.source.label(),
+                    describe_days = days_text(&self.days),
+                );
                 self.retry = true;
                 self.tooltip = err.clone();
                 return Some(LoaderEvent::Failed(err));
@@ -298,6 +306,16 @@ impl StationLoader {
             }
         }
         None
+    }
+}
+
+/// `describe_days`, to go into a message.
+fn days_text(days: &[NaiveDate]) -> Value {
+    let day = |d: &NaiveDate| d.format("%Y-%m-%d").to_string();
+    match days {
+        [] => word(mark("the selected dates")),
+        [d] => Value::Plain(day(d)),
+        [first, .., last] => word(text!("{first} to {last}", first = day(first), last = day(last))),
     }
 }
 
@@ -340,9 +358,9 @@ impl StationCombo {
 
     pub fn apply(&mut self, event: &LoaderEvent) {
         match event {
-            LoaderEvent::Loading => self.show_empty("Loading stations..."),
-            LoaderEvent::Failed(_) => self.show_empty("Stations unavailable"),
-            LoaderEvent::Loaded(stations) if stations.is_empty() => self.show_empty("No stations on this date"),
+            LoaderEvent::Loading => self.show_empty(mark("Loading stations...")),
+            LoaderEvent::Failed(_) => self.show_empty(mark("Stations unavailable")),
+            LoaderEvent::Loaded(stations) if stations.is_empty() => self.show_empty(mark("No stations on this date")),
             LoaderEvent::Loaded(stations) => {
                 self.items = stations.clone();
                 let pref = self.preferred.to_lowercase();

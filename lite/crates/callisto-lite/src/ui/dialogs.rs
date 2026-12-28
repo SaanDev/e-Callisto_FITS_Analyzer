@@ -11,6 +11,7 @@ use egui::{Color32, Id, Rect, Sense, Ui, ViewportBuilder, ViewportId, pos2, vec2
 use super::message_box::{Answer, Icon, MessageBox, Role};
 use super::widgets::{self, ButtonKind};
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{mark, shown, tr, tr_note, trf};
 use crate::session::{Notice, NoticeKind, PendingCombine};
 use crate::theme::Palette;
 
@@ -19,8 +20,8 @@ const BUTTON_W: f32 = 88.0;
 const BUTTON_H: f32 = 32.0;
 
 /// Text wrapped to `width`, as a QLabel with word wrap lays it out.
-fn wrapped(ui: &Ui, text: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
-    ui.ctx().fonts_mut(|f| f.layout(text.to_owned(), ui_font(12.0, Weight::Regular), color, width))
+fn wrapped(ctx: &egui::Context, text: &str, width: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
+    ctx.fonts_mut(|f| f.layout(text.to_owned(), ui_font(12.0, Weight::Regular), color, width))
 }
 
 /// Run `body` in a dialog window. Returns `body`'s result; `None` from
@@ -101,10 +102,10 @@ pub struct CombineOptionsDialog {
 }
 
 const GAP_FILLS: [(GapFill, &str); 4] = [
-    (GapFill::Background, "Interpolated background fill"),
-    (GapFill::Hatched, "Gray-hatched blank gap"),
-    (GapFill::Average, "Average edge background fill"),
-    (GapFill::Zero, "Zero fill"),
+    (GapFill::Background, mark("Interpolated background fill")),
+    (GapFill::Hatched, mark("Gray-hatched blank gap")),
+    (GapFill::Average, mark("Average edge background fill")),
+    (GapFill::Zero, mark("Zero fill")),
 ];
 
 impl CombineOptionsDialog {
@@ -119,16 +120,18 @@ impl CombineOptionsDialog {
         Self { relation, gap_fill: 0, overlap: 0, connection, connection_range: range }
     }
 
+    /// In the active language, as are the labels below.
     fn summary(&self) -> String {
-        let mut lines = vec!["The selected files can be frequency-combined, but require a merge choice.".to_owned()];
+        let mut lines =
+            vec![tr("The selected files can be frequency-combined, but require a merge choice.").to_owned()];
         let join = |items: &[callisto_core::radio::combine::BandRelation]| {
             items.iter().map(|g| format!("{:.3}-{:.3} MHz", g.low, g.high)).collect::<Vec<_>>().join(", ")
         };
         if self.relation.has_gap() {
-            lines.push(format!("Gap detected: {}.", join(&self.relation.gaps)));
+            lines.push(trf!("Gap detected: {gap_text}.", gap_text = join(&self.relation.gaps)));
         }
         if self.relation.has_overlap() {
-            lines.push(format!("Overlap detected: {}.", join(&self.relation.overlaps)));
+            lines.push(trf!("Overlap detected: {overlap_text}.", overlap_text = join(&self.relation.overlaps)));
         }
         lines.join("\n")
     }
@@ -136,16 +139,19 @@ impl CombineOptionsDialog {
     fn overlap_labels(&self) -> Vec<String> {
         let one = self.relation.overlaps.len() == 1;
         let low = if one {
-            format!("Use lower-frequency file ({})", basename(&self.relation.overlaps[0].lower_file))
+            trf!("Use lower-frequency file ({file_name})", file_name = basename(&self.relation.overlaps[0].lower_file))
         } else {
-            "Use lower-frequency file(s)".into()
+            tr("Use lower-frequency file(s)").into()
         };
         let high = if one {
-            format!("Use higher-frequency file ({})", basename(&self.relation.overlaps[0].higher_file))
+            trf!(
+                "Use higher-frequency file ({file_name})",
+                file_name = basename(&self.relation.overlaps[0].higher_file)
+            )
         } else {
-            "Use higher-frequency file(s)".into()
+            tr("Use higher-frequency file(s)").into()
         };
-        vec!["Split at connection frequency".into(), low, high, "Reject overlap".into()]
+        vec![tr("Split at connection frequency").into(), low, high, tr("Reject overlap").into()]
     }
 
     fn options(&self) -> CombineOptions {
@@ -163,7 +169,9 @@ impl CombineOptionsDialog {
         let width = 520.0;
         let summary = self.summary();
         let group_h = |rows: usize| 30.0 + rows as f32 * 40.0;
-        let mut height = MARGIN * 2.0 + 16.0 * (summary.lines().count() as f32) + 12.0 + BUTTON_H;
+        // As many lines as the text takes, which can be more than in English.
+        let galley = wrapped(ctx, &summary, width - 2.0 * MARGIN, p.text);
+        let mut height = MARGIN * 2.0 + 16.0 * (galley.rows.len() as f32) + 12.0 + BUTTON_H;
         if self.relation.has_gap() {
             height += group_h(1) + 8.0;
         }
@@ -174,14 +182,13 @@ impl CombineOptionsDialog {
         dialog_window(
             ctx,
             "frequency_combine_options",
-            "Frequency Combine Options",
+            tr("Frequency Combine Options"),
             vec2(width, height),
             p,
             None,
             |ui| {
                 let full = ui.max_rect();
                 let mut y = full.top() + MARGIN;
-                let galley = wrapped(ui, &summary, width - 2.0 * MARGIN, p.text);
                 let h = galley.size().y;
                 ui.painter().galley(pos2(full.left() + MARGIN, y), galley, p.text);
                 y += h + 12.0;
@@ -196,17 +203,18 @@ impl CombineOptionsDialog {
                     r.top() + 30.0
                 };
                 if self.relation.has_gap() {
-                    let row = group(ui, y, "Frequency Gap", 1);
-                    widgets::text_left(
+                    let row = group(ui, y, tr("Frequency Gap"), 1);
+                    widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
                         row + 16.0,
-                        "Gap handling",
+                        label_w - 6.0,
+                        tr("Gap handling"),
                         12.0,
                         Weight::Regular,
                         p.text,
                     );
-                    let labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| *l).collect();
+                    let labels: Vec<&str> = GAP_FILLS.iter().map(|(_, l)| tr(l)).collect();
                     let r = Rect::from_min_size(pos2(field_x, row), vec2(field_w, 32.0));
                     if let Some(i) = widgets::combo(ui, r, Id::new("combine_gap_fill"), &labels, self.gap_fill, true, p)
                     {
@@ -215,12 +223,13 @@ impl CombineOptionsDialog {
                     y += group_h(1) + 8.0;
                 }
                 if self.relation.has_overlap() {
-                    let row = group(ui, y, "Frequency Overlap", 2);
-                    widgets::text_left(
+                    let row = group(ui, y, tr("Frequency Overlap"), 2);
+                    widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
                         row + 16.0,
-                        "Overlap handling",
+                        label_w - 6.0,
+                        tr("Overlap handling"),
                         12.0,
                         Weight::Regular,
                         p.text,
@@ -231,11 +240,12 @@ impl CombineOptionsDialog {
                         self.overlap = i;
                     }
                     let row2 = row + 40.0;
-                    widgets::text_left(
+                    widgets::text_left_in(
                         ui,
                         full.left() + MARGIN + 12.0,
                         row2 + 16.0,
-                        "Connection frequency",
+                        label_w - 6.0,
+                        tr("Connection frequency"),
                         12.0,
                         Weight::Regular,
                         p.text,
@@ -260,11 +270,20 @@ impl CombineOptionsDialog {
                     vec2(BUTTON_W, BUTTON_H),
                 );
                 let ok = cancel.translate(vec2(-BUTTON_W - 6.0, 0.0));
-                if widgets::push_button(ui, ok, Id::new("combine_ok"), "OK", ButtonKind::Normal, true, p).clicked() {
+                if widgets::push_button(ui, ok, Id::new("combine_ok"), tr("OK"), ButtonKind::Normal, true, p).clicked()
+                {
                     return Some(Some(self.options()));
                 }
-                if widgets::push_button(ui, cancel, Id::new("combine_cancel"), "Cancel", ButtonKind::Normal, true, p)
-                    .clicked()
+                if widgets::push_button(
+                    ui,
+                    cancel,
+                    Id::new("combine_cancel"),
+                    tr("Cancel"),
+                    ButtonKind::Normal,
+                    true,
+                    p,
+                )
+                .clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                 {
                     return Some(None);
@@ -278,6 +297,7 @@ impl CombineOptionsDialog {
 /// `FitsHeaderViewerDialog`: the header as plain text, read-only, with
 /// Save as .txt and Close.
 pub struct HeaderViewer {
+    /// In English, like every kept text.
     pub title: String,
     pub default_name: String,
     pub text: String,
@@ -292,11 +312,11 @@ pub enum HeaderViewerAction {
 impl HeaderViewer {
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<HeaderViewerAction> {
         let id = format!("fits_header:{}", self.title);
-        let title = self.title.clone();
+        let title = shown(&self.title).into_owned();
         dialog_window(ctx, &id, &title, vec2(900.0, 650.0), p, HeaderViewerAction::Close, |ui| {
             let full = ui.max_rect().shrink(9.0);
-            let save_w = widgets::dialog_button_width(ui, "Save as .txt");
-            let close_w = widgets::dialog_button_width(ui, "Close");
+            let save_w = widgets::dialog_button_width(ui, tr("Save as .txt"));
+            let close_w = widgets::dialog_button_width(ui, tr("Close"));
             let button_h = 46.0;
             let text_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - button_h - 6.0));
             widgets::qt_box(ui, text_rect, 10.0, p.input_bg, p.border);
@@ -316,10 +336,10 @@ impl HeaderViewer {
             let close =
                 Rect::from_min_size(pos2(full.right() - close_w, full.bottom() - button_h), vec2(close_w, button_h));
             let save = Rect::from_min_size(pos2(close.left() - 6.0 - save_w, close.top()), vec2(save_w, button_h));
-            if widgets::dialog_button(ui, save, Id::new("header_save"), "Save as .txt", true, p).clicked() {
+            if widgets::dialog_button(ui, save, Id::new("header_save"), tr("Save as .txt"), true, p).clicked() {
                 return Some(HeaderViewerAction::Save);
             }
-            if widgets::dialog_button(ui, close, Id::new("header_close"), "Close", true, p).clicked() {
+            if widgets::dialog_button(ui, close, Id::new("header_close"), tr("Close"), true, p).clicked() {
                 return Some(HeaderViewerAction::Close);
             }
             None
@@ -372,26 +392,27 @@ impl RfiDialog {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, masked_text: &str, p: &Palette) -> Option<RfiAction> {
-        let masked_text = masked_text.to_owned();
-        dialog_window(ctx, "rfi_cleaning", "RFI Cleaning", vec2(420.0, 280.0), p, RfiAction::Close, |ui| {
+        let masked_text = shown(masked_text).into_owned();
+        dialog_window(ctx, "rfi_cleaning", tr("RFI Cleaning"), vec2(420.0, 280.0), p, RfiAction::Close, |ui| {
             let full = ui.max_rect().shrink(9.0);
             let mut y = full.top();
             let r = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), 23.0));
             let mut enabled = self.enabled;
-            if widgets::checkbox(ui, r, Id::new("rfi_enabled"), "Enable RFI cleaning", &mut enabled, true, p) {
+            if widgets::checkbox(ui, r, Id::new("rfi_enabled"), tr("Enable RFI cleaning"), &mut enabled, true, p) {
                 self.enabled = enabled;
             }
             y += 23.0 + 6.0;
             let label_w = 140.0;
             let rows: [SpinRow; 4] = [
-                ("Kernel (time)", "rfi_kt", (1.0, 31.0), 2.0, 0),
-                ("Kernel (freq)", "rfi_kf", (1.0, 31.0), 2.0, 0),
-                ("Channel Z threshold", "rfi_z", (0.5, 20.0), 0.5, 2),
-                ("Percentile clip", "rfi_pct", (90.0, 99.99), 0.1, 2),
+                (tr("Kernel (time)"), "rfi_kt", (1.0, 31.0), 2.0, 0),
+                (tr("Kernel (freq)"), "rfi_kf", (1.0, 31.0), 2.0, 0),
+                (tr("Channel Z threshold"), "rfi_z", (0.5, 20.0), 0.5, 2),
+                (tr("Percentile clip"), "rfi_pct", (90.0, 99.99), 0.1, 2),
             ];
             for (i, (label, key, range, step, decimals)) in rows.into_iter().enumerate() {
                 let r = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), 32.0));
-                widgets::text_left(ui, r.left(), r.center().y, label, 12.0, Weight::Regular, p.text);
+                let width = label_w - 6.0;
+                widgets::text_left_in(ui, r.left(), r.center().y, width, label, 12.0, Weight::Regular, p.text);
                 let field = Rect::from_min_max(pos2(r.left() + label_w, r.top()), r.max);
                 let value = match i {
                     0 => &mut self.kernel_time,
@@ -408,7 +429,8 @@ impl RfiDialog {
             let top = full.bottom() - h;
             let mut x = full.left();
             let mut action = None;
-            for (label, key) in [("Preview", "rfi_preview"), ("Apply", "rfi_apply"), ("Reset", "rfi_reset")] {
+            for (label, key) in [(tr("Preview"), "rfi_preview"), (tr("Apply"), "rfi_apply"), (tr("Reset"), "rfi_reset")]
+            {
                 let w = widgets::dialog_button_width(ui, label);
                 let r = Rect::from_min_size(pos2(x, top), vec2(w, h));
                 if widgets::dialog_button(ui, r, Id::new(key), label, true, p).clicked() {
@@ -420,9 +442,9 @@ impl RfiDialog {
                 }
                 x += w + 6.0;
             }
-            let w = widgets::dialog_button_width(ui, "Close");
+            let w = widgets::dialog_button_width(ui, tr("Close"));
             let r = Rect::from_min_size(pos2(full.right() - w, top), vec2(w, h));
-            if widgets::dialog_button(ui, r, Id::new("rfi_close"), "Close", true, p).clicked() {
+            if widgets::dialog_button(ui, r, Id::new("rfi_close"), tr("Close"), true, p).clicked() {
                 action = Some(RfiAction::Close);
             }
             action
@@ -462,41 +484,60 @@ impl DisplayRangeDialog {
         let lines = if has_ut { 2.0 } else { 3.0 };
         let group_h = 7.0 + 12.0 + 32.0 + 6.0 + 32.0 + 12.0;
         let height = 2.0 * 9.0 + lines * 22.0 + 29.0 + 3.0 * (group_h + 6.0) + 46.0;
-        dialog_window(ctx, "display_range", "Set Display Range", vec2(420.0, height), p, None, |ui| {
+        dialog_window(ctx, "display_range", tr("Set Display Range"), vec2(420.0, height), p, None, |ui| {
             let full = ui.max_rect().shrink(9.0);
             let mut y = full.top();
             let (tx0, tx1) = self.req.full.xlim;
             let (fy0, fy1) = self.req.full.ylim;
             let mut lines = vec![
-                format!("Time range: {tx0:.3} to {tx1:.3} s"),
-                format!("Frequency range: {fy0:.3} to {fy1:.3} MHz"),
+                trf!(
+                    "Time range: {full_time_lo:.3f} to {full_time_hi:.3f} s",
+                    full_time_lo = format!("{tx0:.3}"),
+                    full_time_hi = format!("{tx1:.3}")
+                ),
+                trf!(
+                    "Frequency range: {full_freq_lo:.3f} to {full_freq_hi:.3f} MHz",
+                    full_freq_lo = format!("{fy0:.3}"),
+                    full_freq_hi = format!("{fy1:.3}")
+                ),
             ];
             if !has_ut {
-                lines.push("UT input is unavailable because this file has no TIME-OBS value.".into());
+                lines.push(tr("UT input is unavailable because this file has no TIME-OBS value.").into());
             }
             for line in &lines {
                 widgets::text_left(ui, full.left(), y + 11.0, line, 12.0, Weight::Regular, p.text);
                 y += 22.0;
             }
-            let r = Rect::from_min_size(pos2(full.left(), y + 3.0), vec2(200.0, 23.0));
-            if widgets::radio(ui, r, Id::new("dr_seconds"), "Use seconds from file start", !self.ut, true, p) {
+            // Side by side, 210 px apart; a longer first choice moves the second.
+            let from_start = tr("Use seconds from file start");
+            let first_w = (widgets::text_width(ui, from_start, 12.0, Weight::Regular) + 24.0 + 12.0).max(210.0);
+            let r = Rect::from_min_size(pos2(full.left(), y + 3.0), vec2(first_w - 10.0, 23.0));
+            if widgets::radio(ui, r, Id::new("dr_seconds"), from_start, !self.ut, true, p) {
                 self.ut = false;
             }
-            let r = Rect::from_min_size(pos2(full.left() + 210.0, y + 3.0), vec2(180.0, 23.0));
-            if widgets::radio(ui, r, Id::new("dr_ut"), "Use UT clock time", self.ut, has_ut, p) {
+            let r = Rect::from_min_size(pos2(full.left() + first_w, y + 3.0), vec2(full.width() - first_w, 23.0));
+            if widgets::radio(ui, r, Id::new("dr_ut"), tr("Use UT clock time"), self.ut, has_ut, p) {
                 self.ut = true;
             }
             y += 29.0;
             let form_rows = |ui: &mut Ui, inner: Rect| {
                 let a = Rect::from_min_size(inner.min, vec2(inner.width(), 32.0));
                 let b = Rect::from_min_size(pos2(inner.left(), inner.top() + 38.0), vec2(inner.width(), 32.0));
-                widgets::text_left(ui, a.left(), a.center().y, "Start", 12.0, Weight::Regular, p.text);
-                widgets::text_left(ui, b.left(), b.center().y, "Stop", 12.0, Weight::Regular, p.text);
+                widgets::text_left(
+                    ui,
+                    a.left(),
+                    a.center().y,
+                    tr_note("Start", "of a range"),
+                    12.0,
+                    Weight::Regular,
+                    p.text,
+                );
+                widgets::text_left(ui, b.left(), b.center().y, tr("Stop"), 12.0, Weight::Regular, p.text);
                 let fx = inner.left() + 50.0;
                 (Rect::from_min_max(pos2(fx, a.top()), a.max), Rect::from_min_max(pos2(fx, b.top()), b.max))
             };
             let big = (-1_000_000_000.0, 1_000_000_000.0);
-            for (title, key) in [("Seconds", 0), ("UT", 1), ("Frequency", 2)] {
+            for (title, key) in [(tr("Seconds"), 0), ("UT", 1), (tr("Frequency"), 2)] {
                 let rect = Rect::from_min_size(pos2(full.left(), y), vec2(full.width(), group_h));
                 let enabled = match key {
                     0 => !self.ut,
@@ -534,7 +575,7 @@ impl DisplayRangeDialog {
             }
             let cancel = Rect::from_min_size(pos2(full.right() - BUTTON_W, full.bottom() - 46.0), vec2(BUTTON_W, 46.0));
             let ok = cancel.translate(vec2(-BUTTON_W - 6.0, 0.0));
-            if widgets::dialog_button(ui, ok, Id::new("dr_ok"), "OK", true, p).clicked() {
+            if widgets::dialog_button(ui, ok, Id::new("dr_ok"), tr("OK"), true, p).clicked() {
                 let freq = (self.freq_start, self.freq_stop);
                 return Some(Some(if self.ut && has_ut {
                     DisplayRangeResult::Ut { seconds_of_day: (self.start_ut, self.stop_ut), freq }
@@ -542,7 +583,7 @@ impl DisplayRangeDialog {
                     DisplayRangeResult::Seconds { time: (self.start_s, self.stop_s), freq }
                 }));
             }
-            if widgets::dialog_button(ui, cancel, Id::new("dr_cancel"), "Cancel", true, p).clicked()
+            if widgets::dialog_button(ui, cancel, Id::new("dr_cancel"), tr("Cancel"), true, p).clicked()
                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
             {
                 return Some(None);
@@ -554,6 +595,7 @@ impl DisplayRangeDialog {
 
 /// `QInputDialog.getText` / `getItem`: one line of text, or a choice.
 pub struct InputDialog {
+    /// Title and label in English; `items` are names and stay as they are.
     pub title: String,
     pub label: String,
     pub items: Option<Vec<String>>,
@@ -591,7 +633,7 @@ impl InputDialog {
     /// The label, the field and the button box (`QInputDialogPrivate::ensureLayout`).
     fn layout(&self, ui: &Ui) -> super::qlayout::Layout {
         use super::qlayout::{BoxLayout, Policy, Size, WidgetSpec};
-        let label_w = super::qt::text_w_hint(ui, &self.label);
+        let label_w = super::qt::text_w_hint(ui, &shown(&self.label));
         let label = WidgetSpec::new("input_label", Size::new(label_w, 16), Policy::Minimum, Policy::Fixed);
         let field = match &self.items {
             Some(items) => {
@@ -602,8 +644,8 @@ impl InputDialog {
         };
         let buttons = BoxLayout::h([0; 4], 6)
             .stretch(1)
-            .widget(super::qt::button_spec(ui, "input_ok", "OK", false))
-            .widget(super::qt::button_spec(ui, "input_cancel", "Cancel", false));
+            .widget(super::qt::button_spec(ui, "input_ok", tr("OK"), false))
+            .widget(super::qt::button_spec(ui, "input_cancel", tr("Cancel"), false));
         BoxLayout::v([11; 4], 6).widget(label).widget(field).add(buttons.into_item()).into()
     }
 
@@ -618,7 +660,7 @@ impl InputDialog {
         let g = layout.layout_window(super::qlayout::Size::new(r.width().round() as i32, r.height().round() as i32));
         let at = |id: &str| g.rect(id).to_egui(r.min);
         let label = at("input_label");
-        widgets::text_left(ui, label.left(), label.center().y, &self.label, 12.0, Weight::Regular, p.text);
+        widgets::text_left(ui, label.left(), label.center().y, &shown(&self.label), 12.0, Weight::Regular, p.text);
         let field = at("input_field");
         let mut enter = false;
         let first = std::mem::take(&mut self.first_frame);
@@ -640,14 +682,14 @@ impl InputDialog {
                 enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
             }
         }
-        if super::qt::button(ui, at("input_ok"), Id::new("input_ok"), "OK", false, true, p).clicked() || enter {
+        if super::qt::button(ui, at("input_ok"), Id::new("input_ok"), tr("OK"), false, true, p).clicked() || enter {
             let value = match &self.items {
                 Some(items) => items.get(self.choice).cloned().unwrap_or_default(),
                 None => self.text.clone(),
             };
             return Some(Some(value));
         }
-        if super::qt::button(ui, at("input_cancel"), Id::new("input_cancel"), "Cancel", false, true, p).clicked()
+        if super::qt::button(ui, at("input_cancel"), Id::new("input_cancel"), tr("Cancel"), false, true, p).clicked()
             || ui.input(|i| i.key_pressed(egui::Key::Escape))
         {
             return Some(None);
@@ -658,7 +700,7 @@ impl InputDialog {
     /// `Some(Some(value))` on OK, `Some(None)` on Cancel.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<String>> {
         let id = format!("input:{}", self.title);
-        let title = self.title.clone();
+        let title = shown(&self.title).into_owned();
         let size = self.window.unwrap_or(vec2(273.0, 138.0));
         dialog_window(ctx, &id, &title, size, p, None, |ui| {
             let hint = self.layout(ui).size_hint();

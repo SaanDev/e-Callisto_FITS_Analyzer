@@ -61,3 +61,13 @@ def test_provenance_payload_serializes_numpy_values(tmp_path):
     assert (tmp_path / "report_numpy_provenance.md").exists()
     assert json_path.endswith("_provenance.json")
     assert md_path.endswith("_provenance.md")
+
+
+def test_a_spectrum_read_from_an_image_says_so():
+    source = {"filename": "x_img.fit", "image": {"Image file": "plot.gif", "Image SHA-256": "ab" * 32}}
+
+    text = payload_to_markdown(build_provenance_payload({"data_source": source}))
+
+    assert "## Read From an Image" in text
+    assert "- Image file: `plot.gif`" in text
+    assert "Read From an Image" not in payload_to_markdown(build_provenance_payload({"data_source": {"image": {}}}))

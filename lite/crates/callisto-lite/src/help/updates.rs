@@ -11,6 +11,7 @@ use egui::{Id, Rect, pos2, vec2};
 
 use crate::downloads::jobs::Job;
 use crate::fonts::Weight;
+use crate::i18n::{joined, mark, shown, text, tr, word};
 use crate::theme::Palette;
 use crate::ui::message_box::{Answer, Icon, MessageBox, Role};
 use crate::ui::{qt, widgets};
@@ -62,8 +63,8 @@ fn startup_check_allowed() -> bool {
 impl Updates {
     pub fn new() -> Self {
         Updates {
-            status: "Updates: not checked".into(),
-            tooltip: "Updates: not checked".into(),
+            status: mark("Updates: not checked").into(),
+            tooltip: mark("Updates: not checked").into(),
             check: None,
             download: None,
             boxes: Vec::new(),
@@ -91,12 +92,12 @@ impl Updates {
     /// `check_for_app_updates`.
     pub fn check(&mut self, ctx: &egui::Context, interactive: bool) -> Vec<StatusMessage> {
         if self.check.is_some() {
-            return vec![("Update check is already running...".into(), 3000)];
+            return vec![(mark("Update check is already running...").into(), 3000)];
         }
-        self.set_status("Updates: checking...", "Checking GitHub releases for updates.");
+        self.set_status(mark("Updates: checking..."), mark("Checking GitHub releases for updates."));
         let job = Job::spawn(ctx, |_| updates::check_for_updates(crate::APP_VERSION).map_err(|e| e.to_string()));
         self.check = Some((job, interactive));
-        vec![("Checking for updates...".into(), 0)]
+        vec![(mark("Checking for updates...").into(), 0)]
     }
 
     /// `_on_update_check_finished`.
@@ -104,39 +105,46 @@ impl Updates {
         let keep = if interactive { 5000 } else { 0 };
         match result {
             Err(e) => {
-                let detail = if e.trim().is_empty() { "Unknown error.".to_owned() } else { e.trim().to_owned() };
-                self.set_status("Updates: check failed", &detail);
+                let detail = if e.trim().is_empty() { mark("Unknown error.").to_owned() } else { e.trim().to_owned() };
+                self.set_status(mark("Updates: check failed"), &detail);
                 if interactive {
                     self.boxes.push((
                         MessageBox::ok(
                             Icon::Warning,
                             "Update Check Failed",
-                            &format!("Could not check for updates.\n\n{detail}"),
+                            &text!("Could not check for updates.\n\n{error}", error = word(detail)),
                         ),
                         Pending::Plain,
                     ));
                 }
-                vec![("Update check failed.".into(), keep)]
+                vec![(mark("Update check failed.").into(), keep)]
             }
             Ok(r) if r.update_available => {
                 let latest = if r.latest_version.trim().is_empty() {
-                    "new version".to_owned()
+                    mark("new version").to_owned()
                 } else {
                     r.latest_version.trim().to_owned()
                 };
-                self.set_status(&format!("Updates: v{latest} available"), &format!("Update available: v{latest}"));
+                let latest = word(latest);
+                self.set_status(
+                    &text!("Updates: v{latest_version} available", latest_version = latest),
+                    &text!("Update available: v{latest_version}", latest_version = latest),
+                );
                 if interactive {
                     self.boxes.push((available_box(&r), Pending::Available(r)));
                 }
-                vec![(format!("Update available: v{latest}"), keep)]
+                vec![(text!("Update available: v{latest_version}", latest_version = latest), keep)]
             }
             Ok(_) => {
                 let v = crate::APP_VERSION;
-                self.set_status("Updates: up to date", &format!("You are already using the latest version (v{v})."));
+                self.set_status(
+                    mark("Updates: up to date"),
+                    &text!("You are already using the latest version (v{version}).", version = v),
+                );
                 if interactive {
                     self.boxes.push((up_to_date_box(), Pending::Plain));
                 }
-                vec![("You are already using the latest version.".into(), keep)]
+                vec![(mark("You are already using the latest version.").into(), keep)]
             }
         }
     }
@@ -160,7 +168,7 @@ impl Updates {
         }
         let name = updates::suggest_filename(&url, &r.latest_version, crate::APP_VERSION);
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Save Update Installer")
+            .set_title(tr("Save Update Installer"))
             .set_directory(super::default_download_dir())
             .set_file_name(&name)
             .add_filter(
@@ -187,7 +195,7 @@ impl Updates {
         });
         self.download = Some(DownloadDialog {
             job,
-            label: "Downloading update...".into(),
+            label: mark("Downloading update...").into(),
             progress: qt::Progress::busy(),
             size: egui::Vec2::ZERO,
         });
@@ -223,17 +231,18 @@ impl Updates {
                         format: "%p%".into(),
                     };
                     let pct = 100.0 * done_bytes as f64 / total as f64;
-                    d.label = format!(
-                        "Downloading update... {pct:.1}% ({} / {})",
-                        updates::format_bytes(done_bytes),
-                        updates::format_bytes(total)
+                    d.label = text!(
+                        "Downloading update... {percent:.1f}% ({done} / {total})",
+                        percent = format!("{pct:.1}"),
+                        done = updates::format_bytes(done_bytes),
+                        total = updates::format_bytes(total)
                     );
                 } else {
                     d.progress = qt::Progress::busy();
                     d.label = if done_bytes > 0 {
-                        format!("Downloading update... {}", updates::format_bytes(done_bytes))
+                        text!("Downloading update... {done}", done = updates::format_bytes(done_bytes))
                     } else {
-                        "Downloading update...".into()
+                        mark("Downloading update...").into()
                     };
                 }
             }
@@ -241,18 +250,18 @@ impl Updates {
                 self.download = None;
                 match result {
                     Ok(Download::Done(path)) => {
-                        out.push(("Update downloaded successfully.".into(), 5000));
+                        out.push((mark("Update downloaded successfully.").into(), 5000));
                         self.boxes.push((downloaded_box(&path), Pending::Downloaded(path)));
                     }
-                    Ok(Download::Cancelled) => out.push(("Update download cancelled.".into(), 5000)),
+                    Ok(Download::Cancelled) => out.push((mark("Update download cancelled.").into(), 5000)),
                     Err(e) => {
-                        out.push(("Update download failed.".into(), 5000));
-                        let msg = if e.trim().is_empty() { "Unknown error.".to_owned() } else { e };
+                        out.push((mark("Update download failed.").into(), 5000));
+                        let msg = if e.trim().is_empty() { mark("Unknown error.").to_owned() } else { e };
                         self.boxes.push((
                             MessageBox::ok(
                                 Icon::Critical,
                                 "Update Download Failed",
-                                &format!("Could not download the update.\n\n{msg}"),
+                                &text!("Could not download the update.\n\n{error}", error = word(msg)),
                             ),
                             Pending::Plain,
                         ));
@@ -278,7 +287,7 @@ impl Updates {
                             MessageBox::ok(
                                 Icon::Warning,
                                 "Open URL Failed",
-                                &format!("Could not open URL:\n{}", r.release_url.trim()),
+                                &text!("Could not open URL:\n{text}", text = r.release_url.trim()),
                             ),
                             Pending::Plain,
                         ));
@@ -290,7 +299,7 @@ impl Updates {
                             MessageBox::ok(
                                 Icon::Warning,
                                 "Open File Failed",
-                                &format!("Could not open file:\n{}", path.display()),
+                                &text!("Could not open file:\n{out_path}", out_path = path.display().to_string()),
                             ),
                             Pending::Plain,
                         ));
@@ -303,7 +312,7 @@ impl Updates {
                             MessageBox::ok(
                                 Icon::Warning,
                                 "Open Folder Failed",
-                                &format!("Could not open folder:\n{}", folder.display()),
+                                &text!("Could not open folder:\n{folder}", folder = folder.display().to_string()),
                             ),
                             Pending::Plain,
                         ));
@@ -318,17 +327,22 @@ impl Updates {
 
 /// `_show_update_available_dialog`.
 pub fn available_box(r: &UpdateCheck) -> MessageBox {
-    let mut lines =
-        vec![format!("Current version: v{}", r.current_version), format!("Latest version: v{}", r.latest_version)];
+    let mut lines = vec![
+        text!("Current version: v{current_version}", current_version = r.current_version),
+        text!("Latest version: v{latest_version}", latest_version = r.latest_version),
+    ];
     if !r.published_at.is_empty() {
-        lines.push(format!("Published: {}", r.published_at.chars().take(10).collect::<String>()));
+        lines.push(text!(
+            "Published: {published_at}",
+            published_at = r.published_at.chars().take(10).collect::<String>()
+        ));
     }
     let mut b = MessageBox::new(
         Icon::Information,
         "Update Available",
-        &format!("A newer version of {} is available.", crate::APP_NAME),
+        &text!("A newer version of {app} is available.", app = crate::APP_NAME),
     )
-    .informative(&lines.join("\n"));
+    .informative(&joined("\n", &lines));
     let notes = updates::release_notes_preview(&r.notes, 1400);
     if !notes.is_empty() {
         b = b.details(&notes);
@@ -344,16 +358,16 @@ pub fn up_to_date_box() -> MessageBox {
     MessageBox::ok(
         Icon::Information,
         "Up to Date",
-        &format!("You are using the latest version.\n\nCurrent: v{}", crate::APP_VERSION),
+        &text!("You are using the latest version.\n\nCurrent: v{version}", version = crate::APP_VERSION),
     )
 }
 
 /// `_on_update_download_finished`'s box.
 pub fn downloaded_box(path: &std::path::Path) -> MessageBox {
     MessageBox::new(Icon::Information, "Update Downloaded", "The update was downloaded successfully.")
-        .informative(&format!(
-            "Saved to:\n{}\n\nClose the app and run this installer/package to complete the update.",
-            path.display()
+        .informative(&text!(
+            "Saved to:\n{out_path}\n\nClose the app and run this installer/package to complete the update.",
+            out_path = path.display().to_string()
         ))
         .button("Open File", Role::Action)
         .button("Open Folder", Role::Action)
@@ -387,7 +401,7 @@ pub fn download_dialog_body(
 ) -> bool {
     let full = ui.max_rect();
     let (sp, mb, bar_h) = (3.0, 5.0, 22.0);
-    let cancel_w = widgets::text_width(ui, "Cancel", qt::FONT_PX, Weight::Regular).ceil() + 28.0;
+    let cancel_w = widgets::text_width(ui, tr("Cancel"), qt::FONT_PX, Weight::Regular).ceil() + 28.0;
     let cancel_h = 46.0;
     let cancel =
         Rect::from_min_size(pos2(full.right() - 11.0 - cancel_w, full.bottom() - mb - 41.0), vec2(cancel_w, cancel_h));
@@ -396,23 +410,23 @@ pub fn download_dialog_body(
     widgets::text_center(ui, label_rect.center(), label, qt::FONT_PX, Weight::Regular, p.text);
     let bar = Rect::from_min_size(pos2(full.left() + 11.0, full.top() + lh + sp), vec2(full.width() - 22.0, bar_h));
     qt::progress_bar(ui, bar, progress, p);
-    qt::button(ui, cancel, Id::new("update_download_cancel"), "Cancel", false, cancel_enabled, p).clicked()
+    qt::button(ui, cancel, Id::new("update_download_cancel"), tr("Cancel"), false, cancel_enabled, p).clicked()
 }
 
 fn download_dialog(ctx: &egui::Context, d: &mut DownloadDialog, p: &Palette) -> bool {
-    let want = progress_size(ctx, &d.label);
+    let want = progress_size(ctx, &shown(&d.label));
     let grow = d.size != egui::Vec2::ZERO && (want.x > d.size.x || want.y > d.size.y);
     let size = if d.size == egui::Vec2::ZERO { want } else { d.size.max(want) };
     d.size = size;
     let builder = egui::ViewportBuilder::default()
-        .with_title("Downloading Update")
+        .with_title(tr("Downloading Update"))
         .with_inner_size(size)
         .with_resizable(false)
         .with_minimize_button(false)
         .with_maximize_button(false)
         .with_always_on_top();
     let bg = p.page_bg;
-    let (label, progress, enabled) = (d.label.clone(), d.progress.clone(), !d.job.cancel_requested());
+    let (label, progress, enabled) = (shown(&d.label).into_owned(), d.progress.clone(), !d.job.cancel_requested());
     let mut cancel = false;
     ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("update_download"), builder, |ctx, _| {
         if ctx.input(|i| i.viewport().close_requested()) {

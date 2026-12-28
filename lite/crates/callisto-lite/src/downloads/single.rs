@@ -12,6 +12,7 @@ use super::batch::{DownloadBatch, pick_folder};
 use super::jobs::Job;
 use super::stations::{StationCombo, StationLoader, StationService};
 use super::{Retry, Shared, at, lay_out};
+use crate::i18n::{joined, mark, shown, text, tr, word};
 use crate::session::NoticeKind;
 use crate::ui::itemview::{self, Check, Event, Row, Style, ViewState};
 use crate::ui::qlayout::{BoxLayout, Container, Item, Layout, Policy, Size, WidgetSpec};
@@ -57,7 +58,7 @@ pub enum Progress {
 
 pub struct SingleTab {
     pub date: NaiveDate,
-    loader: StationLoader,
+    pub(crate) loader: StationLoader,
     combo: StationCombo,
     groups: Vec<Group>,
     view: ViewState,
@@ -122,7 +123,7 @@ impl SingleTab {
         let mut rows = Vec::new();
         let mut map = Vec::new();
         for (gi, g) in self.groups.iter().enumerate() {
-            let mut r = Row::new(vec![g.label.clone(), String::new()]).checked(g.state());
+            let mut r = Row::new(vec![shown(&g.label).into_owned(), String::new()]).checked(g.state());
             r.expanded = Some(g.expanded);
             r.selectable = false;
             rows.push(r);
@@ -154,22 +155,33 @@ impl SingleTab {
         let server = self.loader.source.label();
         let files = match result {
             Err(ListingError::Unreachable(m)) => {
-                sh.out.server_failed(format!("{server} FITS server is not responding.\n{m}"), Retry::SingleShow);
+                sh.out.server_failed(
+                    text!("{server} FITS server is not responding.\n{files}", server, files = word(&m)),
+                    Retry::SingleShow,
+                );
                 return sh.out.notice(
                     NoticeKind::Critical,
                     "Server Error",
-                    format!("{server} FITS server is not responding.\n\nDetails:\n{m}"),
+                    text!("{server} FITS server is not responding.\n\nDetails:\n{files}", server, files = word(&m)),
                 );
             }
             Err(ListingError::Http(m)) => {
                 sh.out.server_failed(
-                    format!("Could not load the {server} listing for the selected date.\n{m}"),
+                    text!(
+                        "Could not load the {server} listing for the selected date.\n{files}",
+                        server,
+                        files = word(&m),
+                    ),
                     Retry::SingleShow,
                 );
                 return sh.out.notice(
                     NoticeKind::Critical,
                     "Fetch Error",
-                    format!("Could not load the {server} listing for the selected date.\n\nDetails:\n{m}"),
+                    text!(
+                        "Could not load the {server} listing for the selected date.\n\nDetails:\n{files}",
+                        server,
+                        files = word(&m),
+                    ),
                 );
             }
             Ok(f) => f,
@@ -179,10 +191,10 @@ impl SingleTab {
             return sh.out.notice(
                 NoticeKind::Information,
                 "No Data Found",
-                format!("No FITS files were found on {server} for the selected station on that date."),
+                text!("No FITS files were found on {server} for the selected station on that date.", server),
             );
         }
-        self.status = format!("Found {} FITS file(s) on {server}.", valid.len());
+        self.status = text!("Found {count} FITS file(s) on {server}.", count = valid.len(), server);
         let mut parsed = Vec::new();
         let mut unparsed = Vec::new();
         for (name, url) in valid {
@@ -208,7 +220,11 @@ impl SingleTab {
         if !unparsed.is_empty() {
             unparsed.sort_by_key(|c| c.filename.to_lowercase());
             let n = unparsed.len();
-            let label = format!("Unparsed ({n} {})", if n == 1 { "file" } else { "files" });
+            let label = if n == 1 {
+                text!("Unparsed ({count} file)", count = n)
+            } else {
+                text!("Unparsed ({count} files)", count = n)
+            };
             self.groups.push(Group {
                 label,
                 expanded: true,
@@ -261,7 +277,7 @@ impl SingleTab {
                     Ok(res) => open_preview(res, self.loader.source, sh),
                     Err(m) => {
                         sh.out.server_failed(
-                            format!("{}: {}", self.loader.source.label(), m.trim()),
+                            joined(" ", [&format!("{}:", self.loader.source.label()), m.trim()]),
                             Retry::SinglePreview,
                         );
                         sh.out.notice(NoticeKind::Critical, "Preview Error", m)
@@ -284,32 +300,42 @@ impl SingleTab {
                 let failed = batch.failures.len();
                 let server = self.loader.source.label();
                 let mut details = vec![
-                    format!("Server: {server}"),
-                    format!("Files requested: {}", batch.total),
-                    format!("Saved: {} ({} reused from cache)", batch.total.saturating_sub(failed), batch.cached),
-                    format!("Failed: {failed}"),
+                    text!("Server: {server_label}", server_label = server),
+                    text!("Files requested: {download_total}", download_total = batch.total),
+                    text!(
+                        "Saved: {succeeded} ({download_cached} reused from cache)",
+                        succeeded = batch.total.saturating_sub(failed),
+                        download_cached = batch.cached,
+                    ),
+                    text!("Failed: {failed}", failed),
                 ];
                 if failed > 0 {
                     details.push(String::new());
-                    details.push("Failures:".into());
+                    details.push(mark("Failures:").into());
                     details.extend(
                         batch
                             .failures
                             .iter()
                             .take(8)
-                            .map(|(_, e)| if e.is_empty() { "Unknown error".to_owned() } else { e.clone() }),
+                            .map(|(_, e)| if e.is_empty() { mark("Unknown error").to_owned() } else { e.clone() }),
                     );
                     if failed > 8 {
                         details.push("...".into());
                     }
                     let reasons: Vec<String> = batch.failures.iter().take(8).map(|(_, e)| e.clone()).collect();
                     sh.out.server_failed(
-                        format!("{failed} of {} downloads from {server} failed.\n{}", batch.total, reasons.join("\n")),
+                        text!(
+                            "{failed} of {total} downloads from {server} failed.\n{details}",
+                            failed,
+                            total = batch.total,
+                            server,
+                            details = reasons.join("\n"),
+                        ),
                         Retry::SingleDownload,
                     );
-                    sh.out.notice(NoticeKind::Warning, "Download Finished", details.join("\n"));
+                    sh.out.notice(NoticeKind::Warning, "Download Finished", joined("\n", details));
                 } else {
-                    sh.out.notice(NoticeKind::Information, "Download Complete", details.join("\n"));
+                    sh.out.notice(NoticeKind::Information, "Download Complete", joined("\n", details));
                 }
             }
         }
@@ -317,11 +343,11 @@ impl SingleTab {
 
     fn layout(&self, ui: &Ui) -> Layout {
         let p_row = BoxLayout::h([0; 4], 8)
-            .widget(qt::label_spec(ui, "date_label", "Date:"))
+            .widget(qt::label_spec(ui, "date_label", tr("Date:")))
             .widget(qt::date_spec(ui, "date", "9999-12-31").min_width(140))
-            .widget(qt::label_spec(ui, "station_label", "Station:"))
+            .widget(qt::label_spec(ui, "station_label", tr("Station:")))
             .widget(qt::combo_len_spec("station", 22))
-            .widget(qt::button_spec(ui, "show", "Show Available FITS", true));
+            .widget(qt::button_spec(ui, "show", tr("Show Available FITS"), true));
         let params = BoxLayout::v([9; 4], 4).add(p_row.into_item()).widget(super::status_label(
             ui,
             "stations_status",
@@ -330,7 +356,7 @@ impl SingleTab {
         let files = BoxLayout::v([9; 4], 6).widget(qt::view_spec("tree"));
         let mut actions = BoxLayout::h([9; 4], 8);
         for (id, t) in ACTIONS {
-            actions = actions.widget(qt::button_spec(ui, id, t, false));
+            actions = actions.widget(qt::button_spec(ui, id, tr(t), false));
         }
         BoxLayout::v([2, 10, 2, 2], 8)
             .add(section("params", params))
@@ -344,11 +370,11 @@ impl SingleTab {
     pub fn show(&mut self, ui: &mut Ui, page: Rect, sh: &mut Shared) {
         let p = sh.p;
         let (g, o) = lay_out(&self.layout(ui), page);
-        qt::section_box(ui, at(&g, o, "params"), "Observation Parameters", p);
-        qt::section_box(ui, at(&g, o, "files"), "Available FITS Files (Whole Day, grouped by focus code)", p);
-        qt::section_box(ui, at(&g, o, "actions"), "Actions", p);
-        qt::label(ui, at(&g, o, "date_label"), "Date:", p.text);
-        qt::label(ui, at(&g, o, "station_label"), "Station:", p.text);
+        qt::section_box(ui, at(&g, o, "params"), tr("Observation Parameters"), p);
+        qt::section_box(ui, at(&g, o, "files"), tr("Available FITS Files (Whole Day, grouped by focus code)"), p);
+        qt::section_box(ui, at(&g, o, "actions"), tr("Actions"), p);
+        qt::label(ui, at(&g, o, "date_label"), tr("Date:"), p.text);
+        qt::label(ui, at(&g, o, "station_label"), tr("Station:"), p.text);
         if qt::date_edit(ui, at(&g, o, "date"), Id::new("single_date"), &mut self.date, true, p) {
             self.request_stations(sh.svc);
         }
@@ -366,7 +392,7 @@ impl SingleTab {
         }
         let status_rect = at(&g, o, "stations_status");
         if self.loader.retry {
-            if qt::status_with_link(ui, status_rect, Id::new("single_retry"), &self.loader.summary, "Retry", p)
+            if qt::status_with_link(ui, status_rect, Id::new("single_retry"), &self.loader.summary, tr("Retry"), p)
                 && let Some(e) = self.loader.reload(sh.svc)
             {
                 self.combo.apply(&e);
@@ -374,7 +400,8 @@ impl SingleTab {
         } else {
             qt::status(ui, status_rect, &self.loader.summary, p);
         }
-        if qt::button(ui, at(&g, o, "show"), Id::new("single_show"), "Show Available FITS", true, true, p).clicked() {
+        if qt::button(ui, at(&g, o, "show"), Id::new("single_show"), tr("Show Available FITS"), true, true, p).clicked()
+        {
             self.show_available(sh);
         }
 
@@ -391,7 +418,7 @@ impl SingleTab {
             ui,
             tree,
             Id::new("single_tree"),
-            &["File", "UTC Time"],
+            &[tr("File"), tr("UTC Time")],
             &[half, width - half],
             &rows,
             &visible,
@@ -423,7 +450,7 @@ impl SingleTab {
         let preview_idle = self.preview.is_none();
         let enabled = |id: &str| id != "preview" || preview_idle;
         for (id, text) in ACTIONS {
-            if qt::button(ui, at(&g, o, id), Id::new(("single", id)), text, false, enabled(id), p).clicked() {
+            if qt::button(ui, at(&g, o, id), Id::new(("single", id)), tr(text), false, enabled(id), p).clicked() {
                 self.action(id, sh);
             }
         }
@@ -453,17 +480,13 @@ impl SingleTab {
     pub(crate) fn show_available(&mut self, sh: &mut Shared) {
         let station = self.combo.text().trim().to_owned();
         if station.is_empty() {
-            return sh.out.notice(
-                NoticeKind::Information,
-                "No Station",
-                format!("No station is selected. {}", self.loader.summary).trim().to_owned(),
-            );
+            return sh.out.notice(NoticeKind::Information, "No Station", self.loader.no_station_text());
         }
         sh.out.clear_server_failure = true;
         self.groups.clear();
         self.progress = Some(qt::Progress::busy());
         let (date, source) = (self.date, self.loader.source);
-        self.status = format!("Searching {}...", source.label());
+        self.status = text!("Searching {server_label}...", server_label = source.label());
         self.fetch = Some(Job::spawn(&sh.ctx, move |r| {
             downloader::fetch_station_day(source, date, &station, |v, m| r.send((v, m)))
         }));
@@ -487,8 +510,11 @@ impl SingleTab {
                 let Some(dir) = pick_folder("Select Download Folder") else { return };
                 sh.out.clear_server_failure = true;
                 self.progress = Some(qt::Progress::range(selected.len() as i64));
-                self.status =
-                    format!("Downloading {} FITS file(s) from {}...", selected.len(), self.loader.source.label());
+                self.status = text!(
+                    "Downloading {count} FITS file(s) from {server_label}...",
+                    count = selected.len(),
+                    server_label = self.loader.source.label(),
+                );
                 self.downloads = Some(DownloadBatch::start(&sh.ctx, sh.cache_root, &selected, &dir));
             }
             "preview" => {
@@ -526,12 +552,12 @@ impl SingleTab {
 }
 
 const ACTIONS: [(&str, &str); 6] = [
-    ("select_all", "Select All"),
-    ("deselect_all", "Deselect All"),
-    ("download", "Download Selected"),
-    ("preview", "Preview Selected"),
-    ("compare", "Compare"),
-    ("import", "Import"),
+    ("select_all", mark("Select All")),
+    ("deselect_all", mark("Deselect All")),
+    ("download", mark("Download Selected")),
+    ("preview", mark("Preview Selected")),
+    ("compare", mark("Compare")),
+    ("import", mark("Import")),
 ];
 
 /// `PreviewPrepareWorker.run`.
@@ -546,7 +572,12 @@ fn prepare_preview(
     let mut cached_count = 0;
     r.send(Progress::Max(n));
     for (i, c) in candidates.iter().enumerate() {
-        r.send(Progress::Text(format!("Preparing {} ({}/{n})...", c.filename, i + 1)));
+        r.send(Progress::Text(text!(
+            "Preparing {filename} ({index}/{count})...",
+            filename = &c.filename,
+            index = i + 1,
+            count = n
+        )));
         match cache::fetch_cached(root, &c.url, &c.filename, |_, _| {}) {
             Ok((path, was_cached)) => {
                 cached_count += usize::from(was_cached);
@@ -558,13 +589,13 @@ fn prepare_preview(
     }
     let first8 = |e: &[String]| e.iter().take(8).cloned().collect::<Vec<_>>().join("\n");
     if local.is_empty() {
-        return Err(format!("None of the selected files could be prepared.\n\n{}", first8(&errors)));
+        return Err(text!("None of the selected files could be prepared.\n\n{details}", details = first8(&errors)));
     }
-    r.send(Progress::Text("Building preview...".into()));
+    r.send(Progress::Text(mark("Building preview...").into()));
     let (panels, panel_errors) = downloader::build_preview_panels(&local);
     errors.extend(panel_errors);
     if panels.is_empty() {
-        return Err(format!("No preview could be produced.\n\n{}", first8(&errors)));
+        return Err(text!("No preview could be produced.\n\n{details}", details = first8(&errors)));
     }
     cache::enforce_cache_limit(root, cache::DEFAULT_MAX_CACHE_BYTES);
     Ok(PreviewResult { panels, errors, cached_count, total: n })
@@ -575,7 +606,7 @@ fn prepare_preview(
 pub fn open_preview(res: PreviewResult, source: Source, sh: &mut Shared) {
     if res.panels.is_empty() {
         let text = if res.errors.is_empty() {
-            "No preview available.".to_owned()
+            mark("No preview available.").to_owned()
         } else {
             res.errors.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
         };
@@ -587,9 +618,9 @@ pub fn open_preview(res: PreviewResult, source: Source, sh: &mut Shared) {
         sh.out.notice(
             NoticeKind::Warning,
             "Preview Warnings",
-            format!(
-                "Some files could not be previewed:\n\n{}",
-                errors.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+            text!(
+                "Some files could not be previewed:\n\n{files}",
+                files = errors.iter().take(8).cloned().collect::<Vec<_>>().join("\n"),
             ),
         );
     }

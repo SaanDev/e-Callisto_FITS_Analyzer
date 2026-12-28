@@ -4,6 +4,7 @@
 use egui::{Id, Ui};
 
 use crate::fonts::Weight;
+use crate::i18n::{mark, tr};
 use crate::theme::Palette;
 use crate::ui::message_box::{Icon, MessageBox};
 use crate::ui::qlayout::{BoxLayout, Item, Layout, Policy, Size, WidgetSpec};
@@ -29,7 +30,9 @@ pub const CITATION_BIBTEX: &str = "@article{liyanage2026ecallistofitsanalyzersof
       url={https://doi.org/10.1093/rasti/rzag056},
 }";
 
-const INTRO: &str = "If you use this software for research, please cite the paper below. You can copy either the formatted citation or the BibTeX entry.";
+const INTRO: &str = mark(
+    "If you use this software for research, please cite the paper below. You can copy either the formatted citation or the BibTeX entry.",
+);
 
 pub struct CitationDialog {
     citation: String,
@@ -56,11 +59,11 @@ impl CitationDialog {
 
     fn layout(ui: &Ui, width: i32) -> Layout {
         let buttons = BoxLayout::h([0; 4], 10)
-            .widget(qt::button_spec(ui, "copy_citation", "Copy Citation", false))
-            .widget(qt::button_spec(ui, "copy_bibtex", "Copy BibTeX", false))
+            .widget(qt::button_spec(ui, "copy_citation", tr("Copy Citation"), false))
+            .widget(qt::button_spec(ui, "copy_bibtex", tr("Copy BibTeX"), false))
             .stretch(1)
-            .widget(qt::button_spec(ui, "close", "Close", false));
-        let intro_lines = qt::wrap_lines(ui.ctx(), INTRO, (width - 28) as f32, Weight::Regular).len() as i32;
+            .widget(qt::button_spec(ui, "close", tr("Close"), false));
+        let intro_lines = qt::wrap_lines(ui.ctx(), tr(INTRO), (width - 28) as f32, Weight::Regular).len() as i32;
         BoxLayout::v([14; 4], 10)
             .widget(WidgetSpec::new(
                 "intro",
@@ -68,9 +71,9 @@ impl CitationDialog {
                 Policy::Preferred,
                 Policy::Preferred,
             ))
-            .widget(qt::label_spec(ui, "citation_label", "Citation"))
+            .widget(qt::label_spec(ui, "citation_label", tr("Citation")))
             .widget(qt::view_spec("citation"))
-            .widget(qt::label_spec(ui, "bibtex_label", "BibTeX"))
+            .widget(qt::label_spec(ui, "bibtex_label", tr("BibTeX")))
             .add_stretched(Item::Widget(qt::view_spec("bibtex")), 1)
             .add(buttons.into_item())
             .into()
@@ -87,30 +90,31 @@ impl CitationDialog {
         let g = Self::layout(ui, w).layout_window(Size::new(w, h));
         let rect = |id: &str| g.rect(id).to_egui(r.min);
         let intro = rect("intro");
-        let lines = qt::wrap_lines(ui.ctx(), INTRO, intro.width(), Weight::Regular);
+        let lines = qt::wrap_lines(ui.ctx(), tr(INTRO), intro.width(), Weight::Regular);
         for (k, l) in lines.iter().enumerate() {
             let cy = intro.top() + k as f32 * qt::LINE + qt::LINE / 2.0;
             widgets::text_left(ui, intro.left(), cy, l, qt::FONT_PX, Weight::Regular, p.text);
         }
-        qt::label(ui, rect("citation_label"), "Citation", p.text);
-        qt::label(ui, rect("bibtex_label"), "BibTeX", p.text);
+        qt::label(ui, rect("citation_label"), tr("Citation"), p.text);
+        qt::label(ui, rect("bibtex_label"), tr("BibTeX"), p.text);
         let citation_id = Id::new("cite_citation");
         if std::mem::take(&mut self.first_frame) {
             ui.memory_mut(|m| m.request_focus(citation_id));
         }
         qt::plain_text_edit(ui, rect("citation"), citation_id, &mut self.citation, "", true, p);
         qt::plain_text_edit(ui, rect("bibtex"), Id::new("cite_bibtex"), &mut self.bibtex, "", true, p);
-        if qt::button(ui, rect("copy_citation"), Id::new("cite_copy_citation"), "Copy Citation", false, true, p)
+        if qt::button(ui, rect("copy_citation"), Id::new("cite_copy_citation"), tr("Copy Citation"), false, true, p)
             .clicked()
         {
             ui.ctx().copy_text(self.citation.clone());
             self.copied = Some(MessageBox::ok(Icon::Information, "Copied", "Citation text copied to clipboard."));
         }
-        if qt::button(ui, rect("copy_bibtex"), Id::new("cite_copy_bibtex"), "Copy BibTeX", false, true, p).clicked() {
+        if qt::button(ui, rect("copy_bibtex"), Id::new("cite_copy_bibtex"), tr("Copy BibTeX"), false, true, p).clicked()
+        {
             ui.ctx().copy_text(self.bibtex.clone());
             self.copied = Some(MessageBox::ok(Icon::Information, "Copied", "BibTeX entry copied to clipboard."));
         }
-        let close = qt::button(ui, rect("close"), Id::new("cite_close"), "Close", false, true, p).clicked();
+        let close = qt::button(ui, rect("close"), Id::new("cite_close"), tr("Close"), false, true, p).clicked();
         let escape = self.copied.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         !(close || escape)
     }
@@ -118,7 +122,7 @@ impl CitationDialog {
     /// The dialog in its own window; false once closed.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> bool {
         let builder = egui::ViewportBuilder::default()
-            .with_title("Cite this Software")
+            .with_title(tr("Cite this Software"))
             .with_inner_size(egui::vec2(760.0, 560.0))
             .with_min_inner_size(egui::vec2(299.0, 400.0));
         let bg = p.page_bg;

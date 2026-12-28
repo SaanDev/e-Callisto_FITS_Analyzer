@@ -365,6 +365,27 @@ BACKEND_MESSAGES = (
     QT_TRANSLATE_NOOP("", "Area ≥ {level}"),
     QT_TRANSLATE_NOOP("", "{area} Mm² off-limb"),
     QT_TRANSLATE_NOOP("", "GOES-{number}: {progress}"),
+    # Import from Image
+    QT_TRANSLATE_NOOP("", "The image is too large ({width} x {height} pixels)."),
+    QT_TRANSLATE_NOOP("", "The image could not be read: {error}"),
+    QT_TRANSLATE_NOOP("", "The image is too small to hold a spectrum."),
+    QT_TRANSLATE_NOOP("", "An axis needs two points at different places."),
+    QT_TRANSLATE_NOOP("", "A logarithmic axis needs values above zero."),
+    QT_TRANSLATE_NOOP("", "The points of an axis need different values."),
+    QT_TRANSLATE_NOOP("", "The values must rise or fall steadily along the axis."),
+    QT_TRANSLATE_NOOP("", "Give the time as HH:MM or HH:MM:SS."),
+    QT_TRANSLATE_NOOP("", "The colour bar is too small."),
+    QT_TRANSLATE_NOOP("", "This image has no palette. Choose another colour scale."),
+    QT_TRANSLATE_NOOP("", "The colour scale needs at least two colours."),
+    QT_TRANSLATE_NOOP("", "Mark the plot area first."),
+    QT_TRANSLATE_NOOP("", "Time must increase from left to right."),
+    QT_TRANSLATE_NOOP("", "The plot area is too small."),
+    QT_TRANSLATE_NOOP("", "The frequency axis reaches zero or below. Check its values and the plot area."),
+    QT_TRANSLATE_NOOP("", "Files made from an image cannot be combined with files from a receiver."),
+    QT_TRANSLATE_NOOP("", "These images have different intensity scales, so their files cannot be combined."),
+    QT_TRANSLATE_NOOP(
+        "", "This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it."
+    ),
 )
 
 #: Fit results: a heading, then notes joined with semicolons.

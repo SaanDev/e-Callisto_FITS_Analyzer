@@ -12,7 +12,8 @@ use super::single::section;
 use super::stations::{LoaderEvent, StationLoader, StationService};
 use super::{Retry, Shared, at, lay_out};
 
-const READY_STATUS: &str = "Select stations and a UTC event time window.";
+const READY_STATUS: &str = mark("Select stations and a UTC event time window.");
+use crate::i18n::{joined, mark, text, tr, word};
 use crate::session::NoticeKind;
 use crate::ui::itemview::{self, Check, Event, Row, Style, ViewState};
 use crate::ui::qlayout::{BoxLayout, Container, GridLayout, Item, Layout, Policy, Size, WidgetSpec};
@@ -94,12 +95,13 @@ impl EventTab {
     pub fn request_stations(&mut self, svc: &StationService) {
         let days = match downloader::utc_archive_dates_for_window(self.start, self.stop) {
             Ok(d) => d,
-            Err(_) => return self.clear_days("Stop time is before start time."),
+            Err(_) => return self.clear_days(mark("Stop time is before start time.")),
         };
         if days.len() > MAX_EVENT_STATION_DAYS {
-            return self.clear_days(&format!(
-                "The window spans {} UTC days. Narrow it to {MAX_EVENT_STATION_DAYS} days or fewer to list its stations.",
-                days.len()
+            return self.clear_days(&text!(
+                "The window spans {count} UTC days. Narrow it to {max_event_station_days} days or fewer to list its stations.",
+                count = days.len(),
+                max_event_station_days = MAX_EVENT_STATION_DAYS,
             ));
         }
         if self.station_days.as_ref() != Some(&days) {
@@ -171,32 +173,29 @@ impl EventTab {
                 // `finish_event_download`.
                 let ok = batch.success_paths.len();
                 let failed = batch.failures.len();
-                let mut status = format!(
-                    "Downloaded {ok} of {} selected FITS file(s) from {}.",
-                    batch.total,
-                    self.loader.source.label()
+                let mut status = text!(
+                    "Downloaded {count} of {total} selected FITS file(s) from {server}.",
+                    count = ok,
+                    total = batch.total,
+                    server = self.loader.source.label(),
                 );
                 if failed > 0 {
-                    status.push_str(&format!(" {failed} failed."));
+                    status = joined(" ", [status, text!("{count} failed.", count = failed)]);
                     sh.out.server_failed(status.clone(), Retry::EventDownload);
                 }
                 self.status = status.clone();
                 let mut details = vec![status];
                 if failed > 0 {
                     details.push(String::new());
-                    details.push("Failures:".into());
-                    details.extend(
-                        batch
-                            .failures
-                            .iter()
-                            .take(8)
-                            .map(|(f, e)| format!("{f}: {}", if e.is_empty() { "download failed" } else { e })),
-                    );
+                    details.push(mark("Failures:").into());
+                    details.extend(batch.failures.iter().take(8).map(|(f, e)| {
+                        joined(" ", [format!("{f}:").as_str(), if e.is_empty() { mark("download failed") } else { e }])
+                    }));
                     if failed > 8 {
                         details.push("...".into());
                     }
                 }
-                sh.out.notice(NoticeKind::Information, "Download Complete", details.join("\n"));
+                sh.out.notice(NoticeKind::Information, "Download Complete", joined("\n", details));
             }
         }
     }
@@ -215,23 +214,24 @@ impl EventTab {
         self.results = res.candidates.iter().map(|c| (c.clone(), true)).collect();
         self.results_view = ViewState::default();
         let server = self.loader.source.label();
-        let mut status = if res.candidates.is_empty() {
-            format!("No matching FITS files were found on {server} for the selected stations and time window.")
+        let mut status = vec![if res.candidates.is_empty() {
+            text!(
+                "No matching FITS files were found on {server_label} for the selected stations and time window.",
+                server_label = server,
+            )
         } else {
-            format!("Found {} matching FITS file(s) on {server}.", res.candidates.len())
-        };
+            text!("Found {count} matching FITS file(s) on {server}.", count = res.candidates.len(), server)
+        }];
         if !res.missing_stations.is_empty() {
-            let shown = res.missing_stations.iter().take(8).cloned().collect::<Vec<_>>().join(", ");
+            let listed = res.missing_stations.iter().take(8).cloned().collect::<Vec<_>>().join(", ");
             let more = if res.missing_stations.len() > 8 { "..." } else { "" };
-            status.push_str(&format!(" No matches for: {shown}{more}."));
+            status.push(text!("No matches for: {stations}.", stations = format!("{listed}{more}")));
         }
         if !res.warnings.is_empty() {
-            status.push_str(&format!(
-                " Warnings: {}",
-                res.warnings.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
-            ));
+            let warnings = word(joined("; ", res.warnings.iter().take(3)));
+            status.push(text!("Warnings: {warnings}", warnings));
         }
-        self.status = status;
+        self.status = joined(" ", status);
     }
 
     fn layout(&self, ui: &Ui) -> Layout {
@@ -241,8 +241,8 @@ impl EventTab {
             .widget(qt::view_spec("station_list").min_height(260))
             .add(
                 BoxLayout::h([0; 4], 8)
-                    .widget(qt::button_spec(ui, "st_all", "Select All", false))
-                    .widget(qt::button_spec(ui, "st_clear", "Clear", false))
+                    .widget(qt::button_spec(ui, "st_all", tr("Select All"), false))
+                    .widget(qt::button_spec(ui, "st_clear", tr("Clear"), false))
                     .into_item(),
             );
         let station_group = Item::Container(Container {
@@ -252,19 +252,19 @@ impl EventTab {
             margins: [11, 23, 11, 11],
             layout: Box::new(stations.into()),
         });
-        let start_label = qt::label_spec(ui, "start_label", "Start (UTC):");
-        let stop_label = qt::label_spec(ui, "stop_label", "Stop (UTC):");
+        let start_label = qt::label_spec(ui, "start_label", tr("Start (UTC):"));
+        let stop_label = qt::label_spec(ui, "stop_label", tr("Stop (UTC):"));
         let window = GridLayout::new([9; 4], 8, 8)
             .column_stretch(1, 1)
             .widget(start_label, 0, 0)
             .widget(qt::date_spec(ui, "start", "9999-12-31 23:59:59").min_width(190), 0, 1)
             .widget(stop_label, 1, 0)
             .widget(qt::date_spec(ui, "stop", "9999-12-31 23:59:59").min_width(190), 1, 1)
-            .widget_span(qt::button_spec(ui, "search", "Search Matching FITS", true), 0, 2, 2, 1);
+            .widget_span(qt::button_spec(ui, "search", tr("Search Matching FITS"), true), 0, 2, 2, 1);
         let results = BoxLayout::v([10, 12, 10, 10], 6).widget(qt::view_spec("table"));
         let mut actions = BoxLayout::h([9; 4], 8);
         for (id, text, primary) in ACTIONS {
-            actions = actions.widget(qt::button_spec(ui, id, text, primary));
+            actions = actions.widget(qt::button_spec(ui, id, tr(text), primary));
         }
         let actions = actions.stretch(1);
         let right = BoxLayout::v([0; 4], 8)
@@ -285,15 +285,23 @@ impl EventTab {
     pub fn show(&mut self, ui: &mut Ui, page: Rect, sh: &mut Shared) {
         let p = sh.p;
         let (g, o) = lay_out(&self.layout(ui), page);
-        qt::section_box(ui, at(&g, o, "stations"), "Stations", p);
-        qt::section_box(ui, at(&g, o, "window"), "Event Window", p);
-        qt::section_box(ui, at(&g, o, "results"), "Matching FITS Files", p);
-        qt::section_box(ui, at(&g, o, "actions"), "Actions", p);
+        qt::section_box(ui, at(&g, o, "stations"), tr("Stations"), p);
+        qt::section_box(ui, at(&g, o, "window"), tr("Event Window"), p);
+        qt::section_box(ui, at(&g, o, "results"), tr("Matching FITS Files"), p);
+        qt::section_box(ui, at(&g, o, "actions"), tr("Actions"), p);
 
-        qt::line_edit(ui, at(&g, o, "filter"), Id::new("event_filter"), &mut self.filter, "Filter stations", true, p);
+        qt::line_edit(
+            ui,
+            at(&g, o, "filter"),
+            Id::new("event_filter"),
+            &mut self.filter,
+            tr("Filter stations"),
+            true,
+            p,
+        );
         let status_rect = at(&g, o, "stations_status");
         if self.loader.retry {
-            if qt::status_with_link(ui, status_rect, Id::new("event_retry"), &self.loader.summary, "Retry", p)
+            if qt::status_with_link(ui, status_rect, Id::new("event_retry"), &self.loader.summary, tr("Retry"), p)
                 && let Some(e) = self.loader.reload(sh.svc)
             {
                 self.apply(e);
@@ -330,21 +338,21 @@ impl EventTab {
                 }
             }
         }
-        if qt::button(ui, at(&g, o, "st_all"), Id::new("event_st_all"), "Select All", false, true, p).clicked() {
+        if qt::button(ui, at(&g, o, "st_all"), Id::new("event_st_all"), tr("Select All"), false, true, p).clicked() {
             for i in self.visible_stations() {
                 self.stations[i].1 = true;
                 self.checked_keys.insert(station_key(&self.stations[i].0));
             }
         }
-        if qt::button(ui, at(&g, o, "st_clear"), Id::new("event_st_clear"), "Clear", false, true, p).clicked() {
+        if qt::button(ui, at(&g, o, "st_clear"), Id::new("event_st_clear"), tr("Clear"), false, true, p).clicked() {
             for s in &mut self.stations {
                 s.1 = false;
             }
             self.checked_keys.clear();
         }
 
-        qt::label(ui, at(&g, o, "start_label"), "Start (UTC):", p.text);
-        qt::label(ui, at(&g, o, "stop_label"), "Stop (UTC):", p.text);
+        qt::label(ui, at(&g, o, "start_label"), tr("Start (UTC):"), p.text);
+        qt::label(ui, at(&g, o, "stop_label"), tr("Stop (UTC):"), p.text);
         let mut changed = qt::datetime_edit(
             ui,
             at(&g, o, "start"),
@@ -370,7 +378,7 @@ impl EventTab {
             ui,
             at(&g, o, "search"),
             Id::new("event_search"),
-            "Search Matching FITS",
+            tr("Search Matching FITS"),
             true,
             self.search.is_none() && self.downloads.is_none(),
             p,
@@ -399,7 +407,7 @@ impl EventTab {
                 r
             })
             .collect();
-        let headers = ["", "Station", "UTC Time", "Filename", "Receiver"];
+        let headers = ["", tr("Station"), tr("UTC Time"), tr("Filename"), tr("Receiver")];
         let col = |i: usize, check: bool| {
             itemview::content_width(ui, headers[i], rows.iter().map(|r| r.cells[i].clone()), check, false)
         };
@@ -428,7 +436,7 @@ impl EventTab {
         let has = !self.results.is_empty();
         for (id, text, primary) in ACTIONS {
             let enabled = has && (id != "download" || self.downloads.is_none());
-            if qt::button(ui, at(&g, o, id), Id::new(("event", id)), text, primary, enabled, p).clicked() {
+            if qt::button(ui, at(&g, o, id), Id::new(("event", id)), tr(text), primary, enabled, p).clicked() {
                 self.action(id, sh);
             }
         }
@@ -473,7 +481,7 @@ impl EventTab {
         sh.out.clear_server_failure = true;
         self.results.clear();
         let source = self.loader.source;
-        self.status = format!("Searching {} listings...", source.label());
+        self.status = text!("Searching {server_label} listings...", server_label = source.label());
         self.progress = Some(qt::Progress::busy());
         let (start, stop) = (self.start, self.stop);
         self.search = Some(Job::spawn(&sh.ctx, move |r| {
@@ -510,7 +518,10 @@ impl EventTab {
                 let Some(dir) = pick_folder("Select Download Folder") else { return };
                 sh.out.clear_server_failure = true;
                 self.progress = Some(qt::Progress::range(sel.len() as i64));
-                self.status = format!("Downloading selected event FITS files from {}...", self.loader.source.label());
+                self.status = text!(
+                    "Downloading selected event FITS files from {server_label}...",
+                    server_label = self.loader.source.label(),
+                );
                 self.downloads = Some(DownloadBatch::start(&sh.ctx, sh.cache_root, &sel, &dir));
             }
             _ => {}
@@ -519,11 +530,11 @@ impl EventTab {
 }
 
 const ACTIONS: [(&str, &str, bool); 5] = [
-    ("res_all", "Select All", false),
-    ("res_clear", "Clear Selection", false),
-    ("download", "Download Selected", true),
-    ("import", "Import", false),
-    ("compare", "Compare", false),
+    ("res_all", mark("Select All"), false),
+    ("res_clear", mark("Clear Selection"), false),
+    ("download", mark("Download Selected"), true),
+    ("import", mark("Import"), false),
+    ("compare", mark("Compare"), false),
 ];
 
 use chrono::Timelike;

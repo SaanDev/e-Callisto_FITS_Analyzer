@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 use callisto_core::analysis::session::AnalysisSession;
 use egui::{Id, Rect, Ui, pos2, vec2};
 
+use crate::i18n::text;
 use crate::menus::{Command, Item, Menu, WindowAction};
 use crate::session::{Notice, Session};
 use crate::theme::Palette;
@@ -189,7 +190,10 @@ impl AnalysisWindows {
         if auto_outlier_mode {
             let removed = candidate.ui.auto_removed_count;
             if removed > 0 {
-                s.show_message(format!("Auto-cleaned isolated burst maxima: removed {removed} outlier columns."), 4500);
+                s.show_message(
+                    text!("Auto-cleaned isolated burst maxima: removed {removed} outlier columns.", removed),
+                    4500,
+                );
             } else {
                 s.show_message("Auto-cleaned isolated burst maxima.", 3000);
             }

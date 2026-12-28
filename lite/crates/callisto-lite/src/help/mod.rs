@@ -8,6 +8,7 @@ pub mod updates;
 
 use std::path::PathBuf;
 
+use crate::i18n::{text, word};
 use crate::ui::message_box::{Icon, MessageBox};
 
 /// `_default_download_dir` / `_bug_report_default_dir`: the Downloads
@@ -24,9 +25,12 @@ pub fn about_box() -> MessageBox {
     let website = crate::APP_WEBSITE.trim_end_matches('/');
     MessageBox::ok(
         Icon::App,
-        &format!("About {name}"),
-        &format!(
-            "{name} version {version}.\n\nDeveloped by Sahan S Liyanage\n\nAstronomical and Space Science Unit\nUniversity of Colombo, Sri Lanka\n\nWebsite: {website}\n\n2026©Copyright, All Rights Reserved."
+        &text!("About {app}", app = name),
+        &text!(
+            "{name} version {version}.\n\nDeveloped by Sahan S Liyanage\n\nAstronomical and Space Science Unit\nUniversity of Colombo, Sri Lanka\n\nWebsite: {website}\n\n2026©Copyright, All Rights Reserved.",
+            name,
+            version,
+            website
         ),
     )
 }
@@ -38,7 +42,11 @@ pub fn open_website() -> Option<MessageBox> {
         MessageBox::ok(
             Icon::Warning,
             "Open URL Failed",
-            &format!("Could not open the website automatically.\n\nURL:\n{url}\n\n{e}"),
+            &text!(
+                "Could not open the website automatically.\n\nURL:\n{url}\n\n{error}",
+                url,
+                error = word(e.to_string())
+            ),
         )
     })
 }
@@ -51,7 +59,11 @@ pub fn open_donate_page() -> Option<MessageBox> {
         MessageBox::ok(
             Icon::Warning,
             "Open URL Failed",
-            &format!("Could not open the donation page automatically.\n\nURL:\n{url}\n\n{e}"),
+            &text!(
+                "Could not open the donation page automatically.\n\nURL:\n{app_sponsor_url}\n\n{error}",
+                app_sponsor_url = url,
+                error = word(e.to_string())
+            ),
         )
     })
 }

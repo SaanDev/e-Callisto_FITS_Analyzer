@@ -31,7 +31,12 @@ pub fn recommend_bitpix(data: &[f32]) -> i32 {
 
 /// `_cast_data_for_bitpix`: non-finite values to 0, rounded half to even,
 /// clipped to the type; big-endian bytes, and the data's min and max.
+/// -32 keeps the values as they are, for spectra read from an image.
 pub fn cast_for_bitpix(data: &[f32], bitpix: i32) -> Result<(Vec<u8>, f64, f64)> {
+    if bitpix == -32 {
+        let (min, max) = super::frequency_axis::finite_data_limits(data).unwrap_or((0.0, 0.0));
+        return Ok((data.iter().flat_map(|v| v.to_be_bytes()).collect(), min, max));
+    }
     let (lo, hi) = match bitpix {
         8 => (0.0, 255.0),
         16 => (i16::MIN as f64, i16::MAX as f64),
@@ -201,6 +206,10 @@ pub fn export_fits_bytes(e: &FitsExport) -> Result<Vec<u8>> {
     // `_sanitize_primary_header_for_export`.
     let structural = ["SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "EXTEND", "BSCALE", "BZERO", "BLANK"];
     hdr.cards.retain(|c| c.value.is_none() || !structural.iter().any(|k| c.key.eq_ignore_ascii_case(k)));
+    if e.plot_type != "Raw" {
+        // `forget_clipping`: the end of an image's colour scale means nothing for processed values.
+        hdr.cards.retain(|c| !["IMGMAX", "IMGSPAN"].contains(&c.key.trim()));
+    }
     header_history(&mut hdr, "Exported by e-CALLISTO FITS Analyzer");
     header_history(&mut hdr, &format!("Export plot type: {}", e.plot_type));
     header_history(&mut hdr, &format!("Units shown: {}", e.unit_label));

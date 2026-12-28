@@ -67,6 +67,9 @@ from src.backend.radio.multi_station_comparison import (
     export_comparison_grid,
     load_comparison_dataset,
     normalize_comparison_noise_settings,
+    comparison_intensity_label,
+    comparison_unit,
+    has_image_source,
     render_comparison_figure,
     seconds_of_day_range_to_unwrapped,
     shared_extent,
@@ -1126,10 +1129,10 @@ class MultiStationComparisonDialog(QDialog):
         self._update_noise_value_labels(float(settings.clip_low), float(settings.clip_high))
 
     def _update_noise_value_labels(self, low: float, high: float) -> None:
-        self.noise_low_value_label.setText(tr("{low:.2f} Digits").format(low=float(low)))
-        self.noise_high_value_label.setText(tr("{high:.2f} Digits").format(high=float(high)))
-        use_db = bool(self.units_combo.currentData())
-        if use_db:
+        unit = self._linear_unit_text()
+        self.noise_low_value_label.setText(f"{float(low):.2f} {unit}")
+        self.noise_high_value_label.setText(f"{float(high):.2f} {unit}")
+        if self._shows_db():
             cold = float(low)
             low_db = (float(low) - cold) * DEFAULT_DB_SCALE
             high_db = (float(high) - cold) * DEFAULT_DB_SCALE
@@ -1137,13 +1140,15 @@ class MultiStationComparisonDialog(QDialog):
             self.noise_high_sub_value_label.setText(f"{high_db:.2f} dB")
             self.noise_low_sub_value_label.setVisible(True)
             self.noise_high_sub_value_label.setVisible(True)
-            tooltip = tr("Primary readout shows the clipping threshold in Digits; secondary line shows the display value in dB.")
+            tooltip = tr(
+                "Primary readout shows the clipping threshold in {unit}; secondary line shows the display value in dB."
+            ).format(unit=unit)
         else:
             self.noise_low_sub_value_label.clear()
             self.noise_high_sub_value_label.clear()
             self.noise_low_sub_value_label.setVisible(False)
             self.noise_high_sub_value_label.setVisible(False)
-            tooltip = tr("Clipping threshold in Digits.")
+            tooltip = tr("Clipping threshold in {unit}").format(unit=unit)
         self.noise_low_value_label.setToolTip(tooltip)
         self.noise_high_value_label.setToolTip(tooltip)
         self.noise_low_sub_value_label.setToolTip(tooltip)
@@ -1322,9 +1327,40 @@ class MultiStationComparisonDialog(QDialog):
             self._colormap_sync_guard = False
         self.schedule_redraw(immediate=True)
 
+    def _shows_db(self) -> bool:
+        """dB belongs to a receiver, so a file read from an image rules it out."""
+        return bool(self.units_combo.currentData()) and not has_image_source(self._active_datasets())
+
+    def _linear_unit_text(self) -> str:
+        """The unit of the files in the language of the window."""
+        unit = comparison_unit(self._active_datasets(), None)
+        return {
+            "Digits": tr("Digits"),
+            "Counts": tr("Counts"),
+            "Relative": tr("Relative"),
+            "mixed units": tr("mixed units"),
+        }.get(unit, unit)
+
+    def _sync_units(self) -> None:
+        """Name the unit of the files, and offer dB only where it means something."""
+        image = has_image_source(self._active_datasets())
+        self.units_combo.setItemText(0, self._linear_unit_text())
+        entry = self.units_combo.model().item(1)
+        entry.setEnabled(not image)
+        if image and self.units_combo.currentIndex() == 1:
+            self.units_combo.setCurrentIndex(0)
+        self.units_combo.setToolTip(
+            tr("dB is off because a file was read from an image. The conversion belongs to a receiver.") if image else ""
+        )
+        settings = self._noise_settings_for_key(self._current_noise_target_key())
+        self._update_noise_value_labels(settings.clip_low, settings.clip_high)
+
+    def language_changed(self) -> None:
+        self._sync_units()
+
     def _visual_payload(self) -> dict:
         return {
-            "use_db": bool(self.units_combo.currentData()),
+            "use_db": self._shows_db(),
             "use_utc": self.current_alignment_mode() == TIME_ALIGNMENT_UT,
             "noise_clip_low": float(self.manual_low_spin.value()),
             "noise_clip_high": float(self.manual_high_spin.value()),
@@ -1352,6 +1388,7 @@ class MultiStationComparisonDialog(QDialog):
 
     def _sync_actions(self) -> None:
         has_files = bool(self._datasets)
+        self._sync_units()
         self.remove_btn.setEnabled(has_files)
         self.clear_btn.setEnabled(has_files)
         self.set_range_btn.setEnabled(has_files)
@@ -1534,7 +1571,7 @@ class MultiStationComparisonDialog(QDialog):
                 if x_overlap <= 0.0 or y_overlap <= 0.0:
                     all_warnings.append(tr("{label}: no data inside the locked display range.").format(label=payload.dataset.label))
         x_label = "Time [UT]" if effective_mode == TIME_ALIGNMENT_UT else "Time [s]"
-        unit_label = "Intensity [dB]" if bool(visual.get("use_db", False)) else "Intensity [Digits]"
+        unit_label = comparison_intensity_label(datasets, visual)
         for widget, payload in zip(self._hardware_canvases, payloads):
             try:
                 widget.set_dark(bool(self._dark_mode_provider() if callable(self._dark_mode_provider) else False))
@@ -1598,7 +1635,7 @@ class MultiStationComparisonDialog(QDialog):
             widget = self._hardware_canvases[index]
             visual = self._visual_payload()
             x_label = "Time [UT]" if self._visible_effective_alignment_mode == TIME_ALIGNMENT_UT else "Time [s]"
-            unit_label = "Intensity [dB]" if bool(visual.get("use_db", False)) else "Intensity [Digits]"
+            unit_label = comparison_intensity_label(self._active_datasets(), visual)
             try:
                 widget.set_dark(bool(self._dark_mode_provider() if callable(self._dark_mode_provider) else False))
             except Exception:

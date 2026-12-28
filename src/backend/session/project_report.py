@@ -454,6 +454,13 @@ def _with_error(results: Mapping[str, Any], key: str, error_key: str) -> Any:
 
 
 #: Label, value and error of the band-splitting results; the second two are given per shock speed.
+#: Above the table of a spectrum that was read back from a picture.
+IMAGE_SOURCE_NOTE = (
+    "This spectrum was read from the colours of an image and not from receiver data. Positions in time and frequency "
+    "are as good as the pixels of the image. Intensities at the strong end of the colour scale are clipped, so their "
+    "true peak is unknown."
+)
+
 _TYPE_II_RATIOS = (
     ("Compression ratio", "compression_ratio", "compression_ratio_err"),
     ("Alfven Mach number", "alfven_mach_number", "alfven_mach_number_err"),
@@ -908,6 +915,7 @@ def generate_project_report_pdf(
 
     rl = _import_reportlab()
     data_source = dict(_as_mapping(report.data_source))
+    image = dict(_as_mapping(data_source.get("image")))
     if data_source.get("combined_mode") == "time_frequency":
         data_source["combined_mode"] = "time + frequency"
     styles = report_styles(rl)
@@ -957,6 +965,8 @@ def generate_project_report_pdf(
             ("Current plot", _as_mapping(report.processing).get("plot_type")),
             ("Source file", data_source.get("filename")),
         ]
+        if image:
+            cover.append(("Read from an image", image.get("Image file")))
     else:
         cover = [("Radio spectrum", "Not part of this project")]
     if sections:
@@ -1000,6 +1010,13 @@ def generate_project_report_pdf(
             )
         )
         story.append(Spacer(1, 0.12 * inch))
+
+        if image:
+            _section(story, rl, styles, "Read From an Image")
+            story.append(Paragraph(escape(IMAGE_SOURCE_NOTE), styles["SmallText"]))
+            story.append(Spacer(1, 0.06 * inch))
+            story.append(_pair_table(rl, styles, list(image.items()), doc.width))
+            story.append(Spacer(1, 0.12 * inch))
 
         _section(story, rl, styles, "Selected FITS Header")
         story.append(_pair_table(rl, styles, list(_as_mapping(report.selected_header).items()), doc.width))

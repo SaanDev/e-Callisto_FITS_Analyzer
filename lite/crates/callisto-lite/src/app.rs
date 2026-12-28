@@ -10,6 +10,7 @@ use crate::downloads::learmonth::{LearmonthAction, LearmonthDialog};
 use crate::downloads::stations::StationService;
 use crate::downloads::{DateTimeState, DownloaderAction, DownloaderDialog};
 use crate::fonts::SystemFonts;
+use crate::i18n::{self, Language, mark, text, tr, trf, word};
 use crate::menus::{Command, MenuState};
 use crate::session::{DisplayRangePreset, Notice, NoticeKind, Session};
 use crate::theme::{Palette, ThemeMode};
@@ -54,6 +55,8 @@ pub struct Settings {
     pub default_preset_name: String,
     /// `callisto/archive_source`: the FITS downloader's server, by id.
     pub archive_source: String,
+    /// View → Language (`ui/language`): "en", "es" or "de".
+    pub language: String,
 }
 
 /// The light-curve settings with the full app's keys.
@@ -125,6 +128,7 @@ impl Default for Settings {
             presets_json: String::new(),
             default_preset_name: String::new(),
             archive_source: callisto_core::radio::archive::Source::default().id().to_owned(),
+            language: Language::default().code().to_owned(),
         }
     }
 }
@@ -227,13 +231,14 @@ impl Settings {
     }
 }
 
-/// `fits_entry_label`: the first file, plus how many more.
+/// `fits_entry_label`: the first file, plus how many more, in the active
+/// language.
 pub fn fits_entry_label(paths: &[String]) -> String {
     let names: Vec<&str> = paths.iter().map(|p| callisto_core::radio::naming::basename(p)).collect();
     match names.len() {
         0 => String::new(),
         1 => names[0].to_owned(),
-        n => format!("{} (+{} more)", names[0], n - 1),
+        n => trf!("{name} (+{count} more)", name = names[0], count = n - 1),
     }
 }
 
@@ -310,7 +315,7 @@ pub struct LiteApp {
     pub text_annotation: Option<TextAnnotationDialog>,
     /// Download → Launch FITS Downloader, and what it remembers when closed.
     pub downloader: Option<DownloaderDialog>,
-    downloader_state: Option<DateTimeState>,
+    pub downloader_state: Option<DateTimeState>,
     /// The archive's stations per day, shared by every downloader tab.
     pub stations: StationService,
     pub learmonth: Option<LearmonthDialog>,
@@ -360,6 +365,7 @@ impl LiteApp {
     }
 
     pub fn with_settings(ctx: &egui::Context, mut settings: Settings) -> Self {
+        i18n::set_active(Language::from_env().unwrap_or_else(|| Language::from_code(&settings.language)));
         egui_extras::install_image_loaders(ctx);
         let fonts = SystemFonts::load();
         fonts.install(ctx);
@@ -392,7 +398,7 @@ impl LiteApp {
             StationService::online()
         } else {
             StationService::new(std::sync::Arc::new(|_, _| {
-                Err("The archive is offline (CALLISTO_LITE_OFFLINE).".to_owned())
+                Err(mark("The archive is offline (CALLISTO_LITE_OFFLINE).").to_owned())
             }))
         };
         Self {
@@ -459,6 +465,7 @@ impl LiteApp {
             can_undo: self.session.can_undo(),
             can_redo: self.session.can_redo(),
             theme: self.settings.theme_mode,
+            language: i18n::active(),
             prefetch_adjacent: self.settings.prefetch_adjacent,
             auto_clean_max_outliers: self.settings.auto_clean_max_outliers,
             click_light_curve: self.session.tools.light_curve_click_mode,
@@ -514,7 +521,7 @@ impl LiteApp {
     /// File → Open: the platform's file dialog, several files to combine.
     fn load_file(&mut self) {
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Open")
+            .set_title(tr("Open"))
             .add_filter("FITS files (*.fit *.fits *.fit.gz *.fits.gz)", &["fit", "fits", "gz", "FIT", "FITS"]);
         if let Some(source) = self.session.data.as_ref().and_then(|d| d.source_path.clone())
             && let Some(dir) = Path::new(&source).parent()
@@ -569,8 +576,14 @@ impl LiteApp {
                 let name = preset.get("name").map(|n| n.py_str()).unwrap_or_default();
                 self.session.set_active_preset(preset);
                 self.session.mark_project_dirty();
-                let verb = if replaced { "Updated" } else { "Saved" };
-                self.session.show_message(format!("{verb} preset '{name}'."), 3000);
+                self.session.show_message(
+                    if replaced {
+                        text!("Updated preset '{name}'.", name)
+                    } else {
+                        text!("Saved preset '{name}'.", name)
+                    },
+                    3000,
+                );
             }
             InputPurpose::ApplyPreset => {
                 if let Some(preset) = find(&value)
@@ -585,7 +598,7 @@ impl LiteApp {
                     return;
                 }
                 self.settings.default_preset_name = presets::normalize_name(&value);
-                self.session.show_message(format!("Default FITS-load preset set to '{value}'."), 3000);
+                self.session.show_message(text!("Default FITS-load preset set to '{choice}'.", choice = value), 3000);
             }
             InputPurpose::DeletePreset => {
                 let (updated, removed) = presets::delete(&list, &value);
@@ -594,7 +607,7 @@ impl LiteApp {
                     if presets::name_key(&self.settings.default_preset_name) == presets::name_key(&value) {
                         self.settings.default_preset_name.clear();
                     }
-                    self.session.show_message(format!("Deleted preset '{value}'."), 2500);
+                    self.session.show_message(text!("Deleted preset '{choice}'.", choice = value), 2500);
                 }
             }
             _ => {}
@@ -651,8 +664,12 @@ impl LiteApp {
                 match DisplayRangePreset::new(value.trim(), range, s.use_utc) {
                     Ok(preset) => {
                         let name = preset.name.clone();
-                        let verb = if crate::session::upsert_preset(presets, preset) { "Updated" } else { "Saved" };
-                        s.show_message(format!("{verb} display range preset '{name}'."), 3000);
+                        let message = if crate::session::upsert_preset(presets, preset) {
+                            text!("Updated display range preset '{name}'.", name)
+                        } else {
+                            text!("Saved display range preset '{name}'.", name)
+                        };
+                        s.show_message(message, 3000);
                     }
                     Err(e) => {
                         self.notice = Some(Notice {
@@ -669,7 +686,7 @@ impl LiteApp {
                 }
             }
             InputPurpose::DeleteRangePreset if crate::session::delete_preset(presets, &value) => {
-                s.show_message(format!("Deleted display range preset '{value}'."), 2500);
+                s.show_message(text!("Deleted display range preset '{choice}'.", choice = value), 2500);
             }
             _ => {}
         }
@@ -677,7 +694,8 @@ impl LiteApp {
 
     /// `_choose_text_annotation_index`: one label is taken directly, several are asked for.
     fn choose_text_label(&mut self, purpose: InputPurpose) {
-        let title = if purpose == InputPurpose::EditTextLabel { "Edit Text Label" } else { "Move Text Label" };
+        let title =
+            if purpose == InputPurpose::EditTextLabel { mark("Edit Text Label") } else { mark("Move Text Label") };
         let rows = self.session.text_annotations();
         match rows.len() {
             0 => {
@@ -702,7 +720,8 @@ impl LiteApp {
         }
         let Some(ann) = self.session.annotation(index).cloned() else { return };
         let style = self.session.annotation_text_style(&ann);
-        self.text_annotation = Some(self.text_dialog("Edit Text Label", TextPurpose::Edit(index), &ann.text, &style));
+        self.text_annotation =
+            Some(self.text_dialog(mark("Edit Text Label"), TextPurpose::Edit(index), &ann.text, &style));
     }
 
     fn text_dialog(
@@ -751,7 +770,7 @@ impl LiteApp {
 
     fn save_header_text(&mut self, default_name: &str, text: &str) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Save FITS Header")
+            .set_title(tr("Save FITS Header"))
             .set_file_name(default_name)
             .add_filter("Text files (*.txt)", &["txt"])
             .save_file()
@@ -765,13 +784,15 @@ impl LiteApp {
         let written =
             Path::new(&path).parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, text));
         self.notice = Some(match written {
-            Ok(()) => {
-                Notice { kind: NoticeKind::Information, title: "Saved".into(), text: format!("Header saved:\n{path}") }
-            }
+            Ok(()) => Notice {
+                kind: NoticeKind::Information,
+                title: "Saved".into(),
+                text: text!("Header saved:\n{path}", path),
+            },
             Err(e) => Notice {
                 kind: NoticeKind::Critical,
                 title: "Save Failed".into(),
-                text: format!("Could not save header:\n{e}"),
+                text: text!("Could not save header:\n{error}", error = word(e.to_string())),
             },
         });
     }
@@ -804,7 +825,7 @@ Please choose another folder such as Documents or Desktop."
             return;
         }
         let result = match self.session.origin_export_graph() {
-            None => Err("There is no dynamic spectrum to export.".to_owned()),
+            None => Err(mark("There is no dynamic spectrum to export.").to_owned()),
             Some(graph) => {
                 let fig = callisto_core::mpl::spectrum_figures::dynamic_spectrum_figure(&graph);
                 crate::figure_export::save_figure_padded(ctx, &fig, &path, 300.0, 0.08).map_err(|e| e.to_string())
@@ -814,18 +835,12 @@ Please choose another folder such as Documents or Desktop."
             Ok(()) => Notice {
                 kind: NoticeKind::Information,
                 title: "Export Complete".into(),
-                text: format!(
-                    "Figure saved:
-{shown}"
-                ),
+                text: text!("Figure saved:\n{file_path}", file_path = shown),
             },
             Err(e) => Notice {
                 kind: NoticeKind::Critical,
                 title: "Export Failed".into(),
-                text: format!(
-                    "An error occurred:
-{e}"
-                ),
+                text: text!("An error occurred:\n{error}", error = word(e)),
             },
         });
     }
@@ -847,7 +862,7 @@ Please choose another folder such as Documents or Desktop."
         let project = self.project.path.clone();
         let default = self.session.project_report_default_path(project.as_deref());
         let mut dialog =
-            rfd::FileDialog::new().set_title("Generate Project Report").add_filter("PDF (*.pdf)", &["pdf"]);
+            rfd::FileDialog::new().set_title(tr("Generate Project Report")).add_filter("PDF (*.pdf)", &["pdf"]);
         if let Some(name) = default.file_name() {
             dialog = dialog.set_file_name(name.to_string_lossy());
         }
@@ -874,7 +889,7 @@ Please choose another folder such as Documents or Desktop."
     /// `export_to_fits` once the BITPIX is chosen.
     fn finish_export_fits(&mut self, choice: &str) {
         let Some(data) = self.session.fits_export_source() else { return };
-        let rec = callisto_core::radio::fits_export::recommend_bitpix(&data.data);
+        let rec = self.session.recommended_bitpix(&data);
         let t = choice.trim();
         let bitpix = if t.starts_with('8') {
             8
@@ -882,12 +897,14 @@ Please choose another folder such as Documents or Desktop."
             16
         } else if t.starts_with("32") {
             32
+        } else if t.starts_with("-32") {
+            -32
         } else {
             rec
         };
         let name = format!("{}.fit", sanitize_export_stem(&self.session.graph_title_for_export()));
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Export to FITS")
+            .set_title(tr("Export to FITS"))
             .set_file_name(name)
             .add_filter("FITS files (*.fit *.fits *.fit.gz *.fits.gz)", &["fit", "fits", "gz"])
             .save_file()
@@ -903,7 +920,7 @@ Please choose another folder such as Documents or Desktop."
             self.notice = Some(Notice {
                 kind: NoticeKind::Critical,
                 title: "Export Failed".into(),
-                text: format!("Could not write FITS file:\n{e}"),
+                text: text!("Could not write FITS file:\n{error}", error = word(e.to_string())),
             });
         }
     }
@@ -919,7 +936,7 @@ Please choose another folder such as Documents or Desktop."
             return;
         }
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Export Analysis Log")
+            .set_title(tr("Export Analysis Log"))
             .set_file_name(sanitize_export_stem(&self.session.graph_title_for_export()))
             .add_filter("CSV (*.csv)", &["csv"])
             .add_filter("Text (*.txt)", &["txt"])
@@ -950,7 +967,7 @@ Please choose another folder such as Documents or Desktop."
             return;
         }
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Export Provenance Report")
+            .set_title(tr("Export Provenance Report"))
             .set_file_name(format!("{}_provenance", sanitize_export_stem(&self.session.graph_title_for_export())))
             .add_filter("Provenance JSON (*.json)", &["json"])
             .add_filter("Markdown (*.md)", &["md"])
@@ -984,7 +1001,7 @@ Please choose another folder such as Documents or Desktop."
             self.session.filename()
         });
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Export View Config")
+            .set_title(tr("Export View Config"))
             .set_file_name(view_config_path_with_extension(&stem))
             .add_filter("e-CALLISTO View Config (*.efaview.json)", &["json"])
             .add_filter("JSON Files (*.json)", &["json"])
@@ -997,21 +1014,21 @@ Please choose another folder such as Documents or Desktop."
             self.notice = Some(Notice {
                 kind: NoticeKind::Critical,
                 title: "Export View Config Failed".into(),
-                text: format!("Could not write view config:\n{e}"),
+                text: text!("Could not write view config:\n{error}", error = word(e.to_string())),
             });
             return;
         }
         self.notice = Some(Notice {
             kind: NoticeKind::Information,
             title: "Export View Config".into(),
-            text: format!("View config saved:\n{path}"),
+            text: text!("View config saved:\n{path}", path),
         });
     }
 
     /// `import_view_config`.
     fn import_view_config(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Import View Config")
+            .set_title(tr("Import View Config"))
             .add_filter("e-CALLISTO View Config (*.efaview.json)", &["json"])
             .add_filter("JSON Files (*.json)", &["json"])
             .pick_file()
@@ -1026,7 +1043,7 @@ Please choose another folder such as Documents or Desktop."
                 self.notice = Some(Notice {
                     kind: NoticeKind::Warning,
                     title: "Import View Config Failed".into(),
-                    text: format!("Could not read view config:\n{e}"),
+                    text: text!("Could not read view config:\n{error}", error = word(e.to_string())),
                 })
             }
             Ok(cfg) => {
@@ -1089,8 +1106,9 @@ Please choose another folder such as Documents or Desktop."
 
     /// `open_project`'s file dialog.
     fn open_project_dialog(&mut self) {
-        let mut dialog =
-            rfd::FileDialog::new().set_title("Open Project").add_filter("e-CALLISTO Project (*.efaproj)", &["efaproj"]);
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(tr("Open Project"))
+            .add_filter("e-CALLISTO Project (*.efaproj)", &["efaproj"]);
         if let Some(dir) = self.project_start_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -1105,7 +1123,7 @@ Please choose another folder such as Documents or Desktop."
             self.notice = Some(Notice {
                 kind: NoticeKind::Warning,
                 title: "Recovery Failed".into(),
-                text: format!("Could not open recovery snapshot:\n{e}"),
+                text: text!("Could not open recovery snapshot:\n{error}", error = word(e.to_string())),
             });
         }
     }
@@ -1136,7 +1154,7 @@ Please choose another folder such as Documents or Desktop."
             self.notice = Some(Notice {
                 kind: NoticeKind::Warning,
                 title: "Open Recent".into(),
-                text: format!("This project is no longer available and was removed from the recent list:\n{path}"),
+                text: text!("This project is no longer available and was removed from the recent list:\n{path}", path),
             });
             return;
         }
@@ -1173,7 +1191,7 @@ Please choose another folder such as Documents or Desktop."
             return false;
         }
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Save Project As")
+            .set_title(tr("Save Project As"))
             .set_file_name(crate::project::ProjectState::default_filename(&self.session))
             .add_filter("e-CALLISTO Project (*.efaproj)", &["efaproj"]);
         if let Some(dir) = self.project_start_dir() {
@@ -1202,7 +1220,7 @@ Please choose another folder such as Documents or Desktop."
                 self.notice = Some(Notice {
                     kind: NoticeKind::Critical,
                     title: "Save Project Failed".into(),
-                    text: format!("Could not save project:\n{e}"),
+                    text: text!("Could not save project:\n{error}", error = word(e.to_string())),
                 });
                 false
             }
@@ -1219,17 +1237,25 @@ Please choose another folder such as Documents or Desktop."
             self.notice = Some(Notice {
                 kind: crate::session::NoticeKind::Warning,
                 title: "Open Recent".into(),
-                text: format!("These files are no longer available and were removed from the recent list:\n{list}"),
+                text: text!(
+                    "These files are no longer available and were removed from the recent list:\n{files}",
+                    files = list
+                ),
             });
             return;
         }
         self.after_unsaved_question(Deferred::OpenFits(paths));
     }
 
-    fn handle(&mut self, command: Command) {
+    /// Does what a menu item, toolbar button or sidebar control asks for.
+    pub fn handle(&mut self, command: Command) {
         let s = &mut self.session;
         match command {
             Command::Theme(mode) => self.settings.theme_mode = mode,
+            Command::Language(language) => {
+                self.settings.language = language.code().to_owned();
+                i18n::set_active(language);
+            }
             Command::TogglePrefetch => {
                 self.settings.prefetch_adjacent = !self.settings.prefetch_adjacent;
                 s.prefetch_adjacent = self.settings.prefetch_adjacent;
@@ -1277,13 +1303,16 @@ Please choose another folder such as Documents or Desktop."
                     })
                 }
                 Some(data) => {
-                    let rec = callisto_core::radio::fits_export::recommend_bitpix(&data.data);
-                    let items = vec![
-                        format!("Auto (Recommended: {rec})"),
-                        "8 (unsigned byte)".to_owned(),
-                        "16 (signed int16)".to_owned(),
-                        "32 (signed int32)".to_owned(),
+                    let rec = self.session.recommended_bitpix(&data);
+                    let mut items = vec![
+                        trf!("Auto (Recommended: {rec_bitpix})", rec_bitpix = rec),
+                        tr("8 (unsigned byte)").to_owned(),
+                        tr("16 (signed int16)").to_owned(),
+                        tr("32 (signed int32)").to_owned(),
                     ];
+                    if !self.session.db_available() {
+                        items.insert(1, tr("-32 (32-bit float)").to_owned());
+                    }
                     self.input = Some((
                         dialogs::InputDialog::item(
                             "Export FITS - BITPIX",
@@ -1443,6 +1472,17 @@ Please choose another folder such as Documents or Desktop."
                 }
                 self.focus_help = Some("report_bug");
             }
+            Command::ReportWording => {
+                self.bug_report
+                    .get_or_insert_with(|| {
+                        crate::help::bug_report::BugReportDialog::new(callisto_core::updates::GITHUB_REPO)
+                    })
+                    .suggest_text(
+                        &format!("Wrong wording ({}): ", i18n::active().code()),
+                        tr("Window or menu:\nWording now:\nBetter wording:"),
+                    );
+                self.focus_help = Some("report_bug");
+            }
             Command::About => self.about = Some(crate::help::about_box()),
             Command::Donate => {
                 if let Some(failed) = crate::help::open_donate_page() {
@@ -1512,7 +1552,8 @@ Please choose another folder such as Documents or Desktop."
             Command::AddText => {
                 if s.can_start_annotation_text() {
                     let style = s.text_annotation_style();
-                    self.text_annotation = Some(self.text_dialog("Add Text Annotation", TextPurpose::Add, "", &style));
+                    self.text_annotation =
+                        Some(self.text_dialog(mark("Add Text Annotation"), TextPurpose::Add, "", &style));
                 }
             }
             Command::EditTextLabel => self.choose_text_label(InputPurpose::EditTextLabel),
@@ -1522,7 +1563,10 @@ Please choose another folder such as Documents or Desktop."
             Command::ToggleAnnotations => s.toggle_annotations_visibility(),
             Command::DeleteLastAnnotation => s.delete_last_annotation(),
             Command::ClearAnnotations => s.clear_annotations(),
-            other => s.show_message(format!("{other:?} is not available yet in this build."), 4000),
+            other => s.show_message(
+                text!("{command} is not available yet in this build.", command = format!("{other:?}")),
+                4000,
+            ),
         }
     }
 
@@ -1625,7 +1669,7 @@ Please choose another folder such as Documents or Desktop."
                 self.notify(
                     NoticeKind::Critical,
                     "Import Failed",
-                    if m.is_empty() { "Import failed.".to_owned() } else { m },
+                    if m.is_empty() { mark("Import failed.").to_owned() } else { m },
                 );
             }
             Outcome::Compare(Ok(paths)) if paths.is_empty() => {
@@ -1635,7 +1679,8 @@ Please choose another folder such as Documents or Desktop."
                 self.open_comparison(paths);
             }
             Outcome::Compare(Err(m)) => {
-                let text = if m.is_empty() { "Could not prepare FITS files for comparison.".to_owned() } else { m };
+                let text =
+                    if m.is_empty() { mark("Could not prepare FITS files for comparison.").to_owned() } else { m };
                 self.notify(NoticeKind::Critical, "Comparison Failed", text);
             }
         }
@@ -1720,16 +1765,19 @@ Please choose another folder such as Documents or Desktop."
                             Outcome::Finished(r) => {
                                 let shown = r.path.to_string_lossy().into_owned();
                                 let name = callisto_core::radio::naming::basename(&shown).to_owned();
-                                self.session.show_message(format!("Project report generated: {name}"), 5000);
+                                self.session.show_message(
+                                    text!("Project report generated: {file_name}", file_name = name),
+                                    5000,
+                                );
                                 self.session.log_operation(format!("Generated project report: {name}"));
                                 self.notice = Some(Notice {
                                     kind: NoticeKind::Information,
                                     title: "Project Report Complete".into(),
-                                    text: format!("Report saved:\n{shown}"),
+                                    text: text!("Report saved:\n{path}", path = shown),
                                 });
                             }
                             Outcome::Failed(m) => {
-                                let text = if m.is_empty() { "Unknown error.".to_owned() } else { m };
+                                let text = if m.is_empty() { mark("Unknown error.").to_owned() } else { m };
                                 self.notice = Some(Notice {
                                     kind: NoticeKind::Critical,
                                     title: "Generate Project Report Failed".into(),
@@ -2077,7 +2125,7 @@ impl eframe::App for LiteApp {
                         Err(e) => self.notify(
                             NoticeKind::Critical,
                             "Import Failed",
-                            format!("Could not import downloaded files:\n{e}"),
+                            text!("Could not import downloaded files:\n{error}", error = word(e.to_string())),
                         ),
                     }
                 }
@@ -2108,6 +2156,7 @@ fn bug_context(
         ("app_version".to_owned(), s_(crate::APP_VERSION)),
         ("platform".to_owned(), Json::from(format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH))),
         ("gui".to_owned(), s_("egui")),
+        ("language".to_owned(), s_(i18n::active().code())),
     ];
     let summary = vec![
         ("filename".to_owned(), s_(s.filename())),

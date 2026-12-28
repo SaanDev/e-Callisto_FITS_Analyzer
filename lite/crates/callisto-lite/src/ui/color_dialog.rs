@@ -14,6 +14,7 @@ use egui::{Color32, ColorImage, Id, Pos2, Rect, Sense, Shape, TextureHandle, Tex
 
 use super::qt;
 use super::widgets::mnemonic_text;
+use crate::i18n::{shown, tr};
 use crate::theme::{Palette, darker, lighter};
 
 /// The window's logical size (its `sizeHint`).
@@ -183,7 +184,7 @@ impl ColorDialog {
     /// `Some(Some(colour))` on OK, `Some(None)` on Cancel or close.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette) -> Option<Option<[u8; 4]>> {
         let id = format!("color_dialog:{}", self.title);
-        let title = self.title.clone();
+        let title = shown(&self.title).into_owned();
         super::dialogs::dialog_window(ctx, &id, &title, vec2(SIZE.0, SIZE.1), p, None, |ui| self.frame(ui, p))
     }
 
@@ -198,7 +199,7 @@ impl ColorDialog {
         let ppp = ui.ctx().pixels_per_point();
         let colors = WellColors::new(p);
 
-        mnemonic_text(ui, o.x + 11.0, o.y + 19.0, egui::Align::Min, "&Basic colors", p.text);
+        mnemonic_text(ui, o.x + 11.0, o.y + 19.0, egui::Align::Min, tr("&Basic colors"), p.text);
         let basic = basic_colors();
         if let Some(i) = self.wells(ui, o, BASIC_AT, 6, &basic, Focus::Basic, &colors, ppp, p) {
             self.set_rgb(basic[i]);
@@ -206,8 +207,8 @@ impl ColorDialog {
         if qt::button(ui, at(11.0, 183.0, 224.0, 46.0), Id::new("cd_pick"), "", false, true, p).clicked() {
             self.focus = Focus::Other;
         }
-        mnemonic_text(ui, o.x + 123.0, o.y + 206.0, egui::Align::Center, "&Pick Screen Color", p.text);
-        mnemonic_text(ui, o.x + 11.0, o.y + 330.0, egui::Align::Min, "&Custom colors", p.text);
+        mnemonic_text(ui, o.x + 123.0, o.y + 206.0, egui::Align::Center, tr("&Pick Screen Color"), p.text);
+        mnemonic_text(ui, o.x + 11.0, o.y + 330.0, egui::Align::Min, tr("&Custom colors"), p.text);
         let custom = self.custom.to_vec();
         if let Some(i) = self.wells(ui, o, CUSTOM_AT, 2, &custom, Focus::Custom, &colors, ppp, p) {
             self.set_rgb(custom[i]);
@@ -217,7 +218,7 @@ impl ColorDialog {
             self.next_custom = (self.next_custom + 1) % 16;
             self.focus = Focus::Other;
         }
-        mnemonic_text(ui, o.x + 123.0, o.y + 421.0, egui::Align::Center, "&Add to Custom Colors", p.text);
+        mnemonic_text(ui, o.x + 123.0, o.y + 421.0, egui::Align::Center, tr("&Add to Custom Colors"), p.text);
 
         self.picker(ui, o, ppp, p);
         self.luminance(ui, o, ppp, p);
@@ -230,12 +231,12 @@ impl ColorDialog {
         // The spin boxes: hue, saturation, value; red, green, blue.
         let rows = [243.0, 294.0, 345.0];
         let labels = [
-            ("Hu&e:", "Hue"),
-            ("&Sat:", "Sat"),
-            ("&Val:", "Val"),
-            ("&Red:", "Red"),
-            ("&Green:", "Green"),
-            ("Bl&ue:", "Blue"),
+            (tr("Hu&e:"), "Hue"),
+            (tr("&Sat:"), "Sat"),
+            (tr("&Val:"), "Val"),
+            (tr("&Red:"), "Red"),
+            (tr("&Green:"), "Green"),
+            (tr("Bl&ue:"), "Blue"),
         ];
         let mut hsv = [self.hue, self.sat, self.val];
         let mut rgb = self.rgb.map(i32::from);
@@ -278,12 +279,17 @@ impl ColorDialog {
             self.focus = Focus::Other;
         }
 
-        let ok = at(529.0, 456.0, 44.0, 46.0);
-        let cancel = at(579.0, 456.0, 63.0, 46.0);
-        if qt::button(ui, ok, Id::new("cd_ok"), "OK", false, true, p).clicked() {
+        // 44 and 63 px wide in English; wider for longer words.
+        let (ok_label, cancel_label) = (tr("OK"), tr("Cancel"));
+        let width = |label: &str| qt::text_w_hint(ui, label) as f32 + 28.0;
+        let cancel_w = width(cancel_label).max(63.0);
+        let ok_w = width(ok_label).max(44.0);
+        let cancel = at(642.0 - cancel_w, 456.0, cancel_w, 46.0);
+        let ok = at(636.0 - cancel_w - ok_w, 456.0, ok_w, 46.0);
+        if qt::button(ui, ok, Id::new("cd_ok"), ok_label, false, true, p).clicked() {
             return Some(Some(self.color()));
         }
-        if qt::button(ui, cancel, Id::new("cd_cancel"), "Cancel", false, true, p).clicked()
+        if qt::button(ui, cancel, Id::new("cd_cancel"), cancel_label, false, true, p).clicked()
             || ui.input(|i| i.key_pressed(egui::Key::Escape))
         {
             return Some(None);

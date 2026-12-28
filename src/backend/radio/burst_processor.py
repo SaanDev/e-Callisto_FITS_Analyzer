@@ -18,6 +18,7 @@ from src.backend.radio.fits_io import (
     load_callisto_fits,
     preview_callisto_fits,
 )
+from src.backend.radio.image_spectrum import check_sources_match, describe_combined_images
 from src.backend.radio.noise_reduction import subtract_background_rows
 
 FREQUENCY_ALIGN_ATOL_MHZ = 1e-3
@@ -312,6 +313,7 @@ def combine_frequency(
         freqs=combined_freqs,
         time=time_ref,
     )
+    describe_combined_images(combined_header, [block["header0"] for block in blocks])
     combined_header["CRVAL2"] = (float(combined_freqs[0]), "Value on axis 2 [MHz]")
     combined_header["CRPIX2"] = (1.0, "Reference pixel for axis 2")
     combined_header["CDELT2"] = (-float(step_mhz), "Frequency step [MHz]")
@@ -512,6 +514,7 @@ def _prepare_frequency_blocks(
             }
         )
 
+    check_sources_match([block["header0"] for block in previews])
     previews.sort(key=lambda block: (block["freq_min"], block["freq_max"]))
 
     prev_high = None
@@ -991,6 +994,8 @@ def _stitch_time_segments(segments, *, combine_type: str, filename: str, sources
         combined_data = np.concatenate((combined_data, data), axis=1)
         combined_time = np.concatenate((combined_time, adjusted_time))
 
+    headers = [segment.get("header0", None) for segment in segments]
+    check_sources_match(headers)
     source_list = [str(path) for path in list(sources or [])]
     combined_header = build_combined_header(
         header0,
@@ -1000,6 +1005,7 @@ def _stitch_time_segments(segments, *, combine_type: str, filename: str, sources
         freqs=reference_freqs,
         time=combined_time,
     )
+    describe_combined_images(combined_header, headers)
 
     return {
         "data": combined_data,
@@ -1019,12 +1025,16 @@ def are_time_combinable(file_paths):
     try:
         sorted_paths = _validated_time_paths(file_paths)
         reference_freqs = None
+        headers = []
         for path in sorted_paths:
-            _data, freqs, _time = load_fits(path)
+            result = load_callisto_fits(path, memmap=False)
+            freqs = result.freqs
+            headers.append(result.header0)
             if reference_freqs is None:
                 reference_freqs = np.asarray(freqs, dtype=float).ravel()
             elif not _axes_match(freqs, reference_freqs, atol=0.01):
                 return False
+        check_sources_match(headers)
     except Exception:
         return False
     return True

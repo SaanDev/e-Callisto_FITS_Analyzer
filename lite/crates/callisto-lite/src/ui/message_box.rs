@@ -9,6 +9,7 @@ use egui::{Color32, Id, Pos2, Rect, Ui, ViewportBuilder, ViewportId, pos2, vec2}
 use super::qlayout::{Align, BoxLayout, GridLayout, Item, Layout, Policy, Size, VAlign, WidgetSpec};
 use super::{qt, widgets};
 use crate::fonts::{Weight, ui_font};
+use crate::i18n::{mark, shown, tr};
 use crate::theme::Palette;
 
 /// One line of 12 px text.
@@ -79,6 +80,7 @@ impl Role {
     }
 }
 
+/// A box and its texts, in English; it is drawn in the active language.
 #[derive(Clone, Debug)]
 pub struct MessageBox {
     pub title: String,
@@ -104,8 +106,8 @@ pub enum Answer {
     Closed,
 }
 
-const DETAILS_SHOW: &str = "Show Details...";
-const DETAILS_HIDE: &str = "Hide Details...";
+const DETAILS_SHOW: &str = mark("Show Details...");
+const DETAILS_HIDE: &str = mark("Hide Details...");
 
 impl MessageBox {
     pub fn new(icon: Icon, title: &str, text: &str) -> Self {
@@ -180,7 +182,7 @@ impl MessageBox {
     fn shown_buttons(&self) -> Vec<(Option<usize>, &str)> {
         let mut items: Vec<(i32, usize, Option<usize>, &str)> = Vec::new();
         if self.details.is_some() {
-            let label = if self.details_shown { DETAILS_HIDE } else { DETAILS_SHOW };
+            let label = tr(if self.details_shown { DETAILS_HIDE } else { DETAILS_SHOW });
             items.push((Role::Action.order(), 0, None, label));
         }
         for (i, (label, role)) in self.buttons.iter().enumerate() {
@@ -188,6 +190,19 @@ impl MessageBox {
         }
         items.sort_by_key(|&(order, seq, _, _)| (order, seq));
         items.into_iter().map(|(_, _, i, l)| (i, l)).collect()
+    }
+
+    /// The box with its texts in the active language.
+    fn in_language(&self) -> Self {
+        let kept = |t: &Option<String>| t.as_deref().map(|t| shown(t).into_owned());
+        MessageBox {
+            title: shown(&self.title).into_owned(),
+            text: shown(&self.text).into_owned(),
+            informative: kept(&self.informative),
+            details: kept(&self.details),
+            buttons: self.buttons.iter().map(|(label, role)| (shown(label).into_owned(), *role)).collect(),
+            ..*self
+        }
     }
 
     fn icon_size(&self) -> i32 {
@@ -228,7 +243,7 @@ impl MessageBox {
             g = g.widget(label_spec(ctx, "informative", info, true, INFORMATIVE_MARGIN, Policy::Minimum), 1, text_col);
         }
         let mut buttons = BoxLayout::h([0; 4], 6).stretch(1);
-        let details_w = [DETAILS_SHOW, DETAILS_HIDE].iter().map(|t| text_w(ctx, t) + 28).max().unwrap_or(0);
+        let details_w = [DETAILS_SHOW, DETAILS_HIDE].iter().map(|t| text_w(ctx, tr(t)) + 28).max().unwrap_or(0);
         for (i, label) in self.shown_buttons() {
             let id = match i {
                 Some(i) => BUTTON_IDS[i.min(BUTTON_IDS.len() - 1)],
@@ -258,6 +273,10 @@ impl MessageBox {
 
     /// `updateSize`: the box's fixed size.
     pub fn size(&self, ctx: &egui::Context) -> Size {
+        self.in_language().fitted_size(ctx)
+    }
+
+    fn fitted_size(&self, ctx: &egui::Context) -> Size {
         let mut grid = self.grid(ctx, false);
         let mut width = grid.minimum_size().w;
         if width > SOFT_LIMIT {
@@ -281,25 +300,26 @@ impl MessageBox {
     /// The box's contents in `ui`; the answer once a button is pressed.
     pub fn frame(&mut self, ui: &mut Ui, p: &Palette) -> Option<Answer> {
         let ctx = ui.ctx().clone();
-        let wrap = self.wraps(&ctx);
-        let size = self.size(&ctx);
+        let texts = self.in_language();
+        let wrap = texts.wraps(&ctx);
+        let size = texts.fitted_size(&ctx);
         let r = ui.max_rect();
-        let g = self.grid(&ctx, wrap).layout_window(size);
+        let g = texts.grid(&ctx, wrap).layout_window(size);
         let rect = |id: &str| g.get(id).map(|i| i.to_egui(r.min));
         if let Some(icon) = rect("icon") {
             draw_icon(ui, icon, self.icon);
         }
         if let Some(l) = rect("label") {
-            let lines = wrap_lines(&ctx, &self.text, if wrap { l.width() } else { f32::INFINITY });
+            let lines = wrap_lines(&ctx, &texts.text, if wrap { l.width() } else { f32::INFINITY });
             let h = lines.len() as f32 * LINE as f32;
             let top = l.top() + ((l.height() - h) / 2.0).max(0.0);
             draw_lines(ui, l.left(), top, &lines, p.text);
         }
-        if let (Some(l), Some(info)) = (rect("informative"), &self.informative) {
+        if let (Some(l), Some(info)) = (rect("informative"), &texts.informative) {
             let lines = wrap_lines(&ctx, info, l.width());
             draw_lines(ui, l.left(), l.top() + INFORMATIVE_MARGIN as f32, &lines, p.text);
         }
-        if let (Some(line), Some(d), Some(text)) = (rect("details_line"), rect("details"), &self.details) {
+        if let (Some(line), Some(d), Some(text)) = (rect("details_line"), rect("details"), &texts.details) {
             // A sunken `QFrame::HLine`.
             let y = line.center().y.floor();
             ui.painter().rect_filled(
@@ -318,15 +338,13 @@ impl MessageBox {
             }
         }
         let mut answer = None;
-        let shown: Vec<(Option<usize>, String)> =
-            self.shown_buttons().into_iter().map(|(i, l)| (i, l.to_owned())).collect();
-        for (i, label) in shown {
+        for (i, label) in texts.shown_buttons() {
             let id = match i {
                 Some(i) => BUTTON_IDS[i.min(BUTTON_IDS.len() - 1)],
                 None => "details_button",
             };
             let Some(b) = rect(id) else { continue };
-            if qt::button(ui, b, Id::new(("message_box", id)), &label, false, true, p).clicked() {
+            if qt::button(ui, b, Id::new(("message_box", id)), label, false, true, p).clicked() {
                 match i {
                     Some(i) => answer = Some(Answer::Button(i)),
                     None => {
@@ -352,7 +370,7 @@ impl MessageBox {
     pub fn show(&mut self, ctx: &egui::Context, id: &str, p: &Palette) -> Option<Answer> {
         let size = self.size(ctx);
         let builder = ViewportBuilder::default()
-            .with_title(self.title.clone())
+            .with_title(shown(&self.title).into_owned())
             .with_inner_size(vec2(size.w as f32, size.h as f32))
             .with_resizable(false)
             .with_minimize_button(false)

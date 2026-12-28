@@ -7,6 +7,7 @@
 //! * Qt palette colours that show through (plot background, toolbar
 //!   separators): Qt's Fusion palettes and `AppTheme._dark_palette`.
 
+use crate::i18n::mark;
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 
@@ -22,9 +23,9 @@ pub enum ThemeMode {
 impl ThemeMode {
     pub fn label(self) -> &'static str {
         match self {
-            ThemeMode::System => "System",
-            ThemeMode::Light => "Light",
-            ThemeMode::Dark => "Dark",
+            ThemeMode::System => mark("System"),
+            ThemeMode::Light => mark("Light"),
+            ThemeMode::Dark => mark("Dark"),
         }
     }
 

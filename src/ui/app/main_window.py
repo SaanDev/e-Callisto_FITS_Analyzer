@@ -110,6 +110,8 @@ from src.backend.session.annotations import (
     toggle_all_visibility,
 )
 from src.backend.radio.artemis import db_scale_for_header, describe_artemis, suggested_display_range
+from src.backend.radio.image_picks import ImagePicks
+from src.backend.radio.image_spectrum import RELATIVE_UNIT, describe_image_source, forget_clipping
 from src.backend.radio.batch_processing import (
     BACKGROUND_METHOD_MEAN,
     BACKGROUND_METHOD_MEDIAN,
@@ -269,7 +271,9 @@ from src.ui.radio.dialogs.combine_dialogs import (
 from src.ui.radio.dialogs.display_range_dialog import DisplayRangeDialog
 from src.ui.radio.dialogs.light_curve_frequency_dialog import LightCurveFrequencyDialog
 from src.ui.radio.dialogs.light_curve_settings_dialog import LightCurveSettingsDialog
+from src.ui.radio.dialogs.image_import_dialog import ImageImportDialog
 from src.ui.radio.dialogs.max_intensity_dialog import MaxIntensityPlotDialog
+from src.ui.radio.image_notes import image_point_notes
 from src.ui.radio.dialogs.multi_station_comparison_dialog import MultiStationComparisonDialog
 from src.ui.radio.dialogs.rfi_control_dialog import RFIControlDialog
 from src.ui.radio.dialogs.type_ii_band_splitting_dialog import TypeIIBandSplittingDialog
@@ -443,6 +447,10 @@ class MainWindow(QMainWindow):
         # Set when the loaded file came from ARTEMIS-IV. It carries the receiver
         # and its counts-to-dB scale, which differ from CALLISTO's.
         self._artemis_profile = None
+        #: Set for a file that was made from an image, which has no receiver behind it.
+        self._image_source = None
+        self._image_picks_cache = None
+        self._image_import_dialog = None
 
         # --- Undo / Redo ---
         self._undo_stack = []
@@ -1155,6 +1163,11 @@ class MainWindow(QMainWindow):
         self.combine_fits_action = QAction(tr("Combine FITS Files..."), self)
         file_menu.addAction(self.combine_fits_action)
 
+        self.import_image_action = QAction(tr("Import from Image..."), self)
+        self.import_image_action.setToolTip(tr("Rebuild a spectrum from a picture of it, such as a PNG or a GIF."))
+        file_menu.addAction(self.import_image_action)
+        self.import_image_action.triggered.connect(self.open_image_import)
+
         file_menu.addSeparator()
 
         # --- Project (session) ---
@@ -1825,11 +1838,37 @@ class MainWindow(QMainWindow):
         if kind is None:
             QMessageBox.information(self, tr("Open Files"), str(value))
             return False
+        if kind == "image":
+            # The present data stay until the spectrum is ready.
+            self.open_image_import(path=str(value))
+            return True
         if not self._maybe_prompt_save_dirty():
             return False
         if kind == "project":
             return self.open_project_path(value)
         return self._open_fits_paths_reporting_errors(value)
+
+    def open_image_import(self, _checked: bool = False, *, path: str | None = None) -> None:
+        """Rebuild a spectrum from a picture; the window writes a FITS file, which is opened here."""
+        dialog = self._image_import_dialog
+        if not self._dialog_alive(dialog):
+            dialog = ImageImportDialog(parent=self)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.fileReady.connect(self._open_imported_image)
+            dialog.finished.connect(self._forget_image_import)
+            self._image_import_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        if path:
+            dialog.open_path(path)
+
+    def _forget_image_import(self, _code: int = 0) -> None:
+        self._image_import_dialog = None
+
+    def _open_imported_image(self, path: str) -> None:
+        if self._maybe_prompt_save_dirty():
+            self._open_fits_paths_reporting_errors([path])
 
     def _open_fits_paths_reporting_errors(self, paths) -> bool:
         try:
@@ -4104,6 +4143,7 @@ class MainWindow(QMainWindow):
                 pass
             self._max_intensity_dialog.show()
 
+        self._max_intensity_dialog.set_image_picks(self._image_picks())
         # Track Ridge follows the spectrum on show, the same one the maxima came from.
         try:
             self._max_intensity_dialog.set_ridge_source(
@@ -4180,6 +4220,7 @@ class MainWindow(QMainWindow):
                 pass
             self._analyze_dialog.show()
 
+        self._analyze_dialog.set_image_picks(self._image_picks())
         # Lets a custom power-law t0 be entered in UT.
         try:
             self._analyze_dialog.set_ut_start_sec(self.ut_start_sec)
@@ -4259,6 +4300,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             self._type_ii_dialog.show()
+        self._type_ii_dialog.set_image_picks(self._image_picks())
 
         self._type_ii_dialog.raise_()
         self._type_ii_dialog.activateWindow()
@@ -4949,7 +4991,10 @@ class MainWindow(QMainWindow):
         if len(file_paths) == 1:
             file_path = file_paths[0]
             res = load_callisto_fits(file_path, memmap=False)
+            # The gaps between the bands of an image are empty rows in its file.
+            empty = invalid_row_mask(res.data) if describe_image_source(res.header0) is not None else None
             self._apply_loaded_dataset(
+                gap_row_mask=empty if empty is not None and np.any(empty) else None,
                 data=res.data,
                 freqs=res.freqs,
                 time=res.time,
@@ -5282,7 +5327,7 @@ class MainWindow(QMainWindow):
         high = float(self.noise_clip_high)
         if self._background_product_is_db():
             return low, high, "dB"
-        if not self.use_db:
+        if not self.use_db or not self._db_available():
             return low, high, self._intensity_linear_unit()
         cold_digits, _ = self._db_hot_cold_digits()
         scale = self._intensity_db_scale()
@@ -5302,7 +5347,7 @@ class MainWindow(QMainWindow):
         if low_label is None or high_label is None:
             return
         low_disp, high_disp, unit_label = self._noise_clip_display_values()
-        if unit_label == "dB" and not self._background_product_is_db():
+        if unit_label == "dB" and self._display_converts_to_db():
             low_label.setText(self._format_noise_clip_threshold_digits(self.noise_clip_low))
             high_label.setText(self._format_noise_clip_threshold_digits(self.noise_clip_high))
             if low_sub_label is not None:
@@ -5381,15 +5426,28 @@ class MainWindow(QMainWindow):
         CALLISTO reports ADC digits; ARTEMIS-IV's ARTLOOK files declare
         ``BUNIT = COUNTS`` and are read straight off a 12-bit converter.
         """
+        image = getattr(self, "_image_source", None)
+        if image is not None:
+            return image.unit
         return "Counts" if getattr(self, "_artemis_profile", None) is not None else "Digits"
 
     def _intensity_linear_unit_text(self) -> str:
         """The same unit in the language of the windows; graphs keep the English name."""
+        image = getattr(self, "_image_source", None)
+        if image is not None:
+            return tr("Relative") if image.unit == RELATIVE_UNIT else image.unit
         return tr("Counts") if getattr(self, "_artemis_profile", None) is not None else tr("Digits")
 
     def _intensity_unit_label(self) -> str:
         """Unit shown on the colorbar and passed to the analysis dialogs."""
-        return "dB" if (self.use_db or self._background_product_is_db()) else self._intensity_linear_unit()
+        return "dB" if self._display_is_db() else self._intensity_linear_unit()
+
+    def _db_available(self) -> bool:
+        """dB belongs to a receiver; an image has none behind it."""
+        return getattr(self, "_image_source", None) is None
+
+    def _display_is_db(self) -> bool:
+        return (bool(self.use_db) and self._db_available()) or self._background_product_is_db()
 
     def _intensity_db_scale(self) -> float:
         """dB per raw intensity unit, for the receiver that wrote the file.
@@ -5423,7 +5481,25 @@ class MainWindow(QMainWindow):
             self._artemis_profile = None if header is None else describe_artemis(header, freqs=axis)
         except Exception:
             self._artemis_profile = None
+        self._image_source = describe_image_source(header)
+        self._image_picks_cache = None
+        title = f"{APP_NAME} {APP_VERSION}"
+        if self._image_source is not None:
+            title += " — " + tr("read from the image {name}").format(name=self._image_source.file_name)
+            # Neither the switch nor a method chosen for an earlier file may give this one dB.
+            self.use_db = False
+            self._set_background_method_state(self.background_method)
+        self.setWindowTitle(title)
         self._sync_intensity_unit_labels()
+
+    def _image_picks(self) -> ImagePicks | None:
+        """For the analysis windows: where the image is clipped. None for receiver data."""
+        source = getattr(self, "_image_source", None)
+        if source is None or self.raw_data is None or self.freqs is None or self.time is None:
+            return None
+        if self._image_picks_cache is None:
+            self._image_picks_cache = ImagePicks(source, self.raw_data, self.freqs, self.time)
+        return self._image_picks_cache
 
     def _announce_instrument_profile(self, *, background_subtracted: bool = False) -> None:
         """Name the instrument and its intensity scale when the file is not CALLISTO.
@@ -5431,6 +5507,19 @@ class MainWindow(QMainWindow):
         Silent for CALLISTO, which is the assumed case everywhere else in the
         window and needs no announcement.
         """
+        image = getattr(self, "_image_source", None)
+        if image is not None:
+            self.statusBar().showMessage(
+                tr("Read from an image: intensity unit {unit}, {seconds} s per column.").format(
+                    unit=self._intensity_linear_unit_text(), seconds=f"{image.seconds_per_column:.3g}"
+                ),
+                8000,
+            )
+            self._log_operation(image.summary())
+            for label, text in image.details():
+                self._log_operation(f"{label}: {text}")
+            return
+
         profile = getattr(self, "_artemis_profile", None)
         if profile is None:
             return
@@ -5463,7 +5552,13 @@ class MainWindow(QMainWindow):
             return
         radio.setText(self._intensity_linear_unit_text())
         profile = getattr(self, "_artemis_profile", None)
-        if profile is None:
+        if not self._db_available():
+            if self._image_source.calibrated:
+                # The bar's own unit is often dB, which is not the dB of the switch.
+                radio.setText(tr("{unit} (image)").format(unit=self._image_source.unit))
+            radio.setToolTip(tr("Intensity read from the colours of an image"))
+            db_tip = tr("dB is off because this file was read from an image. The conversion belongs to a receiver.")
+        elif profile is None:
             radio.setToolTip(tr("Raw CALLISTO ADC digits, as stored in the file"))
             db_tip = tr("Y-factor conversion of digits to dB against the lower clipping threshold")
         else:
@@ -5479,6 +5574,11 @@ class MainWindow(QMainWindow):
         db_radio = getattr(self, "units_db_radio", None)
         if db_radio is not None:
             db_radio.setToolTip(db_tip)
+        combo = getattr(self, "background_method_combo", None)
+        if combo is not None:
+            entry = combo.model().item(combo.findData(BACKGROUND_METHOD_PLOTUTIL))
+            if entry is not None:
+                entry.setEnabled(self._db_available())
         self._update_noise_clip_value_labels()
 
     def _reset_sidebar_controls_to_defaults(self) -> None:
@@ -6223,7 +6323,8 @@ class MainWindow(QMainWindow):
         self.set_units_mode(bool(self.units_db_radio.isChecked()))
 
     def _set_units_mode_state(self, use_db: bool):
-        self.use_db = bool(use_db)
+        # Presets, view files and projects may ask for dB; an image cannot give it.
+        self.use_db = bool(use_db) and self._db_available()
         self._set_checked_if_exists("units_db_radio", self.use_db)
         self._set_checked_if_exists("units_digits_radio", not self.use_db)
         self._update_noise_clip_value_labels()
@@ -6495,6 +6596,8 @@ class MainWindow(QMainWindow):
 
     def _timeline_state(self):
         """Return the dataset's segment structure, or None when it has none."""
+        if getattr(self, "_image_source", None) is not None:
+            return None
         paths = self._timeline_source_paths()
         if not paths:
             return None
@@ -6516,6 +6619,8 @@ class MainWindow(QMainWindow):
             self.timeline_group.setEnabled(True)
             if getattr(self, "raw_data", None) is None:
                 message = tr("Load a CALLISTO file to step through the archive.")
+            elif getattr(self, "_image_source", None) is not None:
+                message = tr("Archive stepping is off because this spectrum was read from an image.")
             elif getattr(self, "_artemis_profile", None) is not None:
                 # Stepping walks the e-CALLISTO archive's 15-minute files. ARTEMIS
                 # publishes long single observations and has no such layout, so
@@ -6799,6 +6904,8 @@ class MainWindow(QMainWindow):
         except ValueError:
             return self.DEFAULT_BACKGROUND_METHOD
         known = {key for key, _label in self.BACKGROUND_METHODS}
+        if mode == BACKGROUND_METHOD_PLOTUTIL and not self._db_available():
+            return BACKGROUND_METHOD_MEDIAN
         return mode if mode in known else self.DEFAULT_BACKGROUND_METHOD
 
     @staticmethod
@@ -6842,7 +6949,7 @@ class MainWindow(QMainWindow):
         )
 
     def _display_converts_to_db(self) -> bool:
-        return bool(self.use_db) and not self._background_product_is_db()
+        return bool(self.use_db) and self._db_available() and not self._background_product_is_db()
 
     def _background_db_scale(self) -> float:
         # The batch processor's constant, so the sidebar and a batch export of
@@ -6983,12 +7090,12 @@ class MainWindow(QMainWindow):
         db_radio = getattr(self, "units_db_radio", None)
         if digits_radio is None or db_radio is None:
             return
-        show_db = is_db or bool(self.use_db)
+        show_db = self._display_is_db()
         for radio, checked in ((db_radio, show_db), (digits_radio, not show_db)):
             blocked = radio.blockSignals(True)
             try:
                 radio.setChecked(checked)
-                radio.setEnabled(not is_db)
+                radio.setEnabled(not is_db and self._db_available())
             finally:
                 radio.blockSignals(blocked)
 
@@ -7934,6 +8041,8 @@ class MainWindow(QMainWindow):
         self._colorbar_label_text = label
 
         plot_type = self._normalize_plot_type(title)
+        # Set before the graph properties below, which build the title from it.
+        self.current_plot_type = plot_type
         self.canvas.ax.set_ylabel("Frequency [MHz]")
         self.canvas.ax.set_title(self._default_graph_title(plot_type), fontsize=14)
 
@@ -7976,7 +8085,6 @@ class MainWindow(QMainWindow):
         self._render_light_curve_overlay()
         self._render_measurement_overlay()
 
-        self.current_plot_type = plot_type
         if self._hardware_mode_enabled():
             self._show_accel_canvas()
         else:
@@ -8717,6 +8825,9 @@ class MainWindow(QMainWindow):
             tr("Average Drift Rate: {avg_drift_mhz_s:.4f} MHz/s, Start Frequency: {start_frequency_mhz:.3f}, "
                "End Frequency: {end_frequency_mhz:.3f}, Duration: {duration_s:.3f} s").format(avg_drift_mhz_s=summary['avg_drift_mhz_s'], start_frequency_mhz=summary['start_frequency_mhz'], end_frequency_mhz=summary['end_frequency_mhz'], duration_s=summary['duration_s']),
             0)
+        notes = image_point_notes(self._image_picks(), [(points[:, 0], points[:, 1])])
+        if notes:
+            QMessageBox.information(self, tr("Estimate Drift Rate"), joined("\n\n", notes))
 
     def activate_lasso(self):
         if self.noise_reduced_data is None:
@@ -9225,6 +9336,8 @@ class MainWindow(QMainWindow):
 
     def _cast_data_for_bitpix(self, data: np.ndarray, bitpix: int) -> np.ndarray:
         arr = np.asarray(data)
+        if int(bitpix) == -32:
+            return arr.astype(np.float32)
         arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
 
         if int(bitpix) == 8:
@@ -9401,9 +9514,12 @@ class MainWindow(QMainWindow):
             data_to_save = self.noise_reduced_data if self.noise_reduced_data is not None else self.raw_data
 
         # Choose BITPIX for compatibility (JavaViewer does not support BITPIX=-64)
-        rec_bitpix = self._recommend_bitpix_for_export(data_to_save)
+        from_image = getattr(self, "_image_source", None) is not None
+        # Values read from an image are not whole numbers.
+        rec_bitpix = -32 if from_image else self._recommend_bitpix_for_export(data_to_save)
         bitpix_items = [
             tr("Auto (Recommended: {rec_bitpix})").format(rec_bitpix=rec_bitpix),
+            *([tr("-32 (32-bit float)")] if from_image else []),
             tr("8 (unsigned byte)"),
             tr("16 (signed int16)"),
             tr("32 (signed int32)"),
@@ -9427,6 +9543,8 @@ class MainWindow(QMainWindow):
                 bitpix = 16
             elif isinstance(chosen, str) and chosen.strip().startswith("32"):
                 bitpix = 32
+            elif isinstance(chosen, str) and chosen.strip().startswith("-32"):
+                bitpix = -32
         except Exception:
             bitpix = rec_bitpix
 
@@ -9460,6 +9578,8 @@ class MainWindow(QMainWindow):
             hdr0 = fits.Header()
 
         hdr0 = self._sanitize_primary_header_for_export(hdr0)
+        if from_image and self._normalize_plot_type(self.current_plot_type) != "Raw":
+            forget_clipping(hdr0)
 
         # Mark what this file is
         hdr0["HISTORY"] = "Exported by e-CALLISTO FITS Analyzer"
@@ -9753,11 +9873,11 @@ class MainWindow(QMainWindow):
             pass
 
     def _close_event_tool_windows(self) -> None:
-        """Close the Geomagnetic Response, Event Figure and Shock and CME Heights windows for good.
+        """Close the Geomagnetic Response, Event Figure, Shock and CME Heights and image import windows for good.
 
         The next open builds them afresh from the next data set, as after start-up.
         """
-        for name in ("_geomagnetic_window", "_composer_window", "_shock_cme_window"):
+        for name in ("_geomagnetic_window", "_composer_window", "_shock_cme_window", "_image_import_dialog"):
             window = getattr(self, name, None)
             setattr(self, name, None)
             if window is None:
@@ -13736,6 +13856,7 @@ class MainWindow(QMainWindow):
                 "freq_range_mhz": freq_range,
                 "time_range_s": time_range,
                 "sources": list(self._combined_sources or ([self._fits_source_path] if self._fits_source_path else [])),
+                "image": dict(self._image_source.details()) if self._image_source is not None else {},
             },
             "processing": {
                 "plot_type": self.current_plot_type,
@@ -15457,7 +15578,17 @@ class MainWindow(QMainWindow):
             self.filename = meta.get("filename", "") or ""
             self.current_plot_type = self._normalize_plot_type(meta.get("current_plot_type", "Raw"))
 
-            self.use_db = bool(meta.get("use_db", False))
+            # Before the units and the background: the instrument decides which of them exist.
+            header_txt = meta.get("fits_header", None)
+            self._fits_header0 = None
+            if header_txt:
+                try:
+                    self._fits_header0 = fits.Header.fromstring(header_txt, sep="\n")
+                except Exception:
+                    self._fits_header0 = None
+            self._refresh_instrument_profile()
+
+            self.use_db = bool(meta.get("use_db", False)) and self._db_available()
             self.use_utc = bool(meta.get("use_utc", False))
             self.ut_start_sec = meta.get("ut_start_sec", None)
             self.current_cmap_name = meta.get("cmap", "Custom") or "Custom"
@@ -15503,15 +15634,6 @@ class MainWindow(QMainWindow):
             self._active_preset_snapshot = dict(meta.get("active_preset") or {})
             self._processing_log = list(meta.get("processing_log") or [])
             self._last_time_sync_context = dict(meta.get("time_sync") or {})
-
-            header_txt = meta.get("fits_header", None)
-            self._fits_header0 = None
-            if header_txt:
-                try:
-                    self._fits_header0 = fits.Header.fromstring(header_txt, sep="\n")
-                except Exception:
-                    self._fits_header0 = None
-            self._refresh_instrument_profile()
 
             # Units radios
             try:
@@ -16109,6 +16231,12 @@ class MainWindow(QMainWindow):
         try:
             if self._shock_cme_window is not None:
                 self._shock_cme_window.close()
+        except Exception:
+            pass
+        try:
+            # Its conversion thread is joined when it closes.
+            if self._dialog_alive(self._image_import_dialog):
+                self._image_import_dialog.close()
         except Exception:
             pass
         try:

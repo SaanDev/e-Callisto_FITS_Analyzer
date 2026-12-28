@@ -15,8 +15,8 @@ use callisto_core::radio::array::Array2;
 use callisto_core::radio::combine::CombineType;
 use callisto_core::radio::comparison::{
     Alignment, ColorScale, ComparisonDataset, DEFAULT_DB_SCALE, NoiseMethod, NoiseSettings, PanelOptions, PanelPayload,
-    apply_noise, clip_in_place, comparison_colormap, datasets_from_paths, default_grid_title, load_comparison_dataset,
-    panel_payloads, seconds_of_day_range_to_unwrapped, shared_extent,
+    apply_noise, clip_in_place, comparison_colormap, comparison_unit, datasets_from_paths, default_grid_title,
+    load_comparison_dataset, panel_payloads, seconds_of_day_range_to_unwrapped, shared_extent,
 };
 use callisto_core::view_config::{DisplayRange, ViewConfig, VisualConfig};
 use egui::{Color32, CornerRadius, Id, Pos2, Rect, Sense, Ui, UiBuilder, pos2, vec2};
@@ -24,6 +24,7 @@ use egui::{Color32, CornerRadius, Id, Pos2, Rect, Sense, Ui, UiBuilder, pos2, ve
 use super::comparison_export::{DEFAULT_TITLE, ExportDialog, ExportOptions};
 use crate::canvas::{CanvasEvent, ImageUpdate, PlotCanvas, View};
 use crate::fonts::Weight;
+use crate::i18n::{joined, mark, shown, text, tr, word};
 use crate::session::{DisplayRangeRequest, Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::dialogs::{DisplayRangeDialog, DisplayRangeResult};
@@ -46,19 +47,20 @@ pub const COLORMAPS: [&str; 12] = [
     "bone_r",
 ];
 const ALIGNMENTS: [(&str, Alignment); 2] =
-    [("UT clock", Alignment::Ut), ("Seconds from file start", Alignment::Seconds)];
-const UNITS: [&str; 2] = ["Digits", "dB"];
+    [(mark("UT clock"), Alignment::Ut), (mark("Seconds from file start"), Alignment::Seconds)];
+/// The linear units that have a translation; one from a colour bar stays as it is.
+const LINEAR_UNITS: [&str; 4] = [mark("Digits"), mark("Counts"), mark("Relative"), mark("mixed units")];
 const SCALES: [(&str, ColorScale); 3] = [
-    ("Shared scale", ColorScale::Shared),
-    ("Per-station auto scale", ColorScale::PerStation),
-    ("Manual scale", ColorScale::Manual),
+    (mark("Shared scale"), ColorScale::Shared),
+    (mark("Per-station auto scale"), ColorScale::PerStation),
+    (mark("Manual scale"), ColorScale::Manual),
 ];
 const METHODS: [(&str, NoiseMethod); 5] = [
-    ("None", NoiseMethod::None),
-    ("Mean background", NoiseMethod::Mean),
-    ("Median background", NoiseMethod::Median),
-    ("Robust background", NoiseMethod::Robust),
-    ("Noise clipping", NoiseMethod::Clip),
+    (mark("None"), NoiseMethod::None),
+    (mark("Mean background"), NoiseMethod::Mean),
+    (mark("Median background"), NoiseMethod::Median),
+    (mark("Robust background"), NoiseMethod::Robust),
+    (mark("Noise clipping"), NoiseMethod::Clip),
 ];
 const SLIDER_STEPS: i32 = 4000;
 const SLIDER_MID: i32 = SLIDER_STEPS / 2;
@@ -66,7 +68,8 @@ const CLIP_MIN: f64 = -100.0;
 const CLIP_MAX: f64 = 100.0;
 /// `_redraw_timer`.
 const REDRAW_DELAY: Duration = Duration::from_millis(35);
-const EMPTY_TEXT: &str = "Add FITS files to build a comparison.";
+const EMPTY_TEXT: &str = mark("Add FITS files to build a comparison.");
+const NOISE_ACTIVE: &str = mark("Noise reduction active.");
 /// `QListWidget` rows and the item text's margin.
 const ROW_H: f32 = 16.0;
 const ITEM_MARGIN: f32 = 3.0;
@@ -110,7 +113,7 @@ struct Readout {
 
 impl Readout {
     fn empty() -> Self {
-        Readout { text: "No measurement.".into(), copy: false, clear: false }
+        Readout { text: mark("No measurement.").into(), copy: false, clear: false }
     }
 
     fn pending(text: &str) -> Self {
@@ -267,7 +270,7 @@ impl ComparisonWindow {
                     self.datasets.push(d);
                     added += 1;
                 }
-                Err(e) => errors.push(format!("{}: {e}", file_name(text))),
+                Err(e) => errors.push(joined(" ", [format!("{}:", file_name(text)), e.to_string()])),
             }
         }
         if added > 0 {
@@ -283,10 +286,10 @@ impl ComparisonWindow {
             self.notice(
                 NoticeKind::Warning,
                 "Add FITS Files",
-                format!("Some files could not be loaded:\n{}", errors.join("\n")),
+                text!("Some files could not be loaded:\n{files}", files = word(joined("\n", errors))),
             );
         } else if added > 0 {
-            self.status = format!("Added {added} FITS file(s).");
+            self.status = text!("Added {added} FITS file(s).", added);
         }
     }
 
@@ -364,7 +367,8 @@ impl ComparisonWindow {
         if self.user_changed_alignment {
             if self.alignment() == Alignment::Ut && !self.all_have_ut() {
                 self.set_alignment(Alignment::Seconds);
-                self.status = "UT alignment requires TIME-OBS in every selected file. Switched to seconds.".into();
+                self.status =
+                    mark("UT alignment requires TIME-OBS in every selected file. Switched to seconds.").into();
             }
             return;
         }
@@ -489,7 +493,7 @@ impl ComparisonWindow {
     }
 
     /// `_on_noise_method_changed`.
-    fn on_method(&mut self, i: usize, ctx: &egui::Context) {
+    pub fn on_method(&mut self, i: usize, ctx: &egui::Context) {
         let key = self.target_key();
         self.ensure_cache_for_edit(key.as_ref());
         let current = self.settings_for(key.as_ref());
@@ -574,10 +578,28 @@ impl ComparisonWindow {
     fn panel_options(&self, alignment: Alignment) -> PanelOptions {
         PanelOptions {
             alignment,
-            use_db: self.units == 1,
+            use_db: self.shows_db(),
             color_scale: SCALES[self.scale].1,
             manual_limits: self.manual_limits(),
         }
+    }
+
+    /// Panels that were read from an image have no dB, so then none is shown in dB.
+    fn has_images(&self) -> bool {
+        self.datasets.iter().any(|d| d.from_image)
+    }
+
+    fn shows_db(&self) -> bool {
+        self.units == 1 && !self.has_images()
+    }
+
+    fn linear_unit(&self) -> &str {
+        comparison_unit(&self.datasets)
+    }
+
+    fn linear_unit_text(&self) -> &str {
+        let unit = self.linear_unit();
+        LINEAR_UNITS.iter().find(|known| **known == unit).map_or(unit, |known| tr(known))
     }
 
     /// `_manual_limits`.
@@ -660,7 +682,8 @@ impl ComparisonWindow {
                 let xo = x0.max(x1).min(r.time_stop_s) - x0.min(x1).max(r.time_start_s);
                 let yo = y0.max(y1).min(r.freq_max_mhz) - y0.min(y1).max(r.freq_min_mhz);
                 if xo <= 0.0 || yo <= 0.0 {
-                    all_warnings.push(format!("{}: no data inside the locked display range.", p.dataset.label));
+                    all_warnings
+                        .push(text!("{label}: no data inside the locked display range.", label = &p.dataset.label,));
                 }
             }
         }
@@ -680,23 +703,34 @@ impl ComparisonWindow {
         self.render_measurement_overlays();
         self.last_warnings = all_warnings;
 
-        let mut parts =
-            vec![format!("{} rendered panel(s) from {} selected file(s).", self.display.len(), self.datasets.len())];
+        let mut parts = vec![text!(
+            "{panel_count} rendered panel(s) from {count} selected file(s).",
+            panel_count = self.display.len(),
+            count = self.datasets.len(),
+        )];
         if let Some(mode) = &self.combined_mode {
-            parts.push(format!("Combined {} view.", if mode == "time_frequency" { "time + frequency" } else { mode }));
+            parts.push(
+                match mode.as_str() {
+                    "time" => mark("Combined time view."),
+                    "frequency" => mark("Combined frequency view."),
+                    "time_frequency" => mark("Combined time + frequency view."),
+                    _ => mark("Combined mixed view."),
+                }
+                .into(),
+            );
         }
-        parts.push("Hardware-accelerated.".into());
+        parts.push(mark("Hardware-accelerated.").into());
         if self.effective_settings().iter().any(|s| s.method != NoiseMethod::None) {
-            parts.push("Noise reduction active.".into());
+            parts.push(NOISE_ACTIVE.into());
         }
         if self.display_range.is_some() {
-            parts.push("Locked display range.".into());
+            parts.push(mark("Locked display range.").into());
         }
-        parts.push(if effective == Alignment::Ut { "UT aligned." } else { "Seconds aligned." }.into());
+        parts.push(if effective == Alignment::Ut { mark("UT aligned.") } else { mark("Seconds aligned.") }.into());
         if !self.last_warnings.is_empty() {
-            parts.push(format!("{} warning(s).", self.last_warnings.len()));
+            parts.push(text!("{count} warning(s).", count = self.last_warnings.len()));
         }
-        self.status = parts.join(" ");
+        self.status = joined(" ", parts);
     }
 
     fn view(&self) -> Option<View> {
@@ -708,7 +742,7 @@ impl ComparisonWindow {
     fn update_canvas(&mut self, i: usize) {
         let view = self.view();
         let ut = self.effective_alignment == Alignment::Ut;
-        let unit = if self.units == 1 { "Intensity [dB]" } else { "Intensity [Digits]" };
+        let unit = format!("Intensity [{}]", if self.shows_db() { "dB" } else { self.linear_unit() });
         let cmap = comparison_colormap(&self.cmap_name());
         let (Some(panel), Some(canvas)) = (self.panels.get(i), self.canvases.get_mut(i)) else { return };
         let p = &panel.payload;
@@ -756,9 +790,9 @@ impl ComparisonWindow {
         self.panels[index].payload = payload;
         self.update_canvas(index);
         if self.effective_settings().iter().any(|s| s.method != NoiseMethod::None)
-            && !self.status.contains("Noise reduction active.")
+            && !self.status.contains(NOISE_ACTIVE)
         {
-            self.status = format!("{} Noise reduction active.", self.status).trim().to_owned();
+            self.status = joined(" ", [self.status.as_str(), NOISE_ACTIVE]).trim().to_owned();
         }
         true
     }
@@ -766,7 +800,7 @@ impl ComparisonWindow {
     // ------------------------------------------------------ measurement
 
     fn panel_label(&self, key: &PanelKey) -> String {
-        self.display.iter().find(|d| panel_key(d) == *key).map_or_else(|| "Panel".to_owned(), |d| d.label.clone())
+        self.display.iter().find(|d| panel_key(d) == *key).map_or_else(|| mark("Panel").to_owned(), |d| d.label.clone())
     }
 
     /// `_format_measurement_time`.
@@ -823,25 +857,28 @@ impl ComparisonWindow {
         self.capture_key = None;
         self.capture_points.clear();
         let label = self.panel_label(&key);
-        let title = if label.trim().is_empty() { String::new() } else { format!("{}\n", label.trim()) };
+        let values = text!(
+            "P1: {t1}, {f1} MHz\nP2: {t2}, {f2} MHz\nDuration: {duration} s\nFrequency drift: {drift} MHz\nSlope: {slope} MHz/s",
+            t1 = self.format_time(m.point1.time_s),
+            f1 = format!("{:.3}", m.point1.frequency_mhz),
+            t2 = self.format_time(m.point2.time_s),
+            f2 = format!("{:.3}", m.point2.frequency_mhz),
+            duration = format!("{:.3}", m.duration_s),
+            drift = format!("{:.3}", m.frequency_delta_mhz),
+            slope = format!("{:.6}", m.slope_mhz_s),
+        );
         self.readout = Readout {
-            text: format!(
-                "{title}P1: {}, {:.3} MHz\nP2: {}, {:.3} MHz\nDuration: {:.3} s\nFrequency drift: {:.3} MHz\nSlope: {:.6} MHz/s",
-                self.format_time(m.point1.time_s),
-                m.point1.frequency_mhz,
-                self.format_time(m.point2.time_s),
-                m.point2.frequency_mhz,
-                m.duration_s,
-                m.frequency_delta_mhz,
-                m.slope_mhz_s
-            ),
+            text: if label.trim().is_empty() { values } else { joined("\n", [label.trim(), &values]) },
             copy: true,
             clear: true,
         };
         self.render_measurement_overlays();
-        self.status = format!(
-            "Measurement for {label}: dt={:.3} s, df={:.3} MHz, slope={:.6} MHz/s.",
-            m.duration_s, m.frequency_delta_mhz, m.slope_mhz_s
+        self.status = text!(
+            "Measurement for {measurement_panel_label}: dt={duration_s:.3f} s, df={frequency_delta_mhz:.3f} MHz, slope={slope_mhz_s:.6f} MHz/s.",
+            measurement_panel_label = word(label),
+            duration_s = format!("{:.3}", m.duration_s),
+            frequency_delta_mhz = format!("{:.3}", m.frequency_delta_mhz),
+            slope_mhz_s = format!("{:.6}", m.slope_mhz_s),
         );
     }
 
@@ -856,7 +893,7 @@ impl ComparisonWindow {
         }
         if reset_readout {
             self.readout = Readout::empty();
-            self.status = "Ruler measurement cleared.".into();
+            self.status = mark("Ruler measurement cleared.").into();
         }
     }
 
@@ -870,11 +907,11 @@ impl ComparisonWindow {
         }
         self.capture_key = None;
         self.capture_points.clear();
-        self.readout = Readout::pending("Click the first point in a comparison panel.");
+        self.readout = Readout::pending(mark("Click the first point in a comparison panel."));
         for c in &mut self.canvases {
             c.begin_measurement_capture();
         }
-        self.status = "Click two points in one panel to measure duration, frequency drift, and slope.".into();
+        self.status = mark("Click two points in one panel to measure duration, frequency drift, and slope.").into();
     }
 
     /// `_on_hardware_measurement_finished`.
@@ -933,7 +970,7 @@ impl ComparisonWindow {
                 self.display_range = Some(r);
             } else if show_status {
                 self.status =
-                    "View config visual settings loaded. Set UT bounds from the comparison range dialog.".into();
+                    mark("View config visual settings loaded. Set UT bounds from the comparison range dialog.").into();
             }
         }
         self.schedule_redraw(false);
@@ -942,7 +979,7 @@ impl ComparisonWindow {
     /// `_load_view_config_file`.
     fn load_view_config(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Load View Config")
+            .set_title(tr("Load View Config"))
             .add_filter("e-CALLISTO View Config (*.efaview.json)", &["json"])
             .add_filter("JSON Files (*.json)", &["json"])
             .pick_file()
@@ -952,9 +989,13 @@ impl ComparisonWindow {
         match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| ViewConfig::parse(&t)) {
             Ok(cfg) => {
                 self.apply_view_config(&cfg, true, true);
-                self.status = format!("Loaded view config: {}", file_name(&path.to_string_lossy()));
+                self.status = text!("Loaded view config: {file_name}", file_name = file_name(&path.to_string_lossy()));
             }
-            Err(e) => self.notice(NoticeKind::Warning, "Load View Config", format!("Could not read view config:\n{e}")),
+            Err(e) => self.notice(
+                NoticeKind::Warning,
+                "Load View Config",
+                text!("Could not read view config:\n{error}", error = word(e)),
+            ),
         }
     }
 
@@ -1037,7 +1078,7 @@ impl ComparisonWindow {
     fn finish_export_options(&mut self, ctx: &egui::Context, options: ExportOptions) {
         self.export_options = options.clone();
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Export Comparison")
+            .set_title(tr("Export Comparison"))
             .set_file_name("multi_station_comparison.png")
             .add_filter("PNG (*.png)", &["png"])
             .add_filter("PDF (*.pdf)", &["pdf"])
@@ -1062,12 +1103,13 @@ impl ComparisonWindow {
     pub fn export_grid(&mut self, ctx: &egui::Context, path: &Path, options: &ExportOptions) -> Result<(), String> {
         let payloads = self.grid_payloads(ctx);
         if payloads.is_empty() {
-            return Err("Could not prepare comparison panels for grid export.".into());
+            return Err(mark("Could not prepare comparison panels for grid export.").into());
         }
         let grid = GridOptions {
             alignment: self.effective_alignment,
             time_range: self.display_range.map(|r| (r.time_start_s, r.time_stop_s)),
-            use_db: self.units == 1,
+            use_db: self.shows_db(),
+            linear_unit: self.linear_unit().to_owned(),
             cmap: self.cmap_name(),
             per_station: SCALES[self.scale].1 == ColorScale::PerStation,
             columns: options.columns,
@@ -1087,12 +1129,12 @@ impl ComparisonWindow {
             Ok(()) => self.notice(
                 NoticeKind::Information,
                 "Export Comparison",
-                format!("Comparison image saved:\n{}", path.display()),
+                text!("Comparison image saved:\n{path}", path = path.display().to_string()),
             ),
             Err(e) => self.notice(
                 NoticeKind::Critical,
                 "Export Comparison Failed",
-                format!("Could not export comparison image:\n{e}"),
+                text!("Could not export comparison image:\n{error}", error = word(e)),
             ),
         }
     }
@@ -1100,7 +1142,7 @@ impl ComparisonWindow {
     /// `_export_visible_plot`: each panel as the screen shows it, stacked.
     pub fn start_visible_capture(&mut self, path: PathBuf, ext: String) {
         if self.panels.is_empty() {
-            return self.export_finished(&path, Err("Could not capture the visible comparison plot.".into()));
+            return self.export_finished(&path, Err(mark("Could not capture the visible comparison plot.").into()));
         }
         self.visible_capture = Some(VisibleCapture {
             path,
@@ -1206,9 +1248,9 @@ struct Controls {
 impl ComparisonWindow {
     fn files_layout(ui: &Ui) -> Layout {
         let buttons = BoxLayout::h([0; 4], 6)
-            .widget(qt::button_spec(ui, "add", "Add Files...", false).min_height(34))
-            .widget(qt::button_spec(ui, "remove", "Remove", false).min_height(34))
-            .widget(qt::button_spec(ui, "clear", "Clear", false).min_height(34));
+            .widget(qt::button_spec(ui, "add", tr("Add Files..."), false).min_height(34))
+            .widget(qt::button_spec(ui, "remove", tr("Remove"), false).min_height(34))
+            .widget(qt::button_spec(ui, "clear", tr("Clear"), false).min_height(34));
         let list = qt::view_spec("list").min_height(96).max_height(150);
         let list = WidgetSpec { vpolicy: Policy::Fixed, ..list };
         BoxLayout::v([9; 4], 8).widget(list).add(buttons.into_item()).into()
@@ -1231,44 +1273,44 @@ impl ComparisonWindow {
         let label = |id: &'static str, text: &str| qt::label_spec(ui, id, text);
         let combo = |id: &'static str, items: &[&str]| qt::combo_spec(ui, id, items);
         let view = BoxLayout::v([9; 4], 6)
-            .widget(label("align_label", "Time alignment"))
-            .widget(combo("align", &ALIGNMENTS.map(|a| a.0)));
+            .widget(label("align_label", tr("Time alignment")))
+            .widget(combo("align", &ALIGNMENTS.map(|a| tr(a.0))));
         let manual = BoxLayout::h([0; 4], 6)
-            .widget(label("low_label", "Low"))
+            .widget(label("low_label", tr("Low")))
             .widget(qt::spin_spec(ui, "manual_low", "-1000000000.000"))
-            .widget(label("high_label", "High"))
+            .widget(label("high_label", tr("High")))
             .widget(qt::spin_spec(ui, "manual_high", "-1000000000.000"));
         let cmaps: Vec<&str> = self.cmap_items.iter().map(String::as_str).collect();
         let appearance = BoxLayout::v([9; 4], 6)
-            .widget(label("units_label", "Units"))
-            .widget(combo("units", &UNITS))
-            .widget(label("cmap_label", "Colormap"))
+            .widget(label("units_label", tr("Units")))
+            .widget(combo("units", &[self.linear_unit_text(), "dB"]))
+            .widget(label("cmap_label", tr("Colormap")))
             .widget(combo("cmap", &cmaps))
-            .widget(label("scale_label", "Color scale"))
-            .widget(combo("scale", &SCALES.map(|s| s.0)))
+            .widget(label("scale_label", tr("Color scale")))
+            .widget(combo("scale", &SCALES.map(|s| tr(s.0))))
             .add(manual.into_item());
         let targets = self.target_items();
         let target_refs: Vec<&str> = targets.iter().map(String::as_str).collect();
-        let use_db = self.units == 1;
+        let use_db = self.shows_db();
         let value_col = |a: &'static str, b: &'static str, text: &str| {
             BoxLayout::v([0; 4], 0).widget(label(a, text)).widget(label(b, "0.00 dB").hidden(!use_db)).into_item()
         };
         let s = self.settings_for(self.target_key().as_ref());
-        let low_row = BoxLayout::h([0; 4], 6).widget(label("low_thr_label", "Lower threshold")).add(value_col(
+        let low_row = BoxLayout::h([0; 4], 6).widget(label("low_thr_label", tr("Lower threshold"))).add(value_col(
             "low_value",
             "low_sub",
-            &format!("{:.2} Digits", s.clip_low),
+            &format!("{:.2} {}", s.clip_low, self.linear_unit()),
         ));
-        let high_row = BoxLayout::h([0; 4], 6).widget(label("high_thr_label", "Upper threshold")).add(value_col(
+        let high_row = BoxLayout::h([0; 4], 6).widget(label("high_thr_label", tr("Upper threshold"))).add(value_col(
             "high_value",
             "high_sub",
-            &format!("{:.2} Digits", s.clip_high),
+            &format!("{:.2} {}", s.clip_high, self.linear_unit()),
         ));
         let slider = |id: &'static str| {
             WidgetSpec::new(id, Size::new(84, 15), Policy::Expanding, Policy::Fixed).min_hint(Size::new(15, 15))
         };
         let check_w =
-            widgets::text_width(ui, "Logarithmic Threshold Scale", qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
+            widgets::text_width(ui, tr("Logarithmic Threshold Scale"), qt::FONT_PX, Weight::Regular).ceil() as i32 + 24;
         let clip = BoxLayout::v([0; 4], 6)
             .add(low_row.into_item())
             .widget(slider("low_slider"))
@@ -1282,37 +1324,37 @@ impl ComparisonWindow {
             layout: Box::new(clip.into()),
         });
         let noise = BoxLayout::v([9; 4], 6)
-            .widget(label("target_label", "Target"))
+            .widget(label("target_label", tr("Target")))
             .widget(combo("target", &target_refs))
-            .widget(label("method_label", "Method"))
-            .widget(combo("method", &METHODS.map(|m| m.0)))
-            .widget(label("ncmap_label", "Colormap"))
+            .widget(label("method_label", tr("Method")))
+            .widget(combo("method", &METHODS.map(|m| tr(m.0))))
+            .widget(label("ncmap_label", tr("Colormap")))
             .widget(combo("ncmap", &cmaps))
             .add(clip_panel);
         let readout =
             BoxLayout::v([10; 4], 6).widget(qt::wrap_label_spec(ui, "readout_text", &self.readout.text, false)).add(
                 BoxLayout::h([0; 4], 6)
-                    .widget(qt::button_spec(ui, "copy", "Copy", false))
-                    .widget(qt::button_spec(ui, "readout_clear", "Clear", false))
+                    .widget(qt::button_spec(ui, "copy", tr("Copy"), false))
+                    .widget(qt::button_spec(ui, "readout_clear", tr("Clear"), false))
                     .into_item(),
             );
         let measurement = BoxLayout::v([9; 4], 6)
             .add(
                 BoxLayout::h([0; 4], 6)
-                    .widget(qt::button_spec(ui, "ruler", "Start Ruler", false))
-                    .widget(qt::button_spec(ui, "ruler_clear", "Clear", false))
+                    .widget(qt::button_spec(ui, "ruler", tr("Start Ruler"), false))
+                    .widget(qt::button_spec(ui, "ruler_clear", tr("Clear"), false))
                     .into_item(),
             )
             .add(group("readout_group", readout.into()));
         let actions = BoxLayout::v([9; 4], 6)
             .add(
                 BoxLayout::h([0; 4], 6)
-                    .widget(qt::button_spec(ui, "set_range", "Set Range...", false))
-                    .widget(qt::button_spec(ui, "reset_range", "Reset Range", false))
+                    .widget(qt::button_spec(ui, "set_range", tr("Set Range..."), false))
+                    .widget(qt::button_spec(ui, "reset_range", tr("Reset Range"), false))
                     .into_item(),
             )
-            .widget(qt::button_spec(ui, "load_config", "Load View Config...", false))
-            .widget(qt::button_spec(ui, "export", "Export...", false))
+            .widget(qt::button_spec(ui, "load_config", tr("Load View Config..."), false))
+            .widget(qt::button_spec(ui, "export", tr("Export..."), false))
             .widget(qt::wrap_label_spec(ui, "status", &self.status, false));
         let layout = BoxLayout::v([0; 4], 10)
             .add(group("view_group", view.into()))
@@ -1326,7 +1368,7 @@ impl ComparisonWindow {
     }
 
     fn target_items(&self) -> Vec<String> {
-        std::iter::once("All panels".to_owned()).chain(self.display.iter().map(|d| d.label.clone())).collect()
+        std::iter::once(tr("All panels").to_owned()).chain(self.display.iter().map(|d| d.label.clone())).collect()
     }
 
     /// The whole window's contents.
@@ -1395,12 +1437,12 @@ impl ComparisonWindow {
         let mut g = Geometry::default();
         layout.set_geometry(IRect::new(0, 0, left.width().round() as i32, left.height().round() as i32), &mut g);
         let r = |id: &str| g.rect(id).to_egui(left.min);
-        qt::group_box(ui, r("files_group"), "Stations / Files", p);
+        qt::group_box(ui, r("files_group"), tr("Stations / Files"), p);
         self.file_list(ui, r("list"), p);
         let has = !self.datasets.is_empty();
-        if qt::button(ui, r("add"), Id::new("cmp_add"), "Add Files...", false, true, p).clicked()
+        if qt::button(ui, r("add"), Id::new("cmp_add"), tr("Add Files..."), false, true, p).clicked()
             && let Some(paths) = rfd::FileDialog::new()
-                .set_title("Add FITS Files")
+                .set_title(tr("Add FITS Files"))
                 .add_filter(
                     "FITS files (*.fit *.fits *.fit.gz *.fits.gz *.FIT *.FITS *.FIT.gz *.FITS.gz)",
                     &["fit", "fits", "gz", "FIT", "FITS"],
@@ -1410,10 +1452,10 @@ impl ComparisonWindow {
             let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
             self.add_files(&paths);
         }
-        if qt::button(ui, r("remove"), Id::new("cmp_remove"), "Remove", false, has, p).clicked() {
+        if qt::button(ui, r("remove"), Id::new("cmp_remove"), tr("Remove"), false, has, p).clicked() {
             self.remove_selected();
         }
-        if qt::button(ui, r("clear"), Id::new("cmp_clear"), "Clear", false, has, p).clicked() {
+        if qt::button(ui, r("clear"), Id::new("cmp_clear"), tr("Clear"), false, has, p).clicked() {
             self.clear_files();
         }
         self.controls(ui, r("controls"), p, ctx);
@@ -1496,7 +1538,8 @@ impl ComparisonWindow {
                 Weight::Regular,
                 color,
             );
-            if let Some(tip) = self.datasets.get(k).filter(|d| !d.warnings.is_empty()).map(|d| d.warnings.join("\n"))
+            if let Some(tip) =
+                self.datasets.get(k).filter(|d| !d.warnings.is_empty()).map(|d| joined("\n", &d.warnings))
                 && ui.rect_contains_pointer(row)
             {
                 egui::Tooltip::always_open(
@@ -1507,7 +1550,7 @@ impl ComparisonWindow {
                 )
                 .gap(12.0)
                 .show(|ui| {
-                    ui.label(tip);
+                    ui.label(shown(&tip).into_owned());
                 });
             }
         }
@@ -1608,24 +1651,24 @@ impl ComparisonWindow {
         let has = !self.datasets.is_empty();
         let text = p.text;
         for (id, title) in [
-            ("view_group", "View"),
-            ("appearance_group", "Appearance"),
-            ("noise_group", "Noise Reduction"),
-            ("measure_group", "Measurement"),
-            ("actions_group", "Actions"),
+            ("view_group", tr("View")),
+            ("appearance_group", tr("Appearance")),
+            ("noise_group", tr("Noise Reduction")),
+            ("measure_group", tr("Measurement")),
+            ("actions_group", tr("Actions")),
         ] {
             qt::group_box(ui, r(id), title, p);
         }
         for (id, t) in [
-            ("align_label", "Time alignment"),
-            ("units_label", "Units"),
-            ("cmap_label", "Colormap"),
-            ("scale_label", "Color scale"),
-            ("low_label", "Low"),
-            ("high_label", "High"),
-            ("target_label", "Target"),
-            ("method_label", "Method"),
-            ("ncmap_label", "Colormap"),
+            ("align_label", tr("Time alignment")),
+            ("units_label", tr("Units")),
+            ("cmap_label", tr("Colormap")),
+            ("scale_label", tr("Color scale")),
+            ("low_label", tr("Low")),
+            ("high_label", tr("High")),
+            ("target_label", tr("Target")),
+            ("method_label", tr("Method")),
+            ("ncmap_label", tr("Colormap")),
         ] {
             qt::label(ui, r(id), t, text);
         }
@@ -1634,7 +1677,7 @@ impl ComparisonWindow {
             ui,
             r("align"),
             Id::new("cmp_align"),
-            &items(&ALIGNMENTS.map(|a| a.0)),
+            &items(&ALIGNMENTS.map(|a| tr(a.0))),
             Some(self.alignment),
             "",
             true,
@@ -1646,14 +1689,23 @@ impl ComparisonWindow {
             self.user_changed_alignment = true;
             if self.alignment() == Alignment::Ut && !self.all_have_ut() {
                 self.set_alignment(Alignment::Seconds);
-                self.status = "UT alignment requires TIME-OBS in every selected file. Switched to seconds.".into();
+                self.status =
+                    mark("UT alignment requires TIME-OBS in every selected file. Switched to seconds.").into();
             }
             self.display_range = None;
             self.clear_measurements(true);
             self.schedule_redraw(false);
         }
-        if let Some(i) = qt::combo(ui, r("units"), Id::new("cmp_units"), &items(&UNITS), Some(self.units), "", true, p)
-            && i != self.units
+        if let Some(i) = qt::combo(
+            ui,
+            r("units"),
+            Id::new("cmp_units"),
+            &items(&[self.linear_unit_text(), "dB"]),
+            Some(usize::from(self.shows_db())),
+            "",
+            !self.has_images(),
+            p,
+        ) && i != self.units
         {
             self.units = i;
             self.schedule_redraw(true);
@@ -1667,9 +1719,16 @@ impl ComparisonWindow {
             self.schedule_redraw(true);
             self.render_now(ctx);
         }
-        if let Some(i) =
-            qt::combo(ui, r("scale"), Id::new("cmp_scale"), &items(&SCALES.map(|s| s.0)), Some(self.scale), "", true, p)
-            && i != self.scale
+        if let Some(i) = qt::combo(
+            ui,
+            r("scale"),
+            Id::new("cmp_scale"),
+            &items(&SCALES.map(|s| tr(s.0))),
+            Some(self.scale),
+            "",
+            true,
+            p,
+        ) && i != self.scale
         {
             self.scale = i;
             self.schedule_redraw(false);
@@ -1717,9 +1776,16 @@ impl ComparisonWindow {
             self.sync_noise_controls();
         }
         let method = self.method_index();
-        if let Some(i) =
-            qt::combo(ui, r("method"), Id::new("cmp_method"), &items(&METHODS.map(|m| m.0)), Some(method), "", has, p)
-            && i != method
+        if let Some(i) = qt::combo(
+            ui,
+            r("method"),
+            Id::new("cmp_method"),
+            &items(&METHODS.map(|m| tr(m.0))),
+            Some(method),
+            "",
+            has,
+            p,
+        ) && i != method
         {
             self.on_method(i, ctx);
         }
@@ -1733,11 +1799,11 @@ impl ComparisonWindow {
         let s = self.settings_for(self.target_key().as_ref());
         if s.method == NoiseMethod::Clip {
             let clip_on = has;
-            qt::label(ui, r("low_thr_label"), "Lower threshold", text);
-            qt::label(ui, r("high_thr_label"), "Upper threshold", text);
-            qt::label(ui, r("low_value"), &format!("{:.2} Digits", s.clip_low), text);
-            qt::label(ui, r("high_value"), &format!("{:.2} Digits", s.clip_high), text);
-            if self.units == 1 {
+            qt::label(ui, r("low_thr_label"), tr("Lower threshold"), text);
+            qt::label(ui, r("high_thr_label"), tr("Upper threshold"), text);
+            qt::label(ui, r("low_value"), &format!("{:.2} {}", s.clip_low, self.linear_unit()), text);
+            qt::label(ui, r("high_value"), &format!("{:.2} {}", s.clip_high, self.linear_unit()), text);
+            if self.shows_db() {
                 // `(threshold − cold) × DEFAULT_DB_SCALE`, the lower threshold as cold.
                 qt::label(ui, r("low_sub"), &format!("{:.2} dB", 0.0), text);
                 qt::label(ui, r("high_sub"), &format!("{:.2} dB", (s.clip_high - s.clip_low) * DEFAULT_DB_SCALE), text);
@@ -1759,7 +1825,7 @@ impl ComparisonWindow {
                 ui,
                 r("log_scale"),
                 Id::new("cmp_log_scale"),
-                "Logarithmic Threshold Scale",
+                tr("Logarithmic Threshold Scale"),
                 &mut log,
                 clip_on,
                 p,
@@ -1770,32 +1836,32 @@ impl ComparisonWindow {
 
         // Measurement.
         let measuring = !self.measurements.is_empty() || !self.capture_points.is_empty();
-        if qt::button(ui, r("ruler"), Id::new("cmp_ruler"), "Start Ruler", false, has, p).clicked() {
+        if qt::button(ui, r("ruler"), Id::new("cmp_ruler"), tr("Start Ruler"), false, has, p).clicked() {
             self.start_ruler(ctx);
         }
-        if qt::button(ui, r("ruler_clear"), Id::new("cmp_ruler_clear"), "Clear", false, measuring, p).clicked() {
+        if qt::button(ui, r("ruler_clear"), Id::new("cmp_ruler_clear"), tr("Clear"), false, measuring, p).clicked() {
             self.clear_measurements(true);
         }
-        qt::group_box(ui, r("readout_group"), "Readout", p);
+        qt::group_box(ui, r("readout_group"), tr("Readout"), p);
         qt::wrapped(ui, r("readout_text"), &self.readout.text.clone(), text, false);
-        if qt::button(ui, r("copy"), Id::new("cmp_copy"), "Copy", false, self.readout.copy, p).clicked() {
-            ui.ctx().copy_text(self.readout.text.clone());
+        if qt::button(ui, r("copy"), Id::new("cmp_copy"), tr("Copy"), false, self.readout.copy, p).clicked() {
+            ui.ctx().copy_text(shown(&self.readout.text).into_owned());
         }
-        if qt::button(ui, r("readout_clear"), Id::new("cmp_readout_clear"), "Clear", false, self.readout.clear, p)
+        if qt::button(ui, r("readout_clear"), Id::new("cmp_readout_clear"), tr("Clear"), false, self.readout.clear, p)
             .clicked()
         {
             self.clear_measurements(true);
         }
 
         // Actions.
-        if qt::button(ui, r("set_range"), Id::new("cmp_set_range"), "Set Range...", false, has, p).clicked() {
+        if qt::button(ui, r("set_range"), Id::new("cmp_set_range"), tr("Set Range..."), false, has, p).clicked() {
             self.open_range_dialog();
         }
         if qt::button(
             ui,
             r("reset_range"),
             Id::new("cmp_reset_range"),
-            "Reset Range",
+            tr("Reset Range"),
             false,
             has && self.display_range.is_some(),
             p,
@@ -1805,11 +1871,13 @@ impl ComparisonWindow {
             self.display_range = None;
             self.schedule_redraw(false);
         }
-        if qt::button(ui, r("load_config"), Id::new("cmp_load_config"), "Load View Config...", false, true, p).clicked()
+        if qt::button(ui, r("load_config"), Id::new("cmp_load_config"), tr("Load View Config..."), false, true, p)
+            .clicked()
         {
             self.load_view_config();
         }
-        if qt::button(ui, r("export"), Id::new("cmp_export"), "Export...", false, self.datasets.len() >= 2, p).clicked()
+        if qt::button(ui, r("export"), Id::new("cmp_export"), tr("Export..."), false, self.datasets.len() >= 2, p)
+            .clicked()
         {
             self.export();
         }
@@ -1823,7 +1891,7 @@ impl ComparisonWindow {
         let n = self.panels.len();
         if n == 0 {
             ui.painter().rect_filled(vp, 0.0, Color32::WHITE);
-            widgets::text_center(ui, vp.center(), EMPTY_TEXT, 13.0, Weight::Regular, Color32::BLACK);
+            widgets::text_center(ui, vp.center(), tr(EMPTY_TEXT), 13.0, Weight::Regular, Color32::BLACK);
             return;
         }
         let needed = n as f32 * PANEL_MIN_H + (n as f32 - 1.0) * PANEL_SPACING;
@@ -1960,7 +2028,7 @@ impl ComparisonWindow {
         let viewport = egui::ViewportId::from_hash_of("multi_station_comparison");
         let size = crate::downloads::fit_to_screen(ctx, 1400.0, 900.0);
         let builder = egui::ViewportBuilder::default()
-            .with_title("Multi-Station Comparison")
+            .with_title(tr("Multi-Station Comparison"))
             .with_inner_size(size)
             .with_min_inner_size(vec2(442.0, 230.0))
             .with_maximized(true)
@@ -1980,6 +2048,8 @@ impl ComparisonWindow {
         action
     }
 }
+
+/// "dB" is a unit; the other one is a word.
 
 fn group(id: &'static str, l: Layout) -> Item {
     Item::Container(Container {
@@ -2102,12 +2172,12 @@ fn resize(im: &RgbaImage, width: u32, height: u32) -> RgbaImage {
 /// `_export_visible_plot`: the panels stacked, centred on white.
 fn save_stacked(images: &[RgbaImage], path: &Path, ext: &str) -> Result<(), String> {
     if images.is_empty() {
-        return Err("Could not capture the visible comparison plot.".into());
+        return Err(mark("Could not capture the visible comparison plot.").into());
     }
     let width = images.iter().map(|i| i.size[0]).max().unwrap_or(0);
     let height: usize = images.iter().map(|i| i.size[1]).sum();
     if width == 0 || height == 0 {
-        return Err("Could not capture the visible comparison plot.".into());
+        return Err(mark("Could not capture the visible comparison plot.").into());
     }
     let mut rgba = vec![255u8; width * height * 4];
     let mut y = 0;

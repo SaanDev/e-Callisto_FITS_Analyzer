@@ -46,6 +46,28 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 - **Labelled buttons** and one **Export** dialog that asks for the events and for a new or existing file.
 - **Faster.** Adding a point no longer redraws the spectrum: a click takes about 9 ms on a 15 minute or a 1 hour file, against 17 to 89 ms before.
 
+## A spectrum from an image
+
+Older observations often survive only as a picture. **File → Import from Image…** turns a PNG, JPG, GIF, TIFF or BMP into a FITS file with real time and frequency axes, and opens it for the same analysis as any other file. A picture can also be dropped on the main window or pasted.
+
+- **You confirm the axes.** The app finds the plot, the ticks and the colour bar; you type the values of two ticks for each axis. The rebuilt spectrum is drawn below the picture as you type.
+- **Intensity from the colours.** With two values from the colour bar, the data have its unit. Otherwise the intensity is relative, from 0 to 255. Palettes, known colormaps and brightness work too.
+- **Several bands in one picture**, as in Culgoora plots, are joined into one spectrum. Logarithmic frequency axes are supported.
+- **Saved layouts.** The next picture of the same kind needs only its times and date.
+- **Always marked.** The title, FITS header, provenance report and project report say that the data came from an image. dB and archive stepping are off for these files, and they cannot be combined with files from a receiver.
+
+**How far to trust it.** I converted 18 public e-CALLISTO pictures and compared them with their own FITS files, with the same simulated picks on both:
+
+| Bursts | Speed from the picture against the FITS file |
+|---|---|
+| Type II, little or no clipping (8 lanes) | 0.3 to 3% higher, less than the scatter of repeated picks |
+| Type II, clipped (4 lanes, two events) | about 2% higher in one event, **about 12% in the other** |
+| Type III (9 bursts) | 5 to 16% off, one 33% |
+
+A picture draws every strong signal beyond its colour scale in one colour, so the true peak of a clipped lane is lost. The app shows how much of the picture is clipped, warns when picked points lie there, does not snap those points to a peak, and marks the drift rates of fast bursts as approximate. Tilted scans are not corrected.
+
+Lite opens the converted files with the right unit but has no import window and does not show these warnings.
+
 ## Windows that fit any screen
 
 - **Every window opens inside the screen**, from a 1024 × 768 or 1280 × 720 laptop to a portrait or 4K monitor. Rows of controls continue on a second line instead of being cut, and tall panels scroll. Plot windows open larger on large screens.
@@ -62,7 +84,8 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 **View → Language** shows the windows in **Español** or **Deutsch**. Every open window changes at once, without a restart, and keeps its data, selections and unsaved work. The choice is also used at the next start. English stays the default.
 
 - **Translated:** the menus, buttons, tooltips, status messages and dialogs of every window.
-- **In English in every language:** plot titles and axis labels, exported files and saved figures, project reports, project files, this software's citation, the User Guide, and the technical detail under an error message. Lite is in English only.
+- **In English in every language:** plot titles and axis labels, exported files and saved figures, project reports, project files, this software's citation, the User Guide, and the technical detail under an error message.
+- **Lite has both languages too**, in the same menu and with almost the same wording. See [Lite](#lite).
 - **Same results.** Measurements, exports and projects do not depend on the language, and a project saved in one language opens in the others.
 - **Beta** means that no fluent speaker with a solar physics background has checked the wording yet, so some terms may be unusual or wrong. **View → Language → Report Wrong Wording…** opens a report. The [glossary](../translation_glossary.md) lists the main terms and marks the ones that could not be confirmed in a published text.
 
@@ -82,9 +105,11 @@ The CME's height-time fit is extended back to the burst, with its 95% range. The
 - In narrow panels, the last line of a longer note or result could be hidden, for example a warning in the surface measurements of Solar Image Analysis. Sections now make room for the whole text.
 - Refitting a session left the results of band-splitting events not on show as they were, while the export wrote the new shock speed beside them. Every event that uses the session is now recalculated.
 - The height axis of the B-versus-R graph on screen showed clock times when the spectrum was in UT.
+- Without hardware acceleration, the title of a newly opened file could still say "Background Subtracted" from the file before.
 
 ## Lite
 
+- **Spanish and German (beta)** under **View → Language**, as in the full app: every open window changes at once and keeps its data and unsaved work, and plots, exported files, reports and the User Guide stay in English. The first start of Lite takes over the language chosen in the full app; after that, each has its own setting.
 - Lite uses the same formulas, with the density from the lower band unless the project says otherwise. It shows results saved by earlier versions as they are, until you press **Calculate** again.
 - A new fit in Lite's Analyzer clears band-splitting results that came from the old shock speed. Before, they stayed on show beside the new speed.
 - Lite keeps every named session and band-splitting event when it saves a project from the full app. In the beta, only the ones on show were saved. Lite still shows one session and one event, the ones on show when the project was saved, and its Analysis Summary names them. Changes made in Lite go to those two, and the full app brings the other events up to date when it opens the project.

@@ -235,6 +235,7 @@ def save_background_subtracted_png(
     default_display_limits: tuple[float, float] | None = None,
     view_config: dict | None = None,
     linear_unit: str = "Digits",
+    allow_db: bool = True,
 ) -> None:
     arr = np.asarray(data, dtype=np.float32)
     if arr.ndim != 2:
@@ -250,7 +251,7 @@ def save_background_subtracted_png(
     cfg = normalize_view_config(raw_cfg) if raw_cfg else None
     apply_visual = bool(raw_cfg.get("_include_visual", True)) if raw_cfg else False
     visual = dict((cfg or {}).get("visual") or {}) if apply_visual else {}
-    use_db = bool(visual.get("use_db", True)) if apply_visual else True
+    use_db = bool(allow_db) and (bool(visual.get("use_db", True)) if apply_visual else True)
     input_is_db = str(data_units or "").strip().lower() == "db"
     if input_is_db:
         display_data = arr if use_db else (arr / float(db_scale)).astype(np.float32, copy=False)

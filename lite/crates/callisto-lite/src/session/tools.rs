@@ -15,6 +15,7 @@ use callisto_core::radio::frequency_axis::{invalid_row_mask, matplotlib_extent};
 
 use super::{NoticeKind, PlotView, Session, normalize_plot_type};
 use crate::canvas::{CanvasEvent, Mode};
+use crate::i18n::{mark, text};
 
 /// The sidebar's Ruler Measurement card (`MeasurementReadout`).
 #[derive(Clone, Debug, PartialEq)]
@@ -27,7 +28,7 @@ pub struct RulerReadout {
 
 impl Default for RulerReadout {
     fn default() -> Self {
-        Self { text: "No measurement.".into(), copy_enabled: false, clear_enabled: false }
+        Self { text: mark("No measurement.").into(), copy_enabled: false, clear_enabled: false }
     }
 }
 
@@ -41,7 +42,7 @@ impl RulerReadout {
     }
 
     fn set_error(&mut self, text: &str) {
-        let text = if text.is_empty() { "Measurement failed." } else { text };
+        let text = if text.is_empty() { mark("Measurement failed.") } else { text };
         *self = Self { text: text.into(), copy_enabled: false, clear_enabled: true };
     }
 }
@@ -164,24 +165,24 @@ impl Session {
     fn set_measurement_result(&mut self, m: Measurement) {
         self.tools.measurement = Some(m);
         self.tools.measurement_capture_points.clear();
-        let text = format!(
-            "P1: {}, {} MHz\nP2: {}, {} MHz\nDuration: {} s\nFrequency drift: {} MHz\nSlope: {} MHz/s",
-            self.format_measurement_time(m.point1.time_s),
-            pyf(m.point1.frequency_mhz, 3),
-            self.format_measurement_time(m.point2.time_s),
-            pyf(m.point2.frequency_mhz, 3),
-            pyf(m.duration_s, 3),
-            pyf(m.frequency_delta_mhz, 3),
-            pyf(m.slope_mhz_s, 6)
+        let text = text!(
+            "P1: {t1}, {f1} MHz\nP2: {t2}, {f2} MHz\nDuration: {duration} s\nFrequency drift: {drift} MHz\nSlope: {slope} MHz/s",
+            t1 = self.format_measurement_time(m.point1.time_s),
+            f1 = pyf(m.point1.frequency_mhz, 3),
+            t2 = self.format_measurement_time(m.point2.time_s),
+            f2 = pyf(m.point2.frequency_mhz, 3),
+            duration = pyf(m.duration_s, 3),
+            drift = pyf(m.frequency_delta_mhz, 3),
+            slope = pyf(m.slope_mhz_s, 6)
         );
         self.tools.ruler = RulerReadout { text, copy_enabled: true, clear_enabled: true };
         self.render_measurement_overlay();
         self.show_message(
-            format!(
-                "Measurement: dt={} s, df={} MHz, slope={} MHz/s",
-                pyf(m.duration_s, 3),
-                pyf(m.frequency_delta_mhz, 3),
-                pyf(m.slope_mhz_s, 6)
+            text!(
+                "Measurement: dt={duration_s:.3f} s, df={frequency_delta_mhz:.3f} MHz, slope={slope_mhz_s:.6f} MHz/s",
+                duration_s = pyf(m.duration_s, 3),
+                frequency_delta_mhz = pyf(m.frequency_delta_mhz, 3),
+                slope_mhz_s = pyf(m.slope_mhz_s, 6)
             ),
             0,
         );
@@ -215,7 +216,7 @@ impl Session {
         self.tools.measurement = None;
         self.tools.measurement_capture_points.clear();
         self.canvas.clear_measurement();
-        self.tools.ruler.set_pending("Click the first point on the spectrum.");
+        self.tools.ruler.set_pending(mark("Click the first point on the spectrum."));
         self.canvas.begin_measurement_capture();
         self.show_message("Click two points to measure duration, frequency drift, and slope.", 6000);
     }
@@ -261,12 +262,12 @@ impl Session {
         };
         self.canvas.show_drift_points(&s.points, true);
         self.show_message(
-            format!(
-                "Average Drift Rate: {} MHz/s, Start Frequency: {}, End Frequency: {}, Duration: {} s",
-                pyf(s.avg_drift_mhz_s, 4),
-                pyf(s.start_frequency_mhz, 3),
-                pyf(s.end_frequency_mhz, 3),
-                pyf(s.duration_s, 3)
+            text!(
+                "Average Drift Rate: {avg_drift_mhz_s:.4f} MHz/s, Start Frequency: {start_frequency_mhz:.3f}, End Frequency: {end_frequency_mhz:.3f}, Duration: {duration_s:.3f} s",
+                avg_drift_mhz_s = pyf(s.avg_drift_mhz_s, 4),
+                start_frequency_mhz = pyf(s.start_frequency_mhz, 3),
+                end_frequency_mhz = pyf(s.end_frequency_mhz, 3),
+                duration_s = pyf(s.duration_s, 3)
             ),
             0,
         );
@@ -361,13 +362,13 @@ impl Session {
     fn build_light_curve_overlay(&self, requested: f64, curve_index: usize) -> Result<LightCurveOverlay, String> {
         let source = self
             .current_light_curve_source()
-            .ok_or_else(|| "Load a FITS file before plotting a light curve.".to_owned())?;
-        let d = self.data.as_ref().ok_or_else(|| "Load a FITS file before plotting a light curve.".to_owned())?;
+            .ok_or_else(|| mark("Load a FITS file before plotting a light curve.").to_owned())?;
+        let d = self.data.as_ref().ok_or_else(|| mark("Load a FITS file before plotting a light curve.").to_owned())?;
         let (row, actual) = light_curve::nearest_frequency(&d.freqs, requested)
-            .ok_or_else(|| "No valid frequency axis is available.".to_owned())?;
+            .ok_or_else(|| mark("No valid frequency axis is available.").to_owned())?;
         let display = self.intensity_for_display(&source);
         if row >= display.rows {
-            return Err("Light-curve data does not match the frequency axis.".into());
+            return Err(mark("Light-curve data does not match the frequency axis.").into());
         }
         let series: Vec<f64> = display.row(row).iter().map(|&v| v as f64).collect();
         light_curve::build_overlay(
@@ -447,7 +448,8 @@ impl Session {
         let overlay = match self.build_light_curve_overlay(frequency_mhz, index) {
             Ok(o) => o,
             Err(reason) => {
-                let reason = if reason.is_empty() { "Could not plot the light curve.".to_owned() } else { reason };
+                let reason =
+                    if reason.is_empty() { mark("Could not plot the light curve.").to_owned() } else { reason };
                 if show_errors {
                     self.warn(NoticeKind::Information, "Plot Light Curve", reason);
                 } else {
@@ -463,9 +465,9 @@ impl Session {
         self.render_light_curve_overlay();
         let (requested, actual) = (overlay.requested_mhz, overlay.frequency_mhz);
         let msg = if (requested - actual).abs() > 1e-6 {
-            format!("Light curve plotted at nearest frequency: {} MHz.", pyf(actual, 3))
+            text!("Light curve plotted at nearest frequency: {actual:.3f} MHz.", actual = pyf(actual, 3))
         } else {
-            format!("Light curve plotted at {} MHz.", pyf(actual, 3))
+            text!("Light curve plotted at {actual:.3f} MHz.", actual = pyf(actual, 3))
         };
         self.show_message(msg, 4000);
         true
@@ -685,7 +687,7 @@ impl Session {
         ann.font_italic = style.font_italic;
         self.remember_text_annotation_style(style);
         let label = annotations::text_label(index, &ann);
-        self.replace_annotation(index, ann, "Updated text label style.", format!("Edited text label: {label}"));
+        self.replace_annotation(index, ann, mark("Updated text label style."), format!("Edited text label: {label}"));
     }
 
     /// `move_text_label`, once a label was chosen.
@@ -711,7 +713,7 @@ impl Session {
         }
         ann.points = vec![[point.0, point.1]];
         let label = annotations::text_label(index, &ann);
-        self.replace_annotation(index, ann, "Moved text label.", format!("Moved text label: {label}"));
+        self.replace_annotation(index, ann, mark("Moved text label."), format!("Moved text label: {label}"));
         self.reset_annotation_mode();
     }
 
@@ -721,8 +723,8 @@ impl Session {
         let list = std::mem::take(&mut self.tools.annotations);
         self.tools.annotations = annotations::toggle_all_visibility(list, self.tools.annotations_visible);
         self.render_annotations();
-        let state = if self.tools.annotations_visible { "shown" } else { "hidden" };
-        self.show_message(format!("Annotations {state}."), 2500);
+        let visible = self.tools.annotations_visible;
+        self.show_message(if visible { "Annotations shown." } else { "Annotations hidden." }, 2500);
         self.mark_project_dirty();
     }
 
@@ -818,7 +820,12 @@ impl Session {
             return;
         }
         self.reset_annotation_mode();
-        self.show_message(format!("Cancelled {} annotation.", kind.key()), 2500);
+        let message = match kind {
+            AnnotationKind::Polygon => "Cancelled polygon annotation.",
+            AnnotationKind::Line => "Cancelled line annotation.",
+            AnnotationKind::Text => "Cancelled text annotation.",
+        };
+        self.show_message(mark(message), 2500);
     }
 
     // ------------------------------------------------------------ events

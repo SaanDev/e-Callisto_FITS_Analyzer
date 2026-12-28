@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::i18n::{mark, text};
 
 pub use callisto_core::view_config::{DisplayRange, VIEW_CONFIG_SCHEMA_VERSION};
 
@@ -27,7 +28,7 @@ impl DisplayRangePreset {
     pub fn new(name: &str, range: DisplayRange, ut: bool) -> Result<Self, String> {
         let name = normalize_name(name);
         if name.is_empty() {
-            return Err("Display range preset name is required.".into());
+            return Err(mark("Display range preset name is required.").into());
         }
         let range =
             DisplayRange::normalized(range.time_start_s, range.time_stop_s, range.freq_min_mhz, range.freq_max_mhz)?;
@@ -280,7 +281,7 @@ impl Session {
         match DisplayRange::normalized(r.time_start_s, r.time_stop_s, r.freq_min_mhz, r.freq_max_mhz) {
             Ok(r) => {
                 if self.apply_display_range(r.time_start_s, r.time_stop_s, r.freq_min_mhz, r.freq_max_mhz, true) {
-                    self.show_message(format!("Applied display range preset '{}'.", preset.name), 3000);
+                    self.show_message(text!("Applied display range preset '{choice}'.", choice = preset.name), 3000);
                 }
             }
             Err(e) => self.display_range_warning(&e, true),
