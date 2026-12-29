@@ -12,6 +12,7 @@ use anyhow::Result;
 
 use super::array::Array2;
 use super::artemis;
+use super::image_spectrum::file::complete_image_header;
 use super::learmonth::correct_learmonth_frequencies;
 use crate::fits::{FitsFile, Header, HeaderValue};
 
@@ -97,6 +98,7 @@ pub fn load_callisto_fits(path: &Path) -> Result<FitsLoadResult> {
 
 pub fn load_from(fits: &FitsFile) -> Result<FitsLoadResult> {
     let mut header0 = fits.hdus[0].header.clone();
+    complete_image_header(&mut header0, fits);
     let (rows, cols, values) = fits.read_primary_array()?;
     let mut data = Array2::new(rows, cols, values);
 

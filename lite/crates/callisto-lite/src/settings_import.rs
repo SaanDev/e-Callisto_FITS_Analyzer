@@ -56,6 +56,9 @@ pub fn import(values: &HashMap<String, String>) -> Settings {
     {
         s.presets_json = v.to_owned();
     }
+    if let Some(v) = get("image_import/layouts") {
+        s.image_layouts = v.to_owned();
+    }
     if let Some(v) = get("processing/default_preset_name") {
         s.default_preset_name = v.split_whitespace().collect::<Vec<_>>().join(" ");
     }

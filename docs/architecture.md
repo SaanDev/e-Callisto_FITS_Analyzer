@@ -86,13 +86,24 @@ Such a file has the header key `IMGDATA = T`. Ask `describe_image_source(header)
 - **Mixing:** `check_sources_match(headers)` refuses files from an image together with files from a receiver. `describe_combined_images()` gives a joined file the names of all its images, their whole range, and in `IMGCLIP` the lowest value at which one of them was cut off.
 - **Peaks:** `ImagePicks` in `src/backend/radio/image_picks.py` knows where the picture is clipped. Points there are not snapped, and `image_point_notes()` in `src/ui/radio/image_notes.py` gives the warnings that the analysis windows show.
 
-Lite has the same rules in `callisto-core/src/radio/image_source.rs`, but no import window and no clipping warnings.
+Lite does the same in Rust: the conversion is in `callisto-core/src/radio/image_spectrum/`, the rules in `image_source.rs` and `image_picks.rs`, the window in `callisto-lite/src/tools/image_import/`. Both apps must read a picture alike and write the same file, so a change to one belongs in the other too. `lite/parity/make_image_reference.py` records what the full app reads from a set of pictures, and Lite's `image_parity` test compares every value.
 
 ## Frequency and time axes
 
 - **Drawing:** many receivers have uneven channel steps, and an image has rows of equal height. Pass data through `rows_for_image(data, freqs)` in `src/backend/radio/frequency_axis.py` wherever they are drawn with `matplotlib_extent()`, and give the fast plot the `freqs`. Data, masks and peaks keep the channels of the file.
 - **Joined files:** `_stitch_time_segments()` in `src/backend/radio/burst_processor.py` fills time that no file covers with NaN columns. Calculations have to accept them.
 - **Learmonth:** `src/backend/radio/learmonth_axis.py` has the two bands. `load_callisto_fits()` corrects files that an earlier version wrote with one even scale, and marks the header in memory with `FREQCORR`.
+
+## Updates from inside the app
+
+**Update and Restart** is in `src/backend/services/update_installer.py` (how each kind of copy is replaced) and `src/ui/app/update_install.py` (the questions, the progress and the closing). Lite has the same in `callisto-core/src/update_install.rs` and `callisto-lite/src/help/updates.rs`.
+
+- **After opening,** both apps check once (`check_for_startup_updates`, `schedule_startup`). An update opens its window as soon as no other dialog is open; no update or no network opens nothing.
+- **Order:** download, compare with GitHub's SHA-256, unpack, ask about unsaved changes, ask for permission, close, install, open again. Nothing is replaced before the app has closed, so refusing changes nothing.
+- **Windows:** the new release's own installer runs with `/SILENT /UPDATEPID=<process>`. `packaging/windows/in_app_update.iss`, included by both installer scripts, makes a mutex when Setup has permission, waits for the app to close and opens it again. An installer built without this file cannot be used for updates.
+- **Linux and macOS:** the scripts run from text, never from a file, because one part runs as root. The full app has them as Python constants and Lite as files in `update_scripts/`; change both.
+- **The next start** reads `updates/pending_version` from the settings and says whether the update was installed.
+- **Tests:** `tests/packaging/test_in_app_update.py` updates a small stand-in app with the real installer scripts. On Windows it needs Inno Setup 6 and is skipped without it.
 
 ## Window text and translations
 

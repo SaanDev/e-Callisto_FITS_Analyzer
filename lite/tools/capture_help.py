@@ -247,6 +247,25 @@ pump(0.3)
 capture("box_update_available_details", available)
 available.close()
 
+# The same for a copy that can replace itself (`_show_update_available_dialog`).
+installable = QMessageBox(win)
+installable.setWindowTitle("Update Available")
+installable.setIcon(QMessageBox.Icon.Information)
+installable.setText(available.text())
+installable.setInformativeText(
+    available.informativeText()
+    + "\n\nUpdate and Restart installs the new version and opens the app again. You can save an open project first."
+)
+installable.setDetailedText(available.detailedText())
+installable.setDefaultButton(installable.addButton("Update and Restart", QMessageBox.AcceptRole))
+installable.addButton("Download", QMessageBox.ActionRole)
+installable.addButton("Release Page", QMessageBox.ActionRole)
+installable.addButton(QMessageBox.Close)
+installable.show()
+pump(0.3)
+capture("box_update_available_install", installable)
+installable.close()
+
 up_to_date = box(QMessageBox.Icon.Information, "Up to Date", f"You are using the latest version.\n\nCurrent: v{LITE_VERSION}")
 capture("box_up_to_date", up_to_date)
 up_to_date.close()

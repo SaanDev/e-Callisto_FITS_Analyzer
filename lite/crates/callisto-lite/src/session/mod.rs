@@ -17,6 +17,7 @@ mod rfi;
 mod timeline;
 mod tools;
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -24,18 +25,22 @@ use std::time::{Duration, Instant};
 
 use callisto_core::fits::Header;
 use callisto_core::plot::Colormap;
+use callisto_core::plot::colormap::IMAGE_CMAP;
 use callisto_core::radio::array::Array2;
 use callisto_core::radio::artemis;
 use callisto_core::radio::combine::{self, CombineOptions, CombineType, Combined, FrequencyRelation};
 use callisto_core::radio::fits_io::{self, extract_ut_start_sec};
 use callisto_core::radio::frequency_axis::{
-    finite_data_limits, frequency_edges, invalid_row_mask, matplotlib_extent, percentile_data_limits, pyqtgraph_extent,
+    finite_data_limits, format_g, frequency_edges, invalid_row_mask, matplotlib_extent, percentile_data_limits,
+    pyqtgraph_extent,
 };
+use callisto_core::radio::image_picks::ImagePicks;
 use callisto_core::radio::image_source::{ImageSource, describe_image_source, is_image_header};
 use callisto_core::radio::naming::{basename, station_from_name};
 use callisto_core::radio::processing::{self, BackgroundMethod, PLOTUTIL_DB_SCALE};
 use callisto_core::radio::timeline::TimelineState;
 
+use crate::analysis::image_notes::Picks;
 use crate::canvas::{CanvasEvent, ImageUpdate, PlotCanvas, TextStyle, View};
 use crate::i18n::{joined, mark, text, word};
 pub use display_range::{DisplayRange, DisplayRangePreset, DisplayRangeRequest, delete_preset, upsert_preset};
@@ -231,8 +236,12 @@ pub struct Session {
     pub freq_axis_log: bool,
     pub graph: GraphProps,
     artemis: Option<artemis::Calibration>,
-    /// Set for a file the full app made from an image: its own unit, no dB.
+    /// Set for a file made from an image: its own unit and colours, no dB.
     image: Option<ImageSource>,
+    /// What points on that image are worth, made for the raw data beside it.
+    image_picks: RefCell<Option<(Arc<Array2>, Arc<ImagePicks>)>>,
+    /// The colormap to go back to when no file from an image is open any more.
+    cmap_before_image: String,
 
     undo_stack: Vec<Entry>,
     redo_stack: Vec<Entry>,
@@ -321,6 +330,8 @@ impl Session {
             graph: GraphProps::default(),
             artemis: None,
             image: None,
+            image_picks: RefCell::new(None),
+            cmap_before_image: "Custom".into(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             home_view: None,
@@ -588,6 +599,11 @@ impl Session {
         let raw = self.data.as_ref().map(|d| d.raw.clone());
         self.fit_noise_clip_bounds_to_data(raw.as_deref());
         let default_applied = match self.default_preset.clone() {
+            // A default preset has thresholds and colours for a receiver.
+            _ if self.image.is_some() => {
+                self.show_picture_as_it_was();
+                false
+            }
             Some(p) => self.apply_preset_payload(&p, false, false, false).is_ok(),
             None => false,
         };
@@ -613,9 +629,16 @@ impl Session {
             self.show_message("Learmonth frequencies corrected. The file itself is unchanged.", 8000);
         }
         if let Some(image) = &self.image {
-            let line = format!("Read from the image {} (intensity unit {})", image.file_name, image.unit);
-            let message = text!("Read from the image {name}.", name = &image.file_name);
-            self.log_operation(line);
+            let message = text!(
+                "Read from an image: intensity unit {unit}, {seconds} s per column.",
+                unit = word(&image.unit),
+                seconds = format_g(image.seconds_per_column, 3)
+            );
+            let mut lines = vec![image.summary()];
+            lines.extend(image.details().into_iter().map(|(label, text)| format!("{label}: {text}")));
+            for line in lines {
+                self.log_operation(line);
+            }
             self.show_message(message, 8000);
         }
         self.project_detached = true;
@@ -631,7 +654,69 @@ impl Session {
             .filter(|h| artemis::is_artemis_header(h))
             .map(|h| artemis::artemis_calibration(&artemis::artemis_receiver(h)));
         self.image = self.data.as_ref().and_then(|d| d.header0.as_ref()).and_then(describe_image_source);
+        self.image_picks.replace(None);
         self.drop_db_of_images();
+        self.graph.cmap = self.usable_cmap(&self.graph.cmap);
+    }
+
+    /// The image the open file was made from.
+    pub fn image_source(&self) -> Option<&ImageSource> {
+        self.image.as_ref()
+    }
+
+    /// How far points on a spectrum from an image can be trusted (`_image_picks`).
+    pub fn image_picks(&self) -> Picks {
+        let (image, d) = (self.image.as_ref()?, self.data.as_ref()?);
+        let mut kept = self.image_picks.borrow_mut();
+        if !kept.as_ref().is_some_and(|(raw, _)| Arc::ptr_eq(raw, &d.raw)) {
+            *kept = Some((d.raw.clone(), Arc::new(ImagePicks::new(image, &d.raw, &d.freqs, &d.time))));
+        }
+        kept.as_ref().map(|(_, picks)| picks.clone())
+    }
+
+    /// The names in the Graph Properties list: the picture's own colours come
+    /// first while a file from an image is open (`_offer_picture_colours`).
+    pub fn colormap_names(&self) -> Vec<&'static str> {
+        self.image_colours().map(|_| IMAGE_CMAP).into_iter().chain(Colormap::names()).collect()
+    }
+
+    fn image_colours(&self) -> Option<&[[u8; 3]]> {
+        self.image.as_ref().map(|image| image.colours.as_slice()).filter(|colours| !colours.is_empty())
+    }
+
+    /// The chosen colormap (`get_current_cmap`).
+    pub fn colormap(&self) -> Colormap {
+        match self.image_colours() {
+            Some(colours) if self.graph.cmap == IMAGE_CMAP => Colormap::of_image(colours),
+            _ => Colormap::by_name(&self.graph.cmap),
+        }
+    }
+
+    /// A preset or view file may ask for the colours of a picture that is not
+    /// open (`_usable_cmap_name`).
+    fn usable_cmap(&self, name: &str) -> String {
+        match name {
+            "" => "Custom".into(),
+            IMAGE_CMAP if self.image_colours().is_none() => self.cmap_before_image.clone(),
+            _ => name.to_owned(),
+        }
+    }
+
+    /// Start a file from an image with the colours of the picture.
+    fn show_picture_as_it_was(&mut self) {
+        if self.image_colours().is_some() {
+            if self.graph.cmap != IMAGE_CMAP {
+                self.cmap_before_image = self.graph.cmap.clone();
+            }
+            self.graph.cmap = IMAGE_CMAP.into();
+        }
+    }
+
+    /// Limits of the colour scale: the thresholds, or the range of the picture
+    /// the data came from. None means "fit the data" (`_display_levels`).
+    fn display_levels(&self) -> Option<(f64, f64)> {
+        let picture = || self.image.as_ref().filter(|_| self.noise_reduced.is_none())?.value_range();
+        self.threshold_display_levels().or_else(picture)
     }
 
     /// dB belongs to a receiver; an image has none behind it.
@@ -769,13 +854,13 @@ impl Session {
             ticks_bold: g.ticks_bold,
             ticks_italic: g.ticks_italic,
         });
-        let levels = self.threshold_display_levels();
+        let levels = self.display_levels();
         let log_freq = self.freq_axis_log && self.frequency_axis_log_usable();
         let (freqs, gap, ut) = (d.freqs.clone(), d.gap_rows.clone(), d.ut_start_sec);
         self.canvas.update_image(ImageUpdate {
             data: display.clone(),
             extent,
-            cmap: Colormap::by_name(&self.graph.cmap),
+            cmap: self.colormap(),
             gap_rows: gap.as_deref(),
             levels,
             title,
@@ -1179,7 +1264,7 @@ impl Session {
                 preset = RAW_FITS_PRESET_NAME,
                 low = format!("{low:.2}"),
                 high = format!("{high:.2}"),
-                unit = self.intensity_linear_unit()
+                unit = word(self.intensity_linear_unit())
             ),
             4000,
         );
@@ -1560,7 +1645,7 @@ impl Session {
         self.current_plot_type = s.current_plot_type;
         self.use_db = s.use_db;
         self.use_utc = s.use_utc;
-        self.graph.cmap = s.cmap;
+        self.graph.cmap = self.usable_cmap(&s.cmap);
         self.expand_noise_clip_bounds_for_values(&[s.noise_clip_low, s.noise_clip_high]);
         let (mut lo, mut hi) =
             (self.clamp_noise_threshold(s.noise_clip_low), self.clamp_noise_threshold(s.noise_clip_high));
@@ -1730,6 +1815,7 @@ impl Session {
         self.use_db = false;
         self.use_utc = false;
         self.graph = GraphProps::default();
+        self.cmap_before_image = "Custom".into();
         self.cursor_text.clear();
         self.refresh_timeline_panel();
         self.show_message("All reset", 4000);

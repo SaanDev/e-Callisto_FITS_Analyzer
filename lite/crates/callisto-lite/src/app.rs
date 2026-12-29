@@ -14,12 +14,16 @@ use crate::i18n::{self, Language, mark, text, tr, trf, word};
 use crate::menus::{Command, MenuState};
 use crate::session::{DisplayRangePreset, Notice, NoticeKind, Session};
 use crate::theme::{Palette, ThemeMode};
+use crate::tools::image_import::{ImageImportAction, ImageImportWindow};
 use crate::ui::tool_dialogs::{
     FrequencyDialog, LightCurveSettingsDialog, SettingsAction, TextAnnotationDialog, TextPurpose,
 };
 use crate::ui::{self, dialogs, menubar::MenuBarState, sidebar::SidebarState};
 use callisto_core::analysis::light_curve::LightCurveSettings;
+use callisto_core::radio::image_spectrum::picture::is_image_path;
 use callisto_core::radio::timeline::Direction;
+
+use crate::{APP_NAME, APP_VERSION};
 
 const SETTINGS_KEY: &str = "settings";
 /// `recent_files.MAX_RECENT_ENTRIES`.
@@ -57,6 +61,10 @@ pub struct Settings {
     pub archive_source: String,
     /// View → Language (`ui/language`): "en", "es" or "de".
     pub language: String,
+    /// `image_import/layouts`: the import window's saved layouts, as JSON.
+    pub image_layouts: String,
+    /// `updates/pending_version`: Lite closed to install this version.
+    pub pending_update: String,
 }
 
 /// The light-curve settings with the full app's keys.
@@ -129,6 +137,8 @@ impl Default for Settings {
             default_preset_name: String::new(),
             archive_source: callisto_core::radio::archive::Source::default().id().to_owned(),
             language: Language::default().code().to_owned(),
+            image_layouts: String::new(),
+            pending_update: String::new(),
         }
     }
 }
@@ -273,6 +283,8 @@ enum Deferred {
     OpenProjectDialog,
     OpenProject(PathBuf),
     Close,
+    /// "Update and Restart", once the update is prepared.
+    InstallUpdate,
 }
 
 pub struct LiteApp {
@@ -336,6 +348,8 @@ pub struct LiteApp {
     unsaved_prompt: Option<Deferred>,
     /// The window may close: the question was answered.
     allow_close: bool,
+    /// The project's changes when "Update and Restart" had its question answered.
+    changes_at_update: u64,
     /// Where autosave snapshots go (`recovery_dir`).
     pub recovery_root: PathBuf,
     last_autosave: std::time::Instant,
@@ -345,6 +359,10 @@ pub struct LiteApp {
     pub batch: Option<crate::tools::batch::BatchDialog>,
     /// Multi-Station Comparison (also the downloader's Compare).
     pub comparison: Option<crate::tools::comparison::ComparisonWindow>,
+    /// File → Import from Image...
+    pub image_import: Option<ImageImportWindow>,
+    /// The main window's title as it was last set.
+    window_title: String,
     commands: Vec<Command>,
     applied_theme: Option<bool>,
     frames: u64,
@@ -357,6 +375,7 @@ impl LiteApp {
             crate::settings_import::read_full_app().map(|v| crate::settings_import::import(&v)).unwrap_or_default()
         });
         let mut app = Self::with_settings(&cc.egui_ctx, settings);
+        app.updates.report(&std::mem::take(&mut app.settings.pending_update));
         app.updates.schedule_startup();
         if crate::splash_enabled() {
             app.splash = Some(0);
@@ -433,6 +452,8 @@ impl LiteApp {
             learmonth: None,
             batch: None,
             comparison: None,
+            image_import: None,
+            window_title: String::new(),
             importing: None,
             report: None,
             import_combine: None,
@@ -442,6 +463,7 @@ impl LiteApp {
             project: crate::project::ProjectState::new(crate::project::ProjectState::default_cache_root(&data_dir)),
             unsaved_prompt: None,
             allow_close: false,
+            changes_at_update: 0,
             recovery_root,
             last_autosave: std::time::Instant::now(),
             recovery_prompt,
@@ -735,12 +757,50 @@ impl LiteApp {
         TextAnnotationDialog::new(title, purpose, text, style, ui_family, self.fonts.families())
     }
 
+    /// The downloaders and the import dialog are modal (`exec()`).
+    fn modal_open(&self) -> bool {
+        self.downloader.is_some()
+            || self.learmonth.is_some()
+            || self.importing.is_some()
+            || self.light_curve_frequency.is_some()
+            || self.text_annotation.is_some()
+            || self.updates.blocks_input()
+    }
+
+    /// The main window's own dialogs and messages.
+    fn question_open(&self) -> bool {
+        self.notice.is_some()
+            || self.combine_dialog.is_some()
+            || self.header_viewer.is_some()
+            || self.display_range_dialog.is_some()
+            || self.input.is_some()
+    }
+
     /// `FitsHeaderViewerDialog.save_as_txt`.
     /// The help windows and the update check, each frame.
     fn help_windows(&mut self, ctx: &egui::Context, p: &Palette) {
         if let Some(id) = self.focus_help.take() {
             ctx.send_viewport_cmd_to(egui::ViewportId::from_hash_of(id), egui::ViewportCommand::Focus);
         }
+        if self.updates.take_question() {
+            if self.batch.as_ref().is_some_and(|b| b.is_running()) {
+                self.updates.put_off();
+            } else {
+                self.after_unsaved_question(Deferred::InstallUpdate);
+            }
+        }
+        if let Some(version) = self.updates.take_ready() {
+            self.settings.pending_update = version;
+            // Changes made in the meantime get a question of their own.
+            self.allow_close = self.session.project_changes == self.changes_at_update;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        let free = !self.modal_open()
+            && !self.question_open()
+            && self.recovery_prompt.is_none()
+            && self.unsaved_prompt.is_none()
+            && self.session.notices.is_empty();
+        self.updates.offer_startup(ctx, free);
         for (text, ms) in self.updates.show(ctx, p) {
             self.session.show_message(text, ms);
         }
@@ -1089,6 +1149,10 @@ Please choose another folder such as Documents or Desktop."
                 self.open_project_path(&path);
             }
             Deferred::Close => self.allow_close = true,
+            Deferred::InstallUpdate => {
+                self.changes_at_update = self.session.project_changes;
+                self.updates.install();
+            }
         }
         self.after_open(before);
     }
@@ -1422,6 +1486,7 @@ Please choose another folder such as Documents or Desktop."
                     self.combine_fits = Some(crate::ui::combine_dialog::CombineFitsDialog::new());
                 }
             }
+            Command::ImportFromImage => self.open_image_import(None),
             Command::SetDisplayRange => {
                 if let Some(req) = s.display_range_request() {
                     self.display_range_dialog = Some(dialogs::DisplayRangeDialog::new(req));
@@ -1565,6 +1630,41 @@ Please choose another folder such as Documents or Desktop."
                 text!("{command} is not available yet in this build.", command = format!("{other:?}")),
                 4000,
             ),
+        }
+    }
+
+    /// `open_image_import`: the import window, with the picture at `path`.
+    fn open_image_import(&mut self, path: Option<&Path>) {
+        let layouts = &self.settings.image_layouts;
+        let window = self.image_import.get_or_insert_with(|| ImageImportWindow::new(layouts));
+        if let Some(path) = path {
+            window.open_path(path);
+        }
+    }
+
+    fn show_image_import(&mut self, ctx: &egui::Context, palette: &Palette) {
+        let Some(window) = &mut self.image_import else { return };
+        let action = window.show(ctx, palette);
+        if let Some(layouts) = window.take_changed_layouts() {
+            self.settings.image_layouts = layouts;
+        }
+        if let Some(action) = action {
+            self.image_import = None;
+            if let ImageImportAction::Open(path) = action {
+                self.after_unsaved_question(Deferred::OpenFits(vec![path.to_string_lossy().into_owned()]));
+            }
+        }
+    }
+
+    /// `_refresh_instrument_profile`: the title says when a file was read from an image.
+    fn sync_window_title(&mut self, ctx: &egui::Context) {
+        let mut title = format!("{APP_NAME} {APP_VERSION}");
+        if let Some(image) = self.session.image_source() {
+            title = format!("{title} — {}", trf!("read from the image {name}", name = &image.file_name));
+        }
+        if self.window_title != title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
         }
     }
 
@@ -1723,6 +1823,7 @@ Please choose another folder such as Documents or Desktop."
                 None => {}
             }
         }
+        self.show_image_import(ctx, palette);
         if let Some(w) = &mut self.comparison {
             w.set_dark(palette.dark);
             if let Some(crate::tools::comparison::ComparisonAction::Close) = w.show(ctx, palette)
@@ -1811,7 +1912,7 @@ Please choose another folder such as Documents or Desktop."
         fire(Modifiers::NONE, Key::F1, Command::UserGuide, &mut self.commands);
     }
 
-    /// Files dropped on the window: FITS files only (projects come later).
+    /// Files dropped on the window: FITS files, one project or one picture.
     fn dropped_files(&mut self, ctx: &egui::Context) {
         let dropped: Vec<String> = ctx.input(|i| {
             i.raw
@@ -1830,6 +1931,10 @@ Please choose another folder such as Documents or Desktop."
             self.after_unsaved_question(Deferred::OpenProject(path));
         } else if dropped.iter().all(|p| is_fits_path(p)) {
             self.after_unsaved_question(Deferred::OpenFits(dropped));
+        } else if let [path] = &dropped[..]
+            && is_image_path(path)
+        {
+            self.open_image_import(Some(Path::new(path)));
         }
     }
 }
@@ -1879,19 +1984,8 @@ impl eframe::App for LiteApp {
             ctx.request_repaint();
             return;
         }
-        // The downloaders and the import dialog are modal (`exec()`).
-        let modal = self.downloader.is_some()
-            || self.learmonth.is_some()
-            || self.importing.is_some()
-            || self.light_curve_frequency.is_some()
-            || self.text_annotation.is_some();
-        if self.notice.is_none()
-            && self.combine_dialog.is_none()
-            && self.header_viewer.is_none()
-            && self.display_range_dialog.is_none()
-            && self.input.is_none()
-            && !modal
-        {
+        let modal = self.modal_open();
+        if !modal && !self.question_open() {
             self.shortcuts(&ctx);
             self.dropped_files(&ctx);
         }
@@ -1944,6 +2038,7 @@ impl eframe::App for LiteApp {
         if std::mem::take(&mut self.session.project_detached) {
             self.project.path = None;
         }
+        self.sync_window_title(&ctx);
 
         if self.session.flush_deferred() {
             ctx.request_repaint();
@@ -2004,12 +2099,9 @@ impl eframe::App for LiteApp {
                 0,
                 &palette,
             ) {
-                Some(0) => {
-                    if self.save_project() {
-                        self.run_deferred(&ctx, then);
-                    }
-                }
+                Some(0) if self.save_project() => self.run_deferred(&ctx, then),
                 Some(1) => self.run_deferred(&ctx, then),
+                Some(_) if matches!(then, Deferred::InstallUpdate) => self.updates.call_off(),
                 Some(_) => {}
                 None => self.unsaved_prompt = Some(then),
             }

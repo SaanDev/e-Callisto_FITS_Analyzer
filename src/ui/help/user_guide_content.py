@@ -350,7 +350,9 @@ view config.</li>
 <a name="menu-about"></a>
 <h2>10. About menu</h2>
 <ul>
-<li><b>Check for Updates</b>: query GitHub for a newer release and download it in-app.</li>
+<li><b>Check for Updates</b>: query GitHub for a newer release. <b>Update and Restart</b> installs it and opens the
+app again; <b>Download</b> only saves the installer. The same window opens by itself after the app has started when
+there is a newer release.</li>
 <li><b>Report a Bug</b>: capture session and environment details, build a diagnostics ZIP, and open a prefilled
 GitHub issue draft.</li>
 <li><b>About</b>: version and author information.</li>

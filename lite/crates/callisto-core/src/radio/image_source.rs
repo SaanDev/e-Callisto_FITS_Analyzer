@@ -1,8 +1,13 @@
-//! Files the full app made from an image of a spectrum (`image_spectrum.py`,
-//! `describe_image_source`). Lite has no import window, but such a file opens
-//! with the unit of the image, without dB, and never joined to receiver data.
+//! What the header of a file made from an image says about it
+//! (`image_spectrum.py`, `describe_image_source`). Such a file opens with the
+//! unit and the colours of the image, without dB, and is never joined to
+//! receiver data.
 
+use super::array::Array2;
 use super::artemis;
+use super::frequency_axis::format_g;
+use super::image_spectrum::convert::END_OF_SCALE;
+use super::image_spectrum::file::read_colours;
 use crate::fits::{Header, HeaderValue};
 
 pub const RELATIVE_UNIT: &str = "Relative";
@@ -10,12 +15,90 @@ pub const RELATIVE_UNIT: &str = "Relative";
 pub const IMAGE_HAS_NO_DB: &str =
     "This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it.";
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ImageSource {
     pub file_name: String,
+    pub sha256: String,
     /// The colour bar's own unit, or `Relative` without typed values.
     pub unit: String,
+    pub calibrated: bool,
     pub colour_scale: String,
+    pub seconds_per_column: f64,
+    pub time_error_px: f64,
+    pub frequency_error_px: f64,
+    /// Shares of the picture in percent.
+    pub filled: f64,
+    pub empty: f64,
+    pub at_top: f64,
+    /// Value at the strong end of the colour scale, and its length; None for processed values.
+    pub strong_value: Option<f64>,
+    pub scale_span: Option<f64>,
+    /// The lowest value at which one of several joined images was cut off; None for `strong_value`.
+    pub clip_value: Option<f64>,
+    pub rows_per_channel: f64,
+    /// The colours of the picture, from the lowest value to the highest.
+    pub colours: Vec<[u8; 3]>,
+}
+
+impl ImageSource {
+    /// The values at the two ends of the colours; None for processed values.
+    pub fn value_range(&self) -> Option<(f64, f64)> {
+        let span = self.scale_span.filter(|span| *span != 0.0)?;
+        self.strong_value.map(|strong| (strong - span, strong))
+    }
+
+    /// Where the picture was at the end of its colours, so that the true value may be higher.
+    ///
+    /// `data` are the values of the file, before any background is taken off.
+    /// Single samples are left out (a binary opening with 3 x 3 samples): the
+    /// strongest one of an unclipped plot is at the end of the scale too.
+    pub fn clipped(&self, data: &Array2) -> Vec<bool> {
+        let (rows, cols) = data.shape();
+        let Some((low, high)) = self.value_range() else { return vec![false; rows * cols] };
+        let limit = self.clip_value.unwrap_or(high) - END_OF_SCALE * 1.01 * (high - low);
+        let strong: Vec<bool> = data.data.iter().map(|v| f64::from(*v) >= limit).collect();
+        let mut out = vec![false; rows * cols];
+        if !strong.contains(&true) {
+            return out;
+        }
+        for row in 1..rows.saturating_sub(1) {
+            for col in 1..cols.saturating_sub(1) {
+                let block = || (row - 1..row + 2).flat_map(|r| (col - 1..col + 2).map(move |c| r * cols + c));
+                if strong[row * cols + col] && block().all(|at| strong[at]) {
+                    block().for_each(|at| out[at] = true);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn summary(&self) -> String {
+        let kind = if self.calibrated {
+            format!("intensity in {} from the colour bar", self.unit)
+        } else {
+            "relative intensity".to_owned()
+        };
+        format!("Read from the image {} ({kind})", self.file_name)
+    }
+
+    /// Label and text of what a report should say, in English.
+    pub fn details(&self) -> Vec<(&'static str, String)> {
+        let unit = if self.calibrated { self.unit.clone() } else { format!("{RELATIVE_UNIT} (not calibrated)") };
+        let error = format!("{:.2} px in time, {:.2} px in frequency", self.time_error_px, self.frequency_error_px);
+        let mut rows = vec![
+            ("Image file", self.file_name.clone()),
+            ("Image SHA-256", self.sha256.clone()),
+            ("Colour scale", self.colour_scale.clone()),
+            ("Intensity unit", unit),
+            ("Time per pixel", format!("{} s", format_g(self.seconds_per_column, 3))),
+            ("Axis error", error),
+            ("Filled from neighbours", format!("{:.2}%", self.filled)),
+            ("Left empty", format!("{:.2}%", self.empty)),
+            ("At the strong end of the scale", format!("{:.2}%", self.at_top)),
+        ];
+        rows.retain(|(_, text)| !text.is_empty());
+        rows
+    }
 }
 
 pub fn is_image_header(h: &Header) -> bool {
@@ -29,13 +112,32 @@ pub fn describe_image_source(h: &Header) -> Option<ImageSource> {
     }
     let text = |key: &str| h.get_str(key).unwrap_or_default();
     let or = |text: String, other: &str| if text.is_empty() { other.to_owned() } else { text };
+    let number = |key: &str| h.get_f64(key).unwrap_or(0.0);
     let calibrated = h.get_bool("IMGCAL") == Some(true);
     Some(ImageSource {
         // A name longer than its card goes on in CONTINUE cards, after an `&`.
         file_name: or(text("IMGFILE").trim_end_matches('&').to_owned(), "image"),
+        sha256: text("IMGSHA").trim_end_matches('&').to_owned(),
         unit: if calibrated { or(text("BUNIT"), "Value") } else { RELATIVE_UNIT.to_owned() },
+        calibrated,
         colour_scale: text("IMGCMAP"),
+        seconds_per_column: number("CDELT1"),
+        time_error_px: number("IMGTERR"),
+        frequency_error_px: number("IMGFERR"),
+        filled: number("IMGFILL"),
+        empty: number("IMGEMPTY"),
+        at_top: number("IMGTOP"),
+        strong_value: h.get_f64("IMGMAX"),
+        scale_span: h.get_f64("IMGSPAN"),
+        clip_value: h.get_f64("IMGCLIP"),
+        rows_per_channel: number("IMGROWS").max(1.0),
+        colours: read_colours(h),
     })
+}
+
+/// For a file with processed values, where the end of the colour scale means nothing any more.
+pub fn forget_clipping(h: &mut Header) {
+    h.cards.retain(|card| !matches!(card.key.trim(), "IMGMAX" | "IMGSPAN" | "IMGCLIP"));
 }
 
 /// `linear_unit_for_header`.

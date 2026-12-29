@@ -164,6 +164,10 @@ pub struct UpdateCheck {
     pub download_url: String,
     pub published_at: String,
     pub notes: String,
+    /// The installer's file name; empty when the release has none.
+    pub asset_name: String,
+    /// The SHA-256 GitHub lists for it; empty when it lists none.
+    pub asset_sha256: String,
 }
 
 /// `_extract_version_text`: the first dotted number, `v` prefixes dropped.
@@ -254,25 +258,39 @@ pub fn select_download_url(assets: &[Value], platform: Platform, arch: Arch) -> 
     select_download_url_for(assets, platform, arch, Package::Deb)
 }
 
+/// `asset_sha256`: what GitHub lists for a release file (`"digest": "sha256:..."`).
+fn asset_sha256(asset: &Value) -> String {
+    let digest = s(asset, "digest").to_lowercase();
+    match digest.strip_prefix("sha256:") {
+        Some(hash) if hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) => hash.to_owned(),
+        _ => String::new(),
+    }
+}
+
 /// [`select_download_url`] for an install of `package` (on Linux).
 pub fn select_download_url_for(assets: &[Value], platform: Platform, arch: Arch, package: Package) -> Option<String> {
+    select_asset(assets, platform, arch, package).map(|a| s(a, "browser_download_url"))
+}
+
+/// `select_asset`: the release file behind [`select_download_url_for`].
+fn select_asset(assets: &[Value], platform: Platform, arch: Arch, package: Package) -> Option<&Value> {
     let arch = if arch == Arch::Unknown { Arch::X64 } else { arch };
     let by_arch = platform.by_arch();
-    let named: Vec<(String, String)> = assets
+    let named: Vec<(String, &Value)> = assets
         .iter()
-        .map(|a| (s(a, "name").to_lowercase(), s(a, "browser_download_url")))
-        .filter(|(n, u)| !n.is_empty() && !u.is_empty() && is_lite_asset(n))
+        .map(|a| (s(a, "name").to_lowercase(), a))
+        .filter(|(n, a)| !n.is_empty() && !s(a, "browser_download_url").is_empty() && is_lite_asset(n))
         .filter(|(n, _)| !by_arch || Arch::of_asset(n) == arch)
         .collect();
     for ext in platform.extensions(package) {
-        if let Some((_, u)) = named.iter().find(|(n, _)| n.ends_with(ext)) {
-            return Some(u.clone());
+        if let Some((_, asset)) = named.iter().find(|(n, _)| n.ends_with(ext)) {
+            return Some(asset);
         }
     }
     if platform != Platform::Unknown {
         return None;
     }
-    named.first().map(|(_, u)| u.clone())
+    named.first().map(|(_, asset)| *asset)
 }
 
 /// `_is_stable_release`: neither a draft nor a pre-release, with a version.
@@ -387,7 +405,8 @@ pub fn evaluate_for(
     let latest = format!("{numbers}{LITE_SUFFIX}");
     let release_url = s(&r, "html_url");
     let assets = r.get("assets").and_then(Value::as_array).cloned().unwrap_or_default();
-    let download_url = select_download_url_for(&assets, platform, arch, package).unwrap_or_else(|| release_url.clone());
+    let asset = select_asset(&assets, platform, arch, package);
+    let download_url = asset.map_or_else(|| release_url.clone(), |a| s(a, "browser_download_url"));
     let name = s(&r, "name");
     Ok(UpdateCheck {
         update_available: is_newer_version(current_version, &latest),
@@ -398,6 +417,8 @@ pub fn evaluate_for(
         download_url,
         published_at: s(&r, "published_at"),
         notes: s(&r, "body"),
+        asset_name: asset.map(|a| s(a, "name")).unwrap_or_default(),
+        asset_sha256: asset.map(asset_sha256).unwrap_or_default(),
     })
 }
 

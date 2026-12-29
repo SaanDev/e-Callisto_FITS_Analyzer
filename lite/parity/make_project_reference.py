@@ -82,6 +82,8 @@ from src.ui.common.mpl_style import apply_origin_style  # noqa: E402
 from src.ui.common.theme_manager import AppTheme  # noqa: E402
 
 MainWindow._prompt_recovery_if_needed = lambda self: None
+# The first maxima ask for the name of their session; nobody is here to type one.
+MainWindow._ask_session_name = lambda self, title, current="": current
 apply_origin_style()
 theme = AppTheme(app)
 app.setProperty("theme_manager", theme)
@@ -342,10 +344,10 @@ def rewrite(src: str, dst: str, edit) -> None:
 
 def legacy(meta, arrays, others):
     """A v2.5-era file: schema 1, no parts, the analysis in `max_intensity` only."""
-    for key in ("parts", "storage", "project_id", "files", "analysis_session"):
+    for key in ("parts", "storage", "project_id", "files", "analysis_session", "analysis_workspace"):
         meta.pop(key, None)
     meta["schema_version"] = 1
-    for key in [k for k in arrays if k.startswith(("analysis_", "type_ii_"))]:
+    for key in [k for k in arrays if k.startswith(("analysis_", "type_ii_", "ws_"))]:
         arrays.pop(key)
     return meta, arrays, others
 

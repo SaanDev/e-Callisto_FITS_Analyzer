@@ -227,6 +227,23 @@ pub fn axis_table_bytes(columns: &[(&str, &[f64])]) -> Vec<u8> {
     hdu_bytes(&h, &data)
 }
 
+/// A binary table of one row with one text column. Returns its HDU bytes.
+pub fn text_table_bytes(name: &str, column: &str, text: &str) -> Vec<u8> {
+    let mut h = Header::default();
+    h.set("XTENSION", HeaderValue::Str("BINTABLE".into()), "binary table extension");
+    h.set("BITPIX", HeaderValue::Int(8), "array data type");
+    h.set("NAXIS", HeaderValue::Int(2), "number of array dimensions");
+    h.set("NAXIS1", HeaderValue::Int(text.len() as i64), "length of dimension 1");
+    h.set("NAXIS2", HeaderValue::Int(1), "length of dimension 2");
+    h.set("PCOUNT", HeaderValue::Int(0), "number of group parameters");
+    h.set("GCOUNT", HeaderValue::Int(1), "number of groups");
+    h.set("TFIELDS", HeaderValue::Int(1), "number of table fields");
+    h.set("TTYPE1", HeaderValue::Str(column.into()), "");
+    h.set("TFORM1", HeaderValue::Str(format!("{}A", text.len())), "");
+    h.set("EXTNAME", HeaderValue::Str(name.into()), "extension name");
+    hdu_bytes(&h, text.as_bytes())
+}
+
 #[derive(Clone, Debug)]
 pub struct Hdu {
     pub header: Header,
@@ -425,6 +442,19 @@ impl FitsFile {
         } else {
             self.read_cell(index, &layout, code, repeat, 0)
         }
+    }
+
+    /// The text in the first row of a text column.
+    pub fn read_text(&self, index: usize, name: &str) -> Result<String> {
+        let (layout, code, _) = self.column_layout(index, name)?;
+        let raw = self
+            .data(&self.hdus[index])
+            .get(layout.offset..layout.offset + layout.width)
+            .ok_or_else(|| anyhow!("column extends past table data"))?;
+        if code != 'A' {
+            bail!("column type '{code}' is not text");
+        }
+        Ok(String::from_utf8_lossy(raw).trim_end_matches(['\0', ' ']).to_owned())
     }
 
     /// Column names of a binary table, in order.

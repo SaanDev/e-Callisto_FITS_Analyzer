@@ -114,19 +114,21 @@ fn update_check() -> UpdateCheck {
         download_url: "https://example.invalid/e-CALLISTO_FITS_Analyzer_v3.3.0_Setup_lite.exe".into(),
         published_at: "2026-11-02T10:00:00Z".into(),
         notes: "## What's New\n- Faster loading of combined files\n- Fixes for the Type II window".into(),
+        ..UpdateCheck::default()
     }
 }
 
 /// The boxes as the capture builds them.
 fn boxes() -> Vec<(&'static str, MessageBox)> {
-    let mut details = updates::available_box(&update_check());
+    let mut details = updates::available_box(&update_check(), false);
     details.set_details_shown(true);
     vec![
         ("box_guide_not_found", MessageBox::ok(Icon::Information, "Find", "\"burst ridge\" was not found.")),
         ("box_copied", MessageBox::ok(Icon::Information, "Copied", "Citation text copied to clipboard.")),
         ("box_about", about_box()),
-        ("box_update_available", updates::available_box(&update_check())),
+        ("box_update_available", updates::available_box(&update_check(), false)),
         ("box_update_available_details", details),
+        ("box_update_available_install", updates::available_box(&update_check(), true)),
         ("box_up_to_date", updates::up_to_date_box()),
         (
             "box_update_failed",

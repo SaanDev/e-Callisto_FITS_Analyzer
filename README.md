@@ -205,7 +205,7 @@ v3.1.0 also includes these archive, instrument, visualization and solar-image an
 ### Dynamic spectrum workflow
 - Load `.fit`, `.fits`, `.fit.gz`, and `.fits.gz` files, including datasets combined across time, frequency, or both dimensions. Drop files or a project onto the window, and reopen earlier work from **File → Recent Files** and **File → Recent Projects**.
 - Load ARTEMIS-IV (Thermopylae, Greece) `ARTLOOK` files directly: the hours-based UT time axis is converted on load, intensities are labelled and scaled as ADC counts with the ASG's own 58.51 counts/dB conversion, and the observation opens background subtracted because the receiver's channel gains span more than an order of magnitude.
-- Rebuild a spectrum from a picture of it, such as an archive quicklook or a figure in a paper, with **File → Import from Image…**, and analyse it like any other file (see section 2).
+- Rebuild a spectrum from a picture of it, such as an archive quicklook or a figure in a paper, with **File → Import from Image…**, and analyse it like any other file (see section 2). Lite can do this too.
 - Extend a loaded dataset in place from the sidebar's **Timeline** section: fetch the previous or next observation from disk or the archive, time-combine it into the spectrum without leaving the plot, trim from either end, and undo any of it. Annotations, the ruler measurement and drift picks keep their place, and the active background subtraction and RFI cleaning are re-derived over the longer array.
 - Switch the frequency axis between **Linear** and **Log** from the sidebar's **Axis** section, with decade-anchored ticks labelled in MHz and identical behaviour in the software and hardware-accelerated renderers.
 - Download and analyze e-CALLISTO and Learmonth Station radio data, including Learmonth chunk conversion to FIT format for the main Analyzer, with e-CALLISTO files fetched from the e-CALLISTO or Astrodoncel server.
@@ -1066,10 +1066,17 @@ in the main window, and **About → Donate...**, open that page in your web brow
 
 ### Check for Updates
 
-Use **About → Check for Updates...** to query the latest release from GitHub.
+The app asks GitHub for the latest release shortly after it opens. If there is a newer version, a window offers it; otherwise nothing appears. **Close** puts the update off until the next start.
 
-- If a newer version is available, the app shows current/latest versions and a direct download action.
-- Downloads run in-app and save the installer/package to your selected location.
+Use **About → Check for Updates...** to check at any other time.
+
+- If a newer version is available, the app shows the current and the latest version.
+- **Update and Restart** downloads the update, checks it against the SHA-256 that GitHub lists, installs it and opens the app again. Unsaved project changes are asked about first. The app opens again without a file; open your project from **File → Recent Projects**.
+  - Windows asks for permission once. The installers are not signed, so it says "Unknown publisher".
+  - The `.deb` and the `.rpm` are installed by the system's package manager, which asks for your password.
+  - An AppImage and the macOS app replace themselves. The AppImage keeps its file name.
+  - If you refuse the permission, nothing changes and the app stays open.
+- **Download** only saves the installer/package to your selected location. It is the only choice when a copy cannot replace itself: one run from source, one opened from the disk image, or one in a folder you cannot write to.
 - On Windows and Linux the check offers the installer for the processor the running copy was built for (x64 or ARM64), and the full app and Lite are each offered their own installer.
 - On Linux it also offers the package type the copy was installed from: the `.deb`, the `.rpm` or the AppImage. An AppImage it downloads is already executable.
 - If you are up to date, the app confirms your current version.

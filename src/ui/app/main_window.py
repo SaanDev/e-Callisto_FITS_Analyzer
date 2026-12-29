@@ -308,6 +308,7 @@ from src.ui.app.gui_workers import (
     UpdateCheckWorker,
     UpdateDownloadWorker,
 )
+from src.ui.app.update_install import UpdateInstaller
 from src.ui.common.mpl_style import style_axes
 from src.ui.common.url_opener import open_url_robust
 from src.ui.cme.cme_helper_client import CMEHelperClient
@@ -537,6 +538,8 @@ class MainWindow(QMainWindow):
         self._update_download_thread = None
         self._update_download_worker = None
         self._update_download_progress_dialog = None
+        self._update_installer = UpdateInstaller(self)
+        self._closing_for_update = False
         self._project_report_thread = None
         self._project_report_worker = None
         self._project_report_progress_dialog = None
@@ -1794,6 +1797,11 @@ class MainWindow(QMainWindow):
         self._recovery_prompt_timer.setSingleShot(True)
         self._recovery_prompt_timer.timeout.connect(self._prompt_recovery_if_needed)
         self._recovery_prompt_timer.start(300)
+        # The update that the check at startup found, until its window has opened.
+        self._startup_update = None
+        self._startup_update_timer = QTimer(self)
+        self._startup_update_timer.setInterval(300)
+        self._startup_update_timer.timeout.connect(self._show_startup_update)
 
     # =========================
     # Drag and drop, recent files
@@ -10085,6 +10093,7 @@ class MainWindow(QMainWindow):
         label.setToolTip(str(tooltip or content or "").strip())
 
     def check_for_startup_updates(self):
+        self._update_installer.report_last_update()
         self.check_for_app_updates(interactive=False)
 
     def check_for_app_updates(self, checked: bool = False, *, interactive: bool = True):
@@ -10093,6 +10102,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(tr("Update check is already running..."), 3000)
             return
 
+        if interactive:
+            self._startup_update = None
         self._update_check_interactive = bool(interactive)
         self._set_update_status_label(tr("Updates: checking..."), tooltip=tr("Checking GitHub releases for updates."))
         self.statusBar().showMessage(tr("Checking for updates..."), 0)
@@ -10429,6 +10440,12 @@ class MainWindow(QMainWindow):
 
         notes_preview = self._release_notes_preview(result.notes)
 
+        # Not for a copy run from source, for example: that one can only download.
+        can_install = self._update_installer.plan_for(result) is not None
+        if can_install:
+            lines += ["", tr("Update and Restart installs the new version and opens the app again. "
+                             "You can save an open project first.")]
+
         msg = QMessageBox(self)
         msg.setWindowTitle(tr("Update Available"))
         msg.setIcon(QMessageBox.Information)
@@ -10437,7 +10454,13 @@ class MainWindow(QMainWindow):
         if notes_preview:
             msg.setDetailedText(notes_preview)
 
-        download_btn = msg.addButton(tr("Download"), QMessageBox.AcceptRole)
+        install_btn = None
+        if can_install:
+            install_btn = msg.addButton(tr("Update and Restart"), QMessageBox.AcceptRole)
+            msg.setDefaultButton(install_btn)
+        download_btn = msg.addButton(
+            tr("Download"), QMessageBox.ActionRole if can_install else QMessageBox.AcceptRole
+        )
         notes_btn = None
         if result.release_url and result.release_url != result.download_url:
             notes_btn = msg.addButton(tr("Release Page"), QMessageBox.ActionRole)
@@ -10445,10 +10468,28 @@ class MainWindow(QMainWindow):
 
         msg.exec()
         clicked = msg.clickedButton()
-        if clicked == download_btn and result.download_url:
+        if install_btn is not None and clicked == install_btn:
+            self._update_installer.start(result)
+        elif clicked == download_btn and result.download_url:
             self._start_update_download(result)
         elif notes_btn is not None and clicked == notes_btn and result.release_url:
             self._open_update_url(result.release_url)
+
+    def _show_startup_update(self):
+        """Offer the update that the check at startup found, once nothing else needs an answer."""
+        if self._startup_update is None or not self.isVisible():
+            self._startup_update_timer.stop()
+            return
+        if (
+            QApplication.activeModalWidget() is not None
+            or QApplication.activePopupWidget() is not None
+            or QApplication.mouseButtons() != Qt.NoButton
+            or self.isMinimized()
+        ):
+            return
+        self._startup_update_timer.stop()
+        result, self._startup_update = self._startup_update, None
+        self._show_update_available_dialog(result)
 
     def _on_update_check_finished(self, result):
         interactive = bool(getattr(self, "_update_check_interactive", True))
@@ -10478,15 +10519,26 @@ class MainWindow(QMainWindow):
                 tr("Update available: v{latest_version}").format(latest_version=latest_version),
                 5000 if interactive else 0,
             )
+            # An update that was put off stays, so it does not download twice.
+            self._update_installer.clear_downloads(keep=getattr(result, "asset_name", None) or "")
             if interactive:
                 self._show_update_available_dialog(result)
+            else:
+                self._startup_update = result
+                self._startup_update_timer.start()
             return
 
         self._set_update_status_label(
             tr("Updates: up to date"),
             tooltip=tr("You are already using the latest version (v{version}).").format(version=APP_VERSION),
         )
-        self.statusBar().showMessage(tr("You are already using the latest version."), 5000 if interactive else 0)
+        self._update_installer.clear_downloads()
+        updated_to = self._update_installer.take_updated_to()
+        self.statusBar().showMessage(
+            tr("Updated to v{version}.").format(version=updated_to) if updated_to
+            else tr("You are already using the latest version."),
+            5000 if interactive else 0,
+        )
         if interactive:
             QMessageBox.information(
                 self,
@@ -16226,7 +16278,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_close_during_update_download():
             event.ignore()
             return
-        if not self._maybe_prompt_save_dirty():
+        # An update asked about the project before it was started.
+        if not self._closing_for_update and not self._maybe_prompt_save_dirty():
             event.ignore()
             return
         # Qt aborts the process if a QThread is destroyed while still running,

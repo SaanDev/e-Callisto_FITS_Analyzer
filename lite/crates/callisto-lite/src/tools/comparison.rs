@@ -2052,7 +2052,7 @@ fn group(id: &'static str, l: Layout) -> Item {
 }
 
 /// A `QSplitter` handle between side-by-side panes: Fusion's grips down its middle.
-fn splitter_handle_vertical(ui: &Ui, rect: Rect, id: Id) -> egui::Response {
+pub(crate) fn splitter_handle_vertical(ui: &Ui, rect: Rect, id: Id) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::drag());
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);

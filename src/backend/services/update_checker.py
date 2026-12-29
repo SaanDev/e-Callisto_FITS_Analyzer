@@ -65,6 +65,10 @@ class UpdateCheckResult:
     published_at: str | None = None
     notes: str | None = None
     error: str | None = None
+    # The installer behind download_url: its file name, and the SHA-256 GitHub
+    # lists for it. None when the release has none for this copy.
+    asset_name: str | None = None
+    asset_sha256: str | None = None
 
     @property
     def update_available(self) -> bool:
@@ -276,12 +280,29 @@ def installer_name(
     return None
 
 
+def asset_sha256(asset: dict[str, Any] | None) -> str | None:
+    """The SHA-256 GitHub lists for a release file (``"digest": "sha256:..."``)."""
+    match = re.fullmatch(r"sha256:([0-9a-f]{64})", str((asset or {}).get("digest") or "").strip().lower())
+    return match.group(1) if match else None
+
+
 def select_download_url(
     assets: list[dict[str, Any]],
     system_name: str | None = None,
     machine: str | None = None,
     package: str | None = None,
 ) -> str | None:
+    """The address of :func:`select_asset`."""
+    asset = select_asset(assets, system_name=system_name, machine=machine, package=package)
+    return str(asset.get("browser_download_url") or "").strip() if asset else None
+
+
+def select_asset(
+    assets: list[dict[str, Any]],
+    system_name: str | None = None,
+    machine: str | None = None,
+    package: str | None = None,
+) -> dict[str, Any] | None:
     """The full app's installer for a platform (and, on Windows and Linux, a CPU).
 
     ``machine`` is the CPU (``x64``/``arm64``); see ``_resolve_arch`` for the
@@ -302,7 +323,7 @@ def select_download_url(
         arch = ARCH_X64
     by_arch = platform_family in _ARCH_AWARE_PLATFORMS
 
-    lowered_assets: list[tuple[str, str]] = []
+    lowered_assets: list[tuple[str, dict[str, Any]]] = []
     for asset in assets:
         name = str(asset.get("name") or "").strip()
         url = str(asset.get("browser_download_url") or "").strip()
@@ -310,18 +331,18 @@ def select_download_url(
             continue
         if by_arch and asset_arch(name) != arch:
             continue
-        lowered_assets.append((name.lower(), url))
+        lowered_assets.append((name.lower(), asset))
 
     for ext in extension_priority:
-        for name, url in lowered_assets:
+        for name, asset in lowered_assets:
             if name.endswith(ext):
-                return url
+                return asset
 
     if platform_family != PLATFORM_UNKNOWN:
         return None
 
-    for _, url in lowered_assets:
-        return url
+    for _, asset in lowered_assets:
+        return asset
     return None
 
 
@@ -499,7 +520,8 @@ def check_for_updates(
 
         assets_raw = release.get("assets") or []
         assets = assets_raw if isinstance(assets_raw, list) else []
-        download_url = select_download_url(assets, system_name=platform_family, machine=arch, package=package) or release_url
+        asset = select_asset(assets, system_name=platform_family, machine=arch, package=package)
+        download_url = str(asset.get("browser_download_url") or "").strip() if asset else release_url
 
         status = "update_available" if is_newer_version(current_version, latest_version) else "up_to_date"
 
@@ -512,6 +534,8 @@ def check_for_updates(
             download_url=download_url,
             published_at=published_at,
             notes=notes,
+            asset_name=str(asset.get("name") or "").strip() if asset else None,
+            asset_sha256=asset_sha256(asset),
         )
     except Exception as exc:
         return UpdateCheckResult(

@@ -6,6 +6,7 @@
 
 pub mod analyzer_window;
 pub mod band_icons;
+pub mod image_notes;
 pub mod max_window;
 pub mod rich;
 pub mod richdoc;
@@ -104,6 +105,7 @@ impl AnalysisWindows {
             }
         }
         if let Some(w) = &mut self.type_ii {
+            w.set_image_picks(s.image_picks());
             w.focus();
         }
     }
@@ -133,6 +135,7 @@ impl AnalysisWindows {
         if let Some(w) = &mut self.analyzer {
             // Lets a custom power-law t0 be entered in UT.
             w.set_ut_start_sec(ut);
+            w.set_image_picks(s.image_picks());
             w.focus();
         }
     }
@@ -184,6 +187,7 @@ impl AnalysisWindows {
         };
         if let Some(w) = &mut self.max {
             w.set_ridge_source(ridge);
+            w.set_image_picks(s.image_picks());
             w.focus();
         }
         self.on_session_changed(s, candidate.clone(), Source::Max, false);

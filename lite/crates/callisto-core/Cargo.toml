@@ -12,13 +12,21 @@ anyhow.workspace = true
 chrono.workspace = true
 colorous.workspace = true
 flate2.workspace = true
+gif.workspace = true
+icu_normalizer.workspace = true
 image.workspace = true
+png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tiny-skia.workspace = true
 ttf-parser.workspace = true
 ureq.workspace = true
 url.workspace = true
 zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Whether Setup was given permission to update Lite (`update_install.rs`).
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [dev-dependencies]

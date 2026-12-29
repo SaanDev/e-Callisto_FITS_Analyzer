@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::fits::{Card, FitsFile, Header, HeaderValue, hdu_bytes};
 use crate::radio::array::Array2;
+use crate::radio::image_source::forget_clipping;
 
 /// `_recommend_bitpix_for_export`: the smallest integer type the data fit, or
 /// -32 for decimals and empty samples, which whole numbers cannot hold.
@@ -211,8 +212,7 @@ pub fn export_fits_bytes(e: &FitsExport) -> Result<Vec<u8>> {
     let structural = ["SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "EXTEND", "BSCALE", "BZERO", "BLANK"];
     hdr.cards.retain(|c| c.value.is_none() || !structural.iter().any(|k| c.key.eq_ignore_ascii_case(k)));
     if e.plot_type != "Raw" {
-        // `forget_clipping`: the end of an image's colour scale means nothing for processed values.
-        hdr.cards.retain(|c| !["IMGMAX", "IMGSPAN", "IMGCLIP"].contains(&c.key.trim()));
+        forget_clipping(&mut hdr);
     }
     header_history(&mut hdr, "Exported by e-CALLISTO FITS Analyzer");
     header_history(&mut hdr, &format!("Export plot type: {}", e.plot_type));

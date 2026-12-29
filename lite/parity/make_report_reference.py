@@ -4,7 +4,8 @@ Opens the projects ``make_project_reference.py`` wrote (raw, processed,
 analysis, combined) in a real main window (throwaway settings and caches)
 and generates each one's project report the way File → Generate Project
 Report does, minus the Event Story (Lite has no event context: the story is
-stubbed out, as when nothing can be told). The generation time is fixed so
+stubbed out, as when nothing can be told) and the density-model comparison
+(Lite has no Compare Models). The generation time is fixed so
 the reports can be compared.
 
 For each project it writes ``<name>_report.pdf``, ``<name>_report.json``
@@ -63,6 +64,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 app = QApplication(sys.argv)
 app.setStyle("Fusion")
 
+import src.backend.session.project_report as project_report  # noqa: E402
 import src.ui.app.report_story as report_story  # noqa: E402
 from reportlab.platypus import flowables  # noqa: E402
 from src.backend.session.project_report import generate_project_report_pdf  # noqa: E402
@@ -73,6 +75,8 @@ from src.ui.common.theme_manager import AppTheme  # noqa: E402
 MainWindow._prompt_recovery_if_needed = lambda self: None
 # Lite has no event context: no story is told.
 report_story.story_request = lambda main, session: None
+# Nor does it compare the density models.
+project_report._type_ii_models = lambda session: {}
 apply_origin_style()
 theme = AppTheme(app)
 app.setProperty("theme_manager", theme)

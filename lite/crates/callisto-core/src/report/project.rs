@@ -11,6 +11,9 @@ use super::platypus::{self, Align, Doc, Flow, FontId, INCH, ImageFlow, Laid, Pai
 use crate::analysis::density::DensityModel;
 use crate::radio::frequency_axis::format_g;
 
+/// Above the table of a spectrum that was read back from a picture.
+const IMAGE_SOURCE_NOTE: &str = "This spectrum was read from the colours of an image and not from receiver data. Positions in time and frequency are as good as the pixels of the image. Intensities at the strong end of the colour scale are clipped, so their true peak is unknown.";
+
 /// A value as the report formats it (`_fmt_value`): Python's types, maps
 /// in their insertion order.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -251,15 +254,16 @@ fn type_ii_pairs(session: &Val) -> Vec<(String, Val)> {
     let results = session.get("type_ii").get("results");
     let plain = |label: &str, key: &str| (label.to_owned(), results.get(key).clone());
     // `_with_error`: `1.274 \u{b1} 0.0038`, or the value alone when its error is not known.
+    let text = |value: Option<f64>, error: Option<f64>| match (value, error) {
+        (Some(v), Some(e)) if e > 0.0 => {
+            let d = (1.0 - e.log10().floor()).clamp(0.0, 6.0) as usize;
+            Some(Val::Str(format!("{v:.d$} \u{b1} {e:.d$}")))
+        }
+        _ => None,
+    };
     let with_error = |label: &str, key: &str, error_key: &str| {
-        let value = match (results.get(key).as_f64(), results.get(error_key).as_f64()) {
-            (Some(v), Some(e)) if v.is_finite() && e.is_finite() && e > 0.0 => {
-                let d = (1.0 - e.log10().floor()).clamp(0.0, 6.0) as usize;
-                Val::Str(format!("{v:.d$} \u{b1} {e:.d$}"))
-            }
-            _ => results.get(key).clone(),
-        };
-        (label.to_owned(), value)
+        let value = text(finite(results.get(key)), finite(results.get(error_key)));
+        (label.to_owned(), value.unwrap_or_else(|| results.get(key).clone()))
     };
     let mut pairs = vec![
         plain("Start time (s)", "start_time_s"),
@@ -267,14 +271,64 @@ fn type_ii_pairs(session: &Val) -> Vec<(String, Val)> {
         plain("Bandwidth (MHz)", "bandwidth_mhz"),
         with_error("Compression ratio", "compression_ratio", "compression_ratio_err"),
         with_error("Alfven Mach number", "alfven_mach_number", "alfven_mach_number_err"),
-        with_error("Alfven speed (km/s)", "alfven_speed_km_s", "alfven_speed_err_km_s"),
-        with_error("Magnetic field (G)", "magnetic_field_g", "magnetic_field_err_g"),
     ];
+    let by_speed = speed_values(results, session.get("type_ii").get("analysis_inputs"));
+    for (i, (label, unit)) in [("Alfven speed", "km/s"), ("Magnetic field", "G")].into_iter().enumerate() {
+        for (mode, values) in ["initial", "average"].into_iter().zip(&by_speed) {
+            let (value, error) = values[i];
+            let alone = || value.map_or(Val::None, Val::Float);
+            pairs.push((format!("{label}, {mode} shock speed ({unit})"), text(value, error).unwrap_or_else(alone)));
+        }
+    }
     if let Some(method) = type_ii_method(session) {
         pairs.push(("Method".to_owned(), Val::Str(method)));
     }
     pairs.push(plain("Warning", "warning"));
     pairs
+}
+
+fn finite(v: &Val) -> Option<f64> {
+    v.as_f64().filter(|v| v.is_finite())
+}
+
+/// A value and its error, where they are known.
+type Measured = (Option<f64>, Option<f64>);
+
+/// `type_ii_events.speed_values`: V_A and B for the initial and the average
+/// shock speed. The results hold them for the chosen speed; both are
+/// proportional to it, so the other pair follows, unless the inputs have
+/// changed since.
+fn speed_values(results: &Val, inputs: &Val) -> [[Measured; 2]; 2] {
+    let measured = |key: &str, error_key: &str| (finite(results.get(key)), finite(results.get(error_key)));
+    let held =
+        [measured("alfven_speed_km_s", "alfven_speed_err_km_s"), measured("magnetic_field_g", "magnetic_field_err_g")];
+    let chosen = usize::from(matches!(inputs.get("speed_mode"), Val::Str(s) if s == "average"));
+    let mut out = [[(None, None); 2]; 2];
+    out[chosen] = held;
+
+    let speeds = [
+        ("initial_shock_speed_km_s", "initial_shock_speed_err_km_s"),
+        ("avg_shock_speed_km_s", "avg_shock_speed_err_km_s"),
+    ]
+    .map(|(key, error_key)| (finite(inputs.get(key)), finite(inputs.get(error_key))));
+    let ((Some(used), used_err), (Some(speed), speed_err)) = (speeds[chosen], speeds[1 - chosen]) else { return out };
+    let (Some(va), Some(mach)) = (held[0].0, finite(results.get("alfven_mach_number"))) else { return out };
+    if used <= 0.0 || speed <= 0.0 || va == 0.0 || mach == 0.0 || (va * mach / used - 1.0).abs() > 2e-3 {
+        return out;
+    }
+    out[1 - chosen] = held.map(|(value, error)| {
+        let there = value.map(|v| v * speed / used);
+        let error = match (value, error, used_err, speed_err) {
+            // The part from the fits is common to both; only the speed's own error differs.
+            (Some(v), Some(e), Some(used_err), Some(speed_err)) if v != 0.0 => {
+                let from_fits = ((e / v).powi(2) - (used_err / used).powi(2)).max(0.0);
+                Some((v * speed / used).abs() * (from_fits + (speed_err / speed).powi(2)).sqrt())
+            }
+            _ => None,
+        };
+        (there, error)
+    });
+    out
 }
 
 /// `type_ii_events.method_text` of results made with the present method.
@@ -286,8 +340,10 @@ fn type_ii_method(session: &Val) -> Option<String> {
     let is = |v: &Val, text: &str| matches!(v, Val::Str(s) if s == text);
     let band = if is(results.get("density_band"), "upper") { "upper" } else { "lower" };
     let lane = if inputs.get("harmonic_number").as_f64() == Some(2.0) { "harmonic" } else { "fundamental" };
-    let speed = if is(inputs.get("speed_mode"), "average") { "average" } else { "initial" };
-    let mut text = format!("B uses the density of the {band} band ({lane} emission) and the {speed} shock speed.");
+    let by_speed = speed_values(results, inputs);
+    let known = ["initial", "average"].into_iter().zip(by_speed).filter(|(_, values)| values[1].0.is_some());
+    let speeds = known.map(|(mode, _)| mode).collect::<Vec<_>>().join(" or the ");
+    let mut text = format!("B uses the density of the {band} band ({lane} emission) and the {speeds} shock speed.");
     if results.get("magnetic_field_err_g").as_f64().is_some() {
         text += " Errors come from the fits and the shock speed, not from the density model.";
     }
@@ -329,16 +385,20 @@ pub fn story(r: &ReportInput, s: &Styles, doc: &Doc) -> (Vec<Flow>, usize) {
     f.push(Flow::Para(Para::new(subtitle.join("<br/>"), &s.subtitle)));
     f.push(Flow::Spacer(0.25 * INCH));
     let p = |k: &str, v: Val| (k.to_owned(), v);
-    f.push(pair_table(
-        s,
-        &[
-            p("Station", Val::str(r.station.clone())),
-            p("Observation date", Val::str(r.date_obs.clone())),
-            p("Current plot", r.processing.get("plot_type").clone()),
-            p("Source file", ds.get("filename").clone()),
-        ],
-        width,
-    ));
+    let mut cover = vec![
+        p("Station", Val::str(r.station.clone())),
+        p("Observation date", Val::str(r.date_obs.clone())),
+        p("Current plot", r.processing.get("plot_type").clone()),
+        p("Source file", ds.get("filename").clone()),
+    ];
+    let image: Vec<(String, Val)> = match ds.get("image") {
+        Val::Map(rows) => rows.clone(),
+        _ => Vec::new(),
+    };
+    if !image.is_empty() {
+        cover.push(p("Read from an image", ds.get("image").get("Image file").clone()));
+    }
+    f.push(pair_table(s, &cover, width));
     f.push(Flow::PageBreak);
 
     let section = |f: &mut Vec<Flow>, t: &str| f.push(Flow::Para(Para::new(escape(t), &s.heading2)));
@@ -363,6 +423,14 @@ pub fn story(r: &ReportInput, s: &Styles, doc: &Doc) -> (Vec<Flow>, usize) {
     pairs.push(p("FITS primary", Val::str(r.fits_primary.clone())));
     f.push(pair_table(s, &pairs, width));
     f.push(Flow::Spacer(0.12 * INCH));
+
+    if !image.is_empty() {
+        section(&mut f, "Read From an Image");
+        f.push(Flow::Para(Para::new(escape(IMAGE_SOURCE_NOTE), &s.small)));
+        f.push(Flow::Spacer(0.06 * INCH));
+        f.push(pair_table(s, &image, width));
+        f.push(Flow::Spacer(0.12 * INCH));
+    }
 
     section(&mut f, "Selected FITS Header");
     f.push(pair_table(s, &r.selected_header, width));

@@ -304,7 +304,9 @@ impl Session {
     /// drawn by a window made for it.
     fn type_ii_figure(&self, ctx: &egui::Context, session: &Val, window: Option<&TypeIIWindow>) -> ReportFigure {
         let t = session.get("type_ii");
-        let has_points = |b: &Val| as_floats(b.get("time_seconds")).len().min(as_floats(b.get("freqs")).len()) > 0;
+        // A band without points can still hold an empty value, read as NaN.
+        let finite = |v: &Val| as_floats(v).iter().any(|x| x.is_finite());
+        let has_points = |b: &Val| finite(b.get("time_seconds")) && finite(b.get("freqs"));
         if !(has_points(t.get("upper")) || has_points(t.get("lower"))) {
             return self.report_figure(
                 "Type II Band Splitting",
@@ -343,9 +345,9 @@ impl Session {
                     freqs: d.freqs.to_vec(),
                     time: d.time.to_vec(),
                     unit: self.intensity_unit_label().to_owned(),
-                    cmap: Colormap::by_name(&self.graph.cmap),
+                    cmap: self.colormap(),
                     frequency_step_mhz: d.frequency_step_mhz,
-                    display_levels: self.threshold_display_levels(),
+                    display_levels: self.display_levels(),
                 };
                 let candidate = self.with_analysis_context(self.analysis.as_ref());
                 let normalized = candidate.is_some();

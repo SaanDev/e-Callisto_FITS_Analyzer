@@ -84,10 +84,6 @@
         <translation>Resumen del análisis</translation>
     </message>
     <message>
-        <source>Analysis vector length does not match current dataset time-axis length.</source>
-        <translation>La longitud de los datos del análisis no coincide con la del eje de tiempo de los datos actuales.</translation>
-    </message>
-    <message>
         <source>Analyzer Reference</source>
         <translation>Referencia del Analizador</translation>
     </message>
@@ -528,10 +524,6 @@
     <message>
         <source>Raster resolution</source>
         <translation>Resolución</translation>
-    </message>
-    <message>
-        <source>Read from the image {name}.</source>
-        <translation>Leído de la imagen {name}.</translation>
     </message>
     <message>
         <source>Removed last point from the lower band.</source>

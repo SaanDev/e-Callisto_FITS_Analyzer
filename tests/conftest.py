@@ -94,6 +94,13 @@ def _offline_event_context(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_updates_folder(tmp_path, monkeypatch):
+    """The update check deletes downloads it no longer needs, but not the developer's."""
+    monkeypatch.setenv("ECALLISTO_UPDATES_DIR", str(tmp_path / "_updates"))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _isolate_sunpy_cache(tmp_path, monkeypatch):
     """Point every default SunPy download cache at tmp_path.
 

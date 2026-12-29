@@ -2167,6 +2167,7 @@ Schließen Sie das Programm und führen Sie dieses Installationspaket aus, um da
     </message>
     <message>
         <source>Update Download</source>
+        <extracomment>How often closing is tried again while background work winds down: one minute. The prepared copy (&quot;&quot; when none is needed); None until the worker is done.</extracomment>
         <translation>Update-Download</translation>
     </message>
     <message>
@@ -2202,12 +2203,20 @@ Schließen Sie das Programm und führen Sie dieses Installationspaket aus, um da
         <translation>Veröffentlicht: {published_at}</translation>
     </message>
     <message>
+        <source>Update and Restart installs the new version and opens the app again. You can save an open project first.</source>
+        <translation>„Aktualisieren und neu starten“ installiert die neue Version und öffnet das Programm wieder. Ein offenes Projekt können Sie vorher speichern.</translation>
+    </message>
+    <message>
         <source>Update Available</source>
         <translation>Update verfügbar</translation>
     </message>
     <message>
         <source>A newer version of {app} is available.</source>
         <translation>Eine neuere Version von {app} ist verfügbar.</translation>
+    </message>
+    <message>
+        <source>Update and Restart</source>
+        <translation>Aktualisieren und neu starten</translation>
     </message>
     <message>
         <source>Release Page</source>
@@ -2248,6 +2257,10 @@ Schließen Sie das Programm und führen Sie dieses Installationspaket aus, um da
     <message>
         <source>You are already using the latest version (v{version}).</source>
         <translation>Sie verwenden bereits die neueste Version (v{version}).</translation>
+    </message>
+    <message>
+        <source>Updated to v{version}.</source>
+        <translation>Auf v{version} aktualisiert.</translation>
     </message>
     <message>
         <source>You are already using the latest version.</source>
@@ -4196,6 +4209,18 @@ der ganzen Sonne sein; Plattkarten werden automatisch flächentreu reprojiziert.
     <message>
         <source>This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it.</source>
         <translation>Diese Datei wurde aus einem Bild gelesen. Die Umrechnung in dB gehört zu einem Empfänger und gilt hier nicht.</translation>
+    </message>
+    <message>
+        <source>The downloaded file is damaged: it does not match the checksum of the release. It was deleted.</source>
+        <translation>Die heruntergeladene Datei ist beschädigt: Sie stimmt nicht mit der Prüfsumme der Veröffentlichung überein. Sie wurde gelöscht.</translation>
+    </message>
+    <message>
+        <source>The disk image does not contain the app.</source>
+        <translation>Das Disk-Image enthält das Programm nicht.</translation>
+    </message>
+    <message>
+        <source>The signature of the new app is not valid.</source>
+        <translation>Die Signatur des neuen Programms ist ungültig.</translation>
     </message>
     <message>
         <source>GCS refine: </source>
@@ -15417,6 +15442,62 @@ Einzelheiten:
     <message>
         <source>The points cover only {count} columns of the image, as in a Type III burst. The drift rate is approximate.</source>
         <translation>Die Punkte umfassen nur {count} Spalten des Bildes, wie bei einem Typ-III-Burst. Die Driftrate ist nur ungefähr.</translation>
+    </message>
+    <message>
+        <source>Preparing the update...</source>
+        <translation>Update wird vorbereitet...</translation>
+    </message>
+    <message>
+        <source>Update Ready</source>
+        <translation>Update bereit</translation>
+    </message>
+    <message>
+        <source>The update is downloaded, but another window is still working.
+
+Update again when it has finished. The file does not download twice.</source>
+        <translation>Das Update ist heruntergeladen, aber ein anderes Fenster arbeitet noch.
+
+Starten Sie das Update erneut, wenn es fertig ist. Die Datei wird nicht noch einmal heruntergeladen.</translation>
+    </message>
+    <message>
+        <source>The update was not installed.</source>
+        <translation>Das Update wurde nicht installiert.</translation>
+    </message>
+    <message>
+        <source>The update was not installed. You are still using v{version}.
+
+{error}</source>
+        <translation>Das Update wurde nicht installiert. Sie verwenden weiterhin v{version}.
+
+{error}</translation>
+    </message>
+    <message>
+        <source>Waiting for permission to install the update...</source>
+        <translation>Warten auf die Erlaubnis, das Update zu installieren...</translation>
+    </message>
+    <message>
+        <source>Closing the app to install the update...</source>
+        <translation>Das Programm wird geschlossen, um das Update zu installieren...</translation>
+    </message>
+    <message>
+        <source>The update was not installed: permission was not given, or the installer could not start.
+
+You are still using v{version}.</source>
+        <translation>Das Update wurde nicht installiert: Die Erlaubnis wurde nicht erteilt, oder das Installationsprogramm konnte nicht starten.
+
+Sie verwenden weiterhin v{version}.</translation>
+    </message>
+    <message>
+        <source>The app is still busy and could not close. Close it in the next few minutes to install the update.</source>
+        <translation>Das Programm ist noch beschäftigt und konnte nicht geschlossen werden. Schließen Sie es in den nächsten Minuten, um das Update zu installieren.</translation>
+    </message>
+    <message>
+        <source>Update Not Installed</source>
+        <translation>Update nicht installiert</translation>
+    </message>
+    <message>
+        <source>The update to v{latest_version} was not installed. You are still using v{version}.</source>
+        <translation>Das Update auf v{latest_version} wurde nicht installiert. Sie verwenden weiterhin v{version}.</translation>
     </message>
 </context>
 </TS>

@@ -21,11 +21,12 @@ use callisto_core::mpl::analysis_figures::{
 };
 use egui::{Color32, Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
+use super::image_notes::{Picks, image_point_notes};
 use super::max_window::export_dialog;
 use super::{StatusLine, WindowEvent, rich, status_bar};
 use crate::figure_view::FigureView;
 use crate::fonts::{Weight, ui_font};
-use crate::i18n::{self, Language, mark, shown, text, tr, trf, word};
+use crate::i18n::{self, Language, joined, mark, shown, text, tr, trf, word};
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
 use crate::ui::qlayout::{BoxLayout, Geometry, IRect, Item, Layout, Policy, Size, WidgetSpec};
@@ -77,6 +78,9 @@ pub struct AnalyzerWindow {
     custom_t0: f64,
     custom_t0_initialized: bool,
     ut_start_sec: Option<f64>,
+    /// Only for a spectrum read from an image, with the note under the results.
+    image_picks: Picks,
+    image_note: String,
     fit: Option<AnalyzerFit>,
     fit_params: Option<FitParams>,
     shock: Option<ShockUpdate>,
@@ -143,6 +147,8 @@ impl AnalyzerWindow {
             custom_t0: 0.0,
             custom_t0_initialized: false,
             ut_start_sec: None,
+            image_picks: None,
+            image_note: String::new(),
             fit: None,
             fit_params: None,
             shock: None,
@@ -180,6 +186,19 @@ impl AnalyzerWindow {
     /// `set_ut_start_sec`: a custom t₀ may then be entered in UT.
     pub fn set_ut_start_sec(&mut self, ut: Option<f64>) {
         self.ut_start_sec = ut.filter(|v| v.is_finite());
+    }
+
+    /// `set_image_picks`: for a spectrum read from an image; None for any other.
+    pub fn set_image_picks(&mut self, picks: Picks) {
+        self.image_picks = picks;
+        self.show_image_note();
+    }
+
+    /// `_show_image_note`.
+    fn show_image_note(&mut self) {
+        let points: Vec<(f64, f64)> = self.time_seconds.iter().copied().zip(self.freq.iter().copied()).collect();
+        let notes = image_point_notes(&self.image_picks, &[&points]);
+        self.image_note = if notes.is_empty() { String::new() } else { joined("\n", notes) };
     }
 
     // ------------------------------------------------------------ t0
@@ -289,6 +308,7 @@ impl AnalyzerWindow {
             self.set_summary_labels();
         }
         self.type_ii_state = s.type_ii.has_content().then(|| s.type_ii.clone());
+        self.show_image_note();
         self.suppress_emit = false;
     }
 
@@ -668,7 +688,7 @@ impl AnalyzerWindow {
     }
 
     /// The scrolled panel's contents (`right_inner`), at the viewport's width.
-    fn panel_layout(&self, ui: &Ui) -> Layout {
+    fn panel_layout(&self, ui: &Ui, note_h: i32) -> Layout {
         let line = |id: &'static str| WidgetSpec::new(id, Size::new(10, 16), Policy::Preferred, Policy::Preferred);
         let model_row = BoxLayout::h([0; 4], 6)
             .widget(qt::label_spec(ui, "model_label", tr("Density model:")))
@@ -689,6 +709,11 @@ impl AnalyzerWindow {
             .widget(line("shock_header"));
         for id in ["s0", "s1", "s2", "s3", "s4", "s5", "s6"] {
             v = v.widget(line(id));
+        }
+        if note_h > 0 {
+            v = v.widget(
+                WidgetSpec::new("note", Size::new(10, note_h), Policy::Preferred, Policy::Fixed).min_height(note_h),
+            );
         }
         v.widget(line("comparison_header"))
             .widget(WidgetSpec::new("table", Size::new(256, 224), Policy::Expanding, Policy::Fixed).min_height(224))
@@ -804,7 +829,11 @@ impl AnalyzerWindow {
         ui.painter().rect_filled(bar, 0.0, p.page_bg);
 
         let width = viewport.width().round() as i32;
-        let layout = self.panel_layout(ui);
+        let note = match &*shown(&self.image_note) {
+            "" => Vec::new(),
+            note => qt::wrap_lines(ui.ctx(), note, viewport.width() - 18.0, Weight::Regular),
+        };
+        let layout = self.panel_layout(ui, (qt::LINE * note.len() as f32).ceil() as i32);
         let content_h = layout.summary().hint.h.max(viewport.height().round() as i32);
         let max_scroll = (content_h as f32 - viewport.height()).max(0.0);
         // The wheel: three lines of 20 px a notch (`QScrollArea`).
@@ -880,6 +909,11 @@ impl AnalyzerWindow {
         lbl(ui, "shock_header", &shown(&self.shock_header));
         for (i, line) in self.summary_lines().iter().enumerate() {
             lbl(ui, ["s0", "s1", "s2", "s3", "s4", "s5", "s6"][i], line);
+        }
+        for (i, line) in note.iter().enumerate() {
+            let at = rect("note");
+            let y = at.top() + qt::LINE * (i as f32 + 0.5);
+            crate::ui::widgets::text_left(ui, at.left(), y, line, qt::FONT_PX, Weight::Regular, text);
         }
         lbl(ui, "comparison_header", &self.comparison_header());
         self.comparison_table(ui, rect("table"), p);

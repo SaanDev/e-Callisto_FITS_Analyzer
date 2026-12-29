@@ -115,10 +115,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Only what the full app's radio loader imports, pinned as in
-      # requirements/requirements-runtime.txt.
-      - run: pip install numpy==2.3.5 astropy==8.0.1
+      # Only what the full app's radio loader and image import need, pinned
+      # as in requirements/requirements-runtime.txt.
+      - run: pip install numpy==2.3.5 astropy==8.0.1 scipy==1.16.3 matplotlib==3.10.7
       - run: python lite/parity/make_reference.py
+      - run: python lite/parity/make_image_reference.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -127,4 +128,4 @@ jobs:
         working-directory: lite
         env:
           CALLISTO_PARITY_REQUIRED: "1"
-        run: cargo test -p callisto-core --test parity -- --nocapture
+        run: cargo test -p callisto-core --test parity --test image_parity -- --nocapture

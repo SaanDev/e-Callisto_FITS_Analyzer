@@ -20,6 +20,7 @@ pub mod pyjson;
 pub mod radio;
 pub mod render;
 pub mod report;
+pub mod update_install;
 pub mod updates;
 pub mod util;
 pub mod view_config;

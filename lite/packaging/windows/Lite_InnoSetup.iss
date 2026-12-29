@@ -92,3 +92,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+
+; "Update and Restart" in the app: wait until it has closed, and open it again.
+#include AddBackslash(RepoRoot) + "packaging\windows\in_app_update.iss"

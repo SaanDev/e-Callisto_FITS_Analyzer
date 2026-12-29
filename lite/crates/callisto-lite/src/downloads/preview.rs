@@ -30,7 +30,7 @@ pub struct PreviewWindow {
     size: egui::Vec2,
 }
 
-fn colors(p: &Palette) -> QtColors {
+pub(crate) fn colors(p: &Palette) -> QtColors {
     let c = |c: egui::Color32| [c.r(), c.g(), c.b(), 255];
     QtColors { window: c(p.qt.window), base: c(p.qt.base), text: c(p.qt.window_text), mid: c(p.qt.mid) }
 }

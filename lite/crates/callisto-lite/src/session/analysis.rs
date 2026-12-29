@@ -102,9 +102,9 @@ impl Session {
             freqs: d.freqs.to_vec(),
             time: d.time.to_vec(),
             unit: self.intensity_unit_label().to_owned(),
-            cmap: callisto_core::plot::Colormap::by_name(&self.graph.cmap),
+            cmap: self.colormap(),
             frequency_step_mhz: d.frequency_step_mhz,
-            display_levels: self.threshold_display_levels(),
+            display_levels: self.display_levels(),
         })
     }
 

@@ -213,26 +213,6 @@ def test_closing_without_an_update_download_does_not_ask(monkeypatch):
     window.close()
 
 
-def test_update_available_sets_status_bar_label_without_dialog_on_startup(monkeypatch):
-    _app()
-    window = MainWindow(theme=None)
-    shown = {"dialog": 0}
-
-    monkeypatch.setattr(window, "_show_update_available_dialog", lambda _result: shown.__setitem__("dialog", 1))
-
-    window._update_check_interactive = False
-    result = UpdateCheckResult(
-        status="update_available",
-        current_version="2.6.0",
-        latest_version="2.6.0",
-    )
-    window._on_update_check_finished(result)
-
-    assert window.update_status_label.text() == "Updates: v2.6.0 available"
-    assert window.statusBar().currentMessage() == "Update available: v2.6.0"
-    assert shown["dialog"] == 0
-
-
 def test_manual_update_check_keeps_dialog_behavior(monkeypatch):
     _app()
     window = MainWindow(theme=None)

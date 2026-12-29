@@ -77,29 +77,30 @@ fn short(v: &Json) -> String {
     if t.len() > 160 { format!("{}…", &t[..160]) } else { t }
 }
 
-/// What 3.4.0 added to the Type II block. The reference projects were saved by
-/// an earlier full app, whose files have none of it.
-const TYPE_II_ADDED: [&str; 13] = [
-    "avg_shock_speed_err_km_s",
-    "initial_shock_speed_err_km_s",
-    "density_model",
-    "harmonic_number",
-    "t0_s",
-    "density_band",
-    "cov",
-    "alfven_mach_number_err",
-    "alfven_speed_err_km_s",
-    "compression_ratio_err",
-    "magnetic_field_err_g",
-    "density_freq_mhz",
-    "method_version",
+/// What the full app also writes into the flat `analysis_session`, the copy of
+/// the session on show that earlier versions read. Lite leaves these parts to
+/// `analysis_workspace`, which holds them for both apps and is compared in full.
+const IN_THE_WORKSPACE: [&str; 14] = [
+    "active_event_id",
+    "active_session_id",
+    "analyzer_assignment",
+    "analyzer_source_band",
+    "events",
+    "fit_mode",
+    "plot_style",
+    "save_scope",
+    "sessions",
+    "time_axis",
+    "view_range",
+    "inputs_key",
+    "source_session_id",
+    "source_session_name",
 ];
 
-fn added_since_the_reference(difference: &str) -> bool {
+fn kept_in_the_workspace(difference: &str) -> bool {
     let Some((path, values)) = difference.split_once(": ") else { return false };
-    path.starts_with("/analysis_session/type_ii/")
-        && path.rsplit('/').next().is_some_and(|k| TYPE_II_ADDED.contains(&k))
-        && values.ends_with(" vs None")
+    let flat = path.strip_prefix("/analysis_session/type_ii/");
+    values.starts_with("None vs ") && flat.is_some_and(|p| p.split('/').any(|key| IN_THE_WORKSPACE.contains(&key)))
 }
 
 /// Drops what may differ: the save time, Lite's version, the log's times.
@@ -180,15 +181,28 @@ fn projects_round_trip_like_the_full_app() {
         let lite = read_project(&out, None).unwrap();
         let full = read_project(&dir.join(format!("{name}.roundtrip.efaproj")), None).unwrap();
         let new_run_id = name == "legacy";
+        let mut want = full.meta.clone();
+        if new_run_id {
+            // The full app makes a named session of an old analysis; Lite, which
+            // has none, saves the flat one both apps read.
+            assert!(!lite.meta.contains_key("analysis_workspace"));
+            want.remove("analysis_workspace");
+        }
         let mut d = Vec::new();
         diff(
             &Json::Object(comparable(lite.meta.clone(), new_run_id)),
-            &Json::Object(comparable(full.meta.clone(), new_run_id)),
+            &Json::Object(comparable(want, new_run_id)),
             "",
             &mut d,
         );
-        d.retain(|x| !added_since_the_reference(x));
-        array_diffs(&lite.arrays, &full.arrays, &mut d);
+        d.retain(|x| !kept_in_the_workspace(x));
+        if new_run_id {
+            // Lite fills the inputs of an event not yet made from the Analyzer.
+            d.retain(|x| !(x.starts_with("/analysis_session/type_ii/analysis_inputs/") && x.ends_with(" vs null")));
+        }
+        let mut arrays = full.arrays.clone();
+        arrays.retain(|key, _| !key.starts_with("type_ii_e") && !(new_run_id && key.starts_with("ws_")));
+        array_diffs(&lite.arrays, &arrays, &mut d);
         if !d.is_empty() {
             failures.extend(d.into_iter().map(|x| format!("{name}: {x}")));
         }

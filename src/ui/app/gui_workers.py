@@ -41,6 +41,7 @@ from src.backend.radio.fits_io import extract_ut_start_sec, load_callisto_fits
 from src.backend.space_weather.goes_overlay import goes_overlay_payload_from_dict
 from src.backend.session.project_report import ReportGenerationCancelled, generate_project_report_pdf
 from src.backend.services.update_checker import check_for_updates
+from src.backend.services.update_installer import download_update, prepare_update
 from src.backend.session.view_config import normalize_view_config
 from src.ui.common.i18n import tr
 
@@ -321,6 +322,45 @@ class UpdateDownloadWorker(QObject):
             except Exception:
                 pass
             self.failed.emit(str(e))
+
+
+class UpdatePrepareWorker(QObject):
+    """Downloads an update, checks it and prepares it for "Update and Restart"."""
+
+    progress = Signal(int, int)  # downloaded_bytes, total_bytes (0 if unknown)
+    preparing = Signal()
+    finished = Signal(str)       # the prepared copy's path; "" when none is needed
+    failed = Signal(str)
+    cancelled = Signal()
+
+    def __init__(self, url: str, path: str, sha256: str, plan):
+        super().__init__()
+        self.url = str(url or "")
+        self.path = str(path or "")
+        self.sha256 = str(sha256 or "")
+        self.plan = plan
+        self._cancel_requested = False
+
+    @Slot()
+    def request_cancel(self):
+        self._cancel_requested = True
+
+    @Slot()
+    def run(self):
+        try:
+            downloaded = download_update(
+                self.url, self.path, self.sha256,
+                progress=self.progress.emit, cancelled=lambda: self._cancel_requested,
+            )
+            if not downloaded or self._cancel_requested:
+                self.cancelled.emit()
+                return
+            self.preparing.emit()
+            staged = prepare_update(self.plan, self.path)
+        except Exception as e:
+            self.failed.emit(str(e))
+            return
+        self.finished.emit(staged)
 
 
 class ProjectReportWorker(QObject):

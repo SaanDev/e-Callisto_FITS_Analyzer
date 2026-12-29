@@ -13,9 +13,10 @@ use callisto_core::analysis::measure::{self, Measurement};
 use callisto_core::radio::array::Array2;
 use callisto_core::radio::frequency_axis::{invalid_row_mask, matplotlib_extent};
 
-use super::{NoticeKind, PlotView, Session, normalize_plot_type};
+use super::{Notice, NoticeKind, PlotView, Session, normalize_plot_type};
+use crate::analysis::image_notes::image_point_notes;
 use crate::canvas::{CanvasEvent, Mode};
-use crate::i18n::{mark, text};
+use crate::i18n::{joined, mark, text};
 
 /// The sidebar's Ruler Measurement card (`MeasurementReadout`).
 #[derive(Clone, Debug, PartialEq)]
@@ -271,6 +272,14 @@ impl Session {
             ),
             0,
         );
+        let notes = image_point_notes(&self.image_picks(), &[&s.points]);
+        if !notes.is_empty() {
+            self.notices.push(Notice {
+                kind: NoticeKind::Information,
+                title: "Estimate Drift Rate".into(),
+                text: joined("\n\n", notes),
+            });
+        }
     }
 
     /// `_clear_drift_overlays`: whether there were drift points.

@@ -60,6 +60,11 @@ fn differing(a: &image::RgbaImage, b: &image::RgbaImage, tol: u8) -> f64 {
     best
 }
 
+/// Lite's band-splitting figure has no annotations, and its caption claims none.
+fn as_lite_says(text: &str) -> String {
+    text.replace("band-splitting view, with its annotations.", "band-splitting view.")
+}
+
 #[test]
 fn project_report_matches_the_full_app() {
     let Some(dir) = refs() else {
@@ -94,7 +99,7 @@ fn project_report_matches_the_full_app() {
             }
             for (i, (got, w)) in input.figures.iter().zip(want).enumerate() {
                 let same = got.title == w["title"].as_str().unwrap()
-                    && got.caption == w["caption"].as_str().unwrap()
+                    && got.caption == as_lite_says(w["caption"].as_str().unwrap())
                     && got.availability_note == w["availability_note"].as_str().unwrap()
                     && got.source_filename == w["source_filename"].as_str().unwrap();
                 if !same {
@@ -144,7 +149,7 @@ fn project_report_matches_the_full_app() {
             }
             for (i, (got, w)) in laid.placed.iter().zip(layout).enumerate() {
                 let f = |k: &str| w[k].as_f64().unwrap_or(0.0);
-                let lines: Vec<String> = w["lines"].as_array().map(|l| l.iter().map(|x| x.as_str().unwrap().to_owned()).collect()).unwrap_or_default();
+                let lines: Vec<String> = w["lines"].as_array().map(|l| l.iter().map(|x| as_lite_says(x.as_str().unwrap())).collect()).unwrap_or_default();
                 let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
                 let ok = got.page as f64 == f("page")
                     && got.kind == w["kind"].as_str().unwrap()

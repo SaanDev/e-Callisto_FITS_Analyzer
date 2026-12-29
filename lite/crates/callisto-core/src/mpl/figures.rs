@@ -18,7 +18,9 @@ use crate::radio::batch::{BatchFigureSpec, format_ut_tick};
 use crate::radio::comparison::{
     Alignment, PanelPayload, comparison_colormap, dataset_extent, grid_dimensions, ut_tick,
 };
-use crate::radio::frequency_axis::{frequency_edges, rows_for_image};
+use crate::radio::frequency_axis::{format_g, frequency_edges, rows_for_image};
+use crate::radio::image_spectrum::axes::format_clock;
+use crate::radio::image_spectrum::{ImageSpectrum, Scale};
 use crate::radio::processing::{BackgroundMethod, PLOTUTIL_DB_SCALE, subtract_background};
 use crate::radio::spectral_overview::{DISPLAY_LIMITS, OverviewResult, SECONDS_PER_PANEL};
 
@@ -465,4 +467,84 @@ pub fn overview_figure(result: &OverviewResult, width: f64, height: f64) -> Figu
         },
     ];
     Figure { width, height, dpi: 100.0, facecolor: WHITE, axes, texts, constrained: None }
+}
+
+/// The rebuilt spectrum in the image import window (`ImageImportDialog._draw_preview`):
+/// drawn like the picture, so that the two can be compared line by line.
+/// `width` and `height` are those of the canvas, in logical pixels.
+pub fn image_import_figure(spectrum: &ImageSpectrum, width: f64, height: f64, c: QtColors) -> Figure {
+    let quality = &spectrum.quality;
+    let start = spectrum.start_seconds.unwrap_or(0.0);
+    let (half_time, half_row) = (0.5 * quality.seconds_per_column, 0.5 * quality.mhz_per_row);
+    let freqs = &spectrum.freqs;
+    let low = freqs.last().copied().unwrap_or(0.0) - half_row;
+    let high = freqs.first().copied().unwrap_or(1.0) + half_row;
+    let left = start - half_time;
+    let right = start + spectrum.time.last().copied().unwrap_or(0.0) + half_time;
+    let log = low > 0.0 && spectrum.settings.bands.iter().all(|band| band.scale == Scale::Log);
+
+    let mut x = AxisSpec::origin(c.text);
+    let mut y = AxisSpec::origin(c.text);
+    (x.tick_label_pt, y.tick_label_pt) = (9.0, 9.0);
+    y.label = Some(Label::new("Frequency (MHz)", 9.0, c.text));
+    if spectrum.start_seconds.is_some() {
+        let step = clock_step(right - left);
+        let first = (left / step).ceil() as i64;
+        let ticks = (first..).map(|i| i as f64 * step).take_while(|t| *t <= right).collect();
+        x.major = Ticks::Fixed(ticks);
+        x.formatter = Formatter::Func(Arc::new(move |v: f64| clock_text(v, step)));
+        x.label = Some(Label::new("Time (UT)", 9.0, c.text));
+    } else {
+        x.label = Some(Label::new("Time (s)", 9.0, c.text));
+    }
+    if log {
+        let decades = (low.log10().floor() as i32)..=(high.log10().ceil() as i32);
+        let ticks = decades.flat_map(|d| [1.0, 2.0, 5.0].map(|m| m * 10f64.powi(d)));
+        y.major = Ticks::Fixed(ticks.filter(|f| (low..=high).contains(f)).collect());
+        y.minor = Ticks::None;
+        y.formatter = Formatter::Func(Arc::new(|v: f64| format_g(v, 6)));
+    }
+
+    let finite = || spectrum.data.data.iter().copied().filter(|v| v.is_finite()).map(f64::from);
+    let (vmin, vmax) = (finite().fold(f64::INFINITY, f64::min), finite().fold(f64::NEG_INFINITY, f64::max));
+    let image = Image {
+        data: Arc::new(spectrum.data.clone()),
+        extent: [left, right, low, high],
+        origin_upper: true,
+        cmap: Colormap::by_name("inferno"),
+        vmin,
+        vmax: if vmax > vmin { vmax } else { vmin + 1.0 },
+        interpolation: Interpolation::Auto,
+    };
+    let mut ax = Axes::new(image_import_position(width, height), x, y);
+    (ax.xlim, ax.ylim, ax.y_log) = ((left, right), (low, high), log);
+    ax.facecolor = Some(hex(0x8a8f98, 1.0));
+    ax.images = vec![image];
+    ax.spine_color = c.text;
+    ax.title = Some(Label::new("Result: bright is strong", 10.0, c.text));
+    Figure { width, height, dpi: 100.0, facecolor: c.window, axes: vec![ax], texts: Vec::new(), constrained: None }
+}
+
+/// The axes of [`image_import_figure`]: room for the labels, whatever the size.
+pub fn image_import_position(width: f64, height: f64) -> [f64; 4] {
+    let part = |pixels: f64, size: f64| (pixels / size.max(1.0)).min(0.4);
+    let (left, right) = (part(62.0, width), part(14.0, width));
+    let (bottom, top) = (part(44.0, height), part(26.0, height));
+    [left, bottom, 1.0 - left - right, 1.0 - bottom - top]
+}
+
+/// A round distance between clock ticks, so that five to seven fit into this many seconds.
+pub fn clock_step(span: f64) -> f64 {
+    const STEPS: [f64; 16] =
+        [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0, 10800.0, 21600.0];
+    STEPS.into_iter().find(|step| span / step <= 7.0).unwrap_or(43200.0)
+}
+
+/// `HH:MM` where seconds would say more than the image shows, else `HH:MM:SS`.
+pub fn clock_text(value: f64, step: f64) -> String {
+    if step >= 60.0 {
+        format_clock(60.0 * (value / 60.0).round_ties_even(), 0)[..5].to_owned()
+    } else {
+        format_clock(value, 0)
+    }
 }

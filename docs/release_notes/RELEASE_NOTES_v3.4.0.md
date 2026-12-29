@@ -77,7 +77,7 @@ Older observations often survive only as a picture. **File → Import from Image
 
 A picture draws every strong signal beyond its colour scale in one colour, so the true peak of a clipped lane is lost. The app shows how much of the picture is clipped, warns when picked points lie there, does not snap those points to a peak, and marks the drift rates of fast bursts as approximate. Tilted scans are not corrected.
 
-Lite opens the converted files with the right unit, in its own colormaps, but has no import window and does not show these warnings.
+**Lite has the same import**, with the same results and the same warnings. See [Lite](#lite).
 
 ## Windows that fit any screen
 
@@ -100,6 +100,15 @@ Lite opens the converted files with the right unit, in its own colormaps, but ha
 - **Same results.** Measurements, exports and projects do not depend on the language, and a project saved in one language opens in the others.
 - **Beta** means that no fluent speaker with a solar physics background has checked the wording yet, so some terms may be unusual or wrong. **View → Language → Report Wrong Wording…** opens a report. The [glossary](../translation_glossary.md) lists the main terms and marks the ones that could not be confirmed in a published text.
 
+## Updates without the installer
+
+When a newer version is out, a window offers it shortly after the app opens. **Update and Restart** downloads the new version, checks it, installs it and opens the app again, in the full app and in Lite, on Windows, macOS and Linux. **About → Check for Updates…** opens the same window at any time.
+
+- Unsaved project changes are asked about first. If you refuse the permission that Windows or Linux asks for, nothing changes and the app stays open.
+- The download is compared with the SHA-256 that GitHub lists for the release. A damaged file is deleted, not installed.
+- **Download** still saves the installer, as before.
+- **From v3.4.0 on.** The beta and earlier versions do not have the button, so v3.4.0 itself is installed as before.
+
 ## Exports and report
 
 - The Summary table gives the shock speed, V<sub>A</sub> and B for both the initial and the average speed, in columns ending in `_initial` and `_average` (these replace `alfven_speed_VA`, `magnetic_field_B`, `shock_speed_used` and `shock_speed_mode`); `BvR_shock_speed` says which one the B-versus-R curve used. It also has new columns for the errors, `density_band`, `harmonic_number`, `t0_s` and `method` (2 for this method, 1 for results of earlier versions). Rows cannot be added to a file exported by the beta, which has other columns; the export says so and leaves the file as it is.
@@ -121,12 +130,16 @@ Lite opens the converted files with the right unit, in its own colormaps, but ha
 
 ## Lite
 
+- **A spectrum from an image** under **File → Import from Image…**, as in the full app: drop, paste or open a picture, type the values of two ticks for each axis, and analyse the result like any other file. Lite reads the same values from a picture as the full app and writes the same FITS file. The title, header and reports name the picture, the file opens with the picture's colours, and Maximum Intensities, the Analyzer, band-splitting and **Estimate Drift Rate** warn about clipped points and fast bursts. The first start of Lite takes over the full app's saved layouts.
 - **Spanish and German (beta)** under **View → Language**, as in the full app: every open window changes at once and keeps its data and unsaved work, and plots, exported files, reports and the User Guide stay in English. The first start of Lite takes over the language chosen in the full app; after that, each has its own setting.
 - Lite's buttons and input fields now have the full app's new, lower shape, so its dialogs are smaller. Check boxes show a tick mark, and the button that **Enter** presses in a message box has a blue outline.
 - Fixed in Lite: in light mode on a dark-mode Windows, the Analyzer's results, the dates in the date pop-up and other areas were dark with dark text. Light mode now looks the same whatever Windows uses.
 - Fixed in Lite: the color dialog's brightness slider had no arrow.
 - Fixed in Lite: a list whose last row was only partly visible drew that row's tick mark below the list.
 - Lite uses the same formulas, with the density from the lower band unless the project says otherwise. It shows results saved by earlier versions as they are, until you press **Calculate** again.
+- Lite's project report gives V<sub>A</sub> and B for the initial and the average shock speed, as the full app's does.
+- Fixed in Lite: a project whose maximum intensities cover only part of the recording, such as an isolated burst or points left after removing outliers, opened with a warning and without its analysis windows.
+- Fixed in Lite: the project report showed a Type II figure without any band points. It now says that there is no band-splitting analysis.
 - A new fit in Lite's Analyzer clears band-splitting results that came from the old shock speed. Before, they stayed on show beside the new speed.
 - Lite keeps every named session and band-splitting event when it saves a project from the full app. In the beta, only the ones on show were saved. Lite still shows one session and one event, the ones on show when the project was saved, and its Analysis Summary names them. Changes made in Lite go to those two, and the full app brings the other events up to date when it opens the project.
 - Lite has no **Compare Models**, **Repeat Picks** or **Shock and CME Heights**. The repeated picks of a project stay in it when Lite saves it.

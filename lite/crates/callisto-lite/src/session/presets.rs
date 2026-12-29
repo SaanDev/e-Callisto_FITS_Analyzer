@@ -110,8 +110,8 @@ impl Session {
         self.use_db = settings.get("use_db").is_some_and(Json::truthy);
         self.drop_db_of_images();
         self.use_utc = settings.get("use_utc").is_some_and(Json::truthy);
-        self.graph.cmap =
-            settings.get("cmap").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_else(|| "Custom".into());
+        let cmap = settings.get("cmap").filter(|v| v.truthy()).map(Json::py_str).unwrap_or_default();
+        self.graph.cmap = self.usable_cmap(&cmap);
         if let Some(r) = settings.get("rfi").filter(|r| r.truthy()) {
             self.rfi = rfi_from(r);
         }
@@ -235,7 +235,7 @@ impl Session {
         self.use_db = v.use_db;
         self.drop_db_of_images();
         self.use_utc = v.use_utc;
-        self.graph.cmap = if v.cmap.is_empty() { "Custom".into() } else { v.cmap.clone() };
+        self.graph.cmap = self.usable_cmap(&v.cmap);
         let graph = callisto_core::pyjson::from_serde(&serde_json::Value::Object(v.graph.clone()));
         let g = &mut self.graph;
         let flag = |k: &str, current: bool| graph.get(k).map_or(current, Json::truthy);

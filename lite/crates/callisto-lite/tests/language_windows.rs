@@ -58,6 +58,8 @@ struct Window {
 #[derive(Default)]
 struct Drawn {
     windows: BTreeMap<String, Window>,
+    /// What the next window drawn beside the main one gets.
+    typed: Vec<Event>,
     /// Sizes the windows asked for (`ViewportCommand::InnerSize`).
     sizes: HashMap<ViewportId, Vec2>,
     textures: Vec<egui::TexturesDelta>,
@@ -145,7 +147,8 @@ fn draw_viewport(ctx: &egui::Context, mut viewport: egui::ImmediateViewport<'_>)
         size.y = tall;
     }
     let title = builder.title.clone().unwrap_or_default();
-    let out = ctx.run_ui(input(id, Some(viewport.ids.parent), size, Vec::new()), |ui| (viewport.viewport_ui_cb)(ui));
+    let typed = DRAWN.with_borrow_mut(|d| std::mem::take(&mut d.typed));
+    let out = ctx.run_ui(input(id, Some(viewport.ids.parent), size, typed), |ui| (viewport.viewport_ui_cb)(ui));
     keep(title, size, out);
 }
 
@@ -510,6 +513,22 @@ fn dialogs(c: &mut Camera) {
         downloaded.show(ctx, "downloaded", p);
     });
     c.take(&mut s, "update_downloaded");
+    let check = callisto_core::updates::UpdateCheck {
+        current_version: callisto_lite::APP_VERSION.into(),
+        latest_version: "9.9.9-lite".into(),
+        release_url: "https://example.invalid/release".into(),
+        published_at: "2026-12-29T10:00:00Z".into(),
+        ..Default::default()
+    };
+    let mut available = callisto_lite::help::updates::available_box(&check, true);
+    s.draw(|ctx, p| {
+        available.show(ctx, "available", p);
+    });
+    c.take(&mut s, "update_available");
+    // The start after an update that failed.
+    s.app.updates.report("9.9.9-lite");
+    s.steps(4);
+    c.take(&mut s, "update_not_installed");
 }
 
 fn analysis(c: &mut Camera) {
@@ -624,14 +643,96 @@ fn comparison(c: &mut Camera) {
     c.take(&mut s, "comparison_export");
 }
 
+/// A picture of a plot with ticks and a colour bar, a clipped lane and a white frame.
+fn draw_plot(path: &Path) {
+    let colours = callisto_core::plot::Colormap::by_name("viridis").lut;
+    let colour = |part: f64| {
+        let [r, g, b, _] = colours[(part * 256.0).clamp(0.0, 255.0) as usize];
+        image::Rgb([r, g, b])
+    };
+    let black = image::Rgb([0, 0, 0]);
+    let mut page = image::RgbImage::from_pixel(620, 320, image::Rgb([255; 3]));
+    for (x, y, pixel) in page.enumerate_pixels_mut() {
+        let (plot, bar) = ((80..=481).contains(&x), (520..=541).contains(&x));
+        if (30..=271).contains(&y) && (plot || bar) {
+            let edge = y == 30 || y == 271 || [80, 481, 520, 541].contains(&x);
+            let lane = (-0.5 * ((f64::from(y) - 9.0 - 0.45 * f64::from(x)) / 9.0).powi(2)).exp();
+            let part = if bar { (271.0 - f64::from(y)) / 240.0 } else { 0.05 + 1.2 * lane };
+            *pixel = if edge { black } else { colour(part) };
+        } else if ((272..278).contains(&y) && [120, 220, 320, 420].contains(&x))
+            || ((73..80).contains(&x) && [50, 110, 170, 230].contains(&y))
+            || ((542..548).contains(&x) && [31, 90, 150, 210, 270].contains(&y))
+        {
+            *pixel = black;
+        }
+    }
+    page.save(path).unwrap();
+}
+
+fn image_import(c: &mut Camera) {
+    let folder = std::env::temp_dir().join(format!("callisto_lite_language_image_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("DEMO_20200102_061500_01.png");
+    draw_plot(&path);
+    let mut s = Stage::new();
+    s.run(Command::ImportFromImage);
+    c.take(&mut s, "image_import_empty");
+    let settled = |a: &LiteApp| a.image_import.as_ref().unwrap().settled();
+    assert!(s.app.image_import.as_mut().unwrap().open_path(&path));
+    s.until("the first preview", settled);
+    c.take(&mut s, "image_import");
+    // The button leads to each empty field.
+    for value in ["06:15:38", "06:20:38", "80", "35"] {
+        s.app.image_import.as_mut().unwrap().convert_and_open();
+        s.steps(2);
+        DRAWN.with_borrow_mut(|d| d.typed = vec![Event::Text(value.into())]);
+        s.steps(2);
+    }
+    s.until("the preview", settled);
+    let w = s.app.image_import.as_ref().unwrap();
+    assert!(w.spectrum().is_some(), "{}", w.problem());
+    c.take(&mut s, "image_import_ready");
+    s.make_tall(Some(1700.0));
+    c.take(&mut s, "image_import_all");
+    s.make_tall(None);
+    s.app.image_import.as_mut().unwrap().convert_and_open();
+    s.steps(4);
+    assert!(s.app.image_import.is_none() && s.app.session.image_source().is_some());
+    c.take(&mut s, "image_opened");
+    // The notes about its points.
+    s.app.session.set_background_method(BackgroundMethod::Mean);
+    s.app.session.apply_background_subtraction();
+    s.steps(3);
+    s.app.session.activate_lasso();
+    s.steps(2);
+    const LANE: [(f64, f64); 5] = [(40.0, 78.0), (300.0, 50.0), (300.0, 36.0), (150.0, 48.0), (40.0, 62.0)];
+    s.point(LANE[0], Some(true));
+    for at in &LANE[1..] {
+        s.point(*at, None);
+    }
+    s.point(LANE[4], Some(false));
+    s.steps(3);
+    s.run(Command::PlotMaximumIntensities);
+    c.take(&mut s, "image_maxima");
+    let session = s.app.analysis.max.as_ref().unwrap().session_state();
+    s.app.analysis.max = None;
+    s.app.analysis.open_or_focus_analyzer(&mut s.app.session, Some(session), true);
+    s.make_tall(Some(1500.0));
+    c.take(&mut s, "image_analyzer");
+    s.make_tall(None);
+    s.app.analysis.analyzer = None;
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 type Part = (&'static str, fn(&mut Camera));
-const PARTS: [Part; 6] = [
+const PARTS: [Part; 7] = [
     ("main", main_window),
     ("menus", menus),
     ("dialogs", dialogs),
     ("analysis", analysis),
     ("downloads", downloads),
     ("comparison", comparison),
+    ("image import", image_import),
 ];
 
 fn drawn_in(language: Language, part: Part) -> Scenes {
@@ -652,7 +753,10 @@ const ENGLISH: &[&str] = &[
     "Time [s]",
     "Time (s)",
     "Time [UT]",
+    "Time (UT)",
+    "Result: bright is strong",
     "Intensity [Digits]",
+    "Intensity [Relative]",
     "Maximum Intensity for Each Time Channel",
     "Original Data",
     "e-CALLISTO Multi-Station Comparison",
@@ -678,6 +782,9 @@ fn is_same(text: &str) -> bool {
     let plain = text.split(" (x").next().unwrap_or(text).trim();
     ENGLISH.contains(&plain)
         || text.contains(".fit")
+        // A folder.
+        || text.contains(":\\")
+        || text.starts_with('/')
         || text.contains("_Best_Fit")
         || text.contains(".exe")
         || text.contains("Station qualification: ")
@@ -841,6 +948,11 @@ fn comparison_windows_are_translated() {
     check(PARTS[5]);
 }
 
+#[test]
+fn image_import_is_translated() {
+    check(PARTS[6]);
+}
+
 /// Every open window changes with the language, in the next frame, with what
 /// it says already.
 #[test]
@@ -873,6 +985,7 @@ fn open_windows_change_at_once() {
         Command::ReportBug,
         Command::CiteSoftware,
         Command::About,
+        Command::ImportFromImage,
     ] {
         s.run(command);
     }
@@ -882,14 +995,14 @@ fn open_windows_change_at_once() {
     s.app.session.show_message("No analysis session loaded.", 600_000);
     s.steps(4);
     let (before, names) = (all_words(), titles());
-    assert_eq!(names.len(), 11, "{names:?}");
+    assert_eq!(names.len(), 12, "{names:?}");
 
     let mut seen = vec![before.clone()];
     for language in Language::TRANSLATED {
         let now = switch(&mut s, language);
         let left = untranslated(language, &before, &now);
         assert!(left.is_empty(), "{} is not shown at once in:\n{}", language.code(), left.join("\n"));
-        assert!(titles().len() == 11 && titles() != names, "{:?}", titles());
+        assert!(titles().len() == 12 && titles() != names, "{:?}", titles());
         assert!(!seen.contains(&now));
         seen.push(now);
     }

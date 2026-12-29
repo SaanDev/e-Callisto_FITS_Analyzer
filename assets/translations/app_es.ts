@@ -2167,6 +2167,7 @@ Cierre la aplicación y ejecute este instalador o paquete para completar la actu
     </message>
     <message>
         <source>Update Download</source>
+        <extracomment>How often closing is tried again while background work winds down: one minute. The prepared copy (&quot;&quot; when none is needed); None until the worker is done.</extracomment>
         <translation>Descarga de actualización</translation>
     </message>
     <message>
@@ -2202,12 +2203,20 @@ Cierre la aplicación y ejecute este instalador o paquete para completar la actu
         <translation>Publicada: {published_at}</translation>
     </message>
     <message>
+        <source>Update and Restart installs the new version and opens the app again. You can save an open project first.</source>
+        <translation>«Actualizar y reiniciar» instala la nueva versión y vuelve a abrir la aplicación. Antes puede guardar un proyecto abierto.</translation>
+    </message>
+    <message>
         <source>Update Available</source>
         <translation>Actualización disponible</translation>
     </message>
     <message>
         <source>A newer version of {app} is available.</source>
         <translation>Hay una versión más reciente de {app}.</translation>
+    </message>
+    <message>
+        <source>Update and Restart</source>
+        <translation>Actualizar y reiniciar</translation>
     </message>
     <message>
         <source>Release Page</source>
@@ -2248,6 +2257,10 @@ Cierre la aplicación y ejecute este instalador o paquete para completar la actu
     <message>
         <source>You are already using the latest version (v{version}).</source>
         <translation>Ya usa la última versión (v{version}).</translation>
+    </message>
+    <message>
+        <source>Updated to v{version}.</source>
+        <translation>Actualizado a v{version}.</translation>
     </message>
     <message>
         <source>You are already using the latest version.</source>
@@ -4196,6 +4209,18 @@ el Sol; los mapas plate-carrée se reproyectan solos a áreas iguales.</translat
     <message>
         <source>This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it.</source>
         <translation>Este archivo se leyó de una imagen. La conversión a dB corresponde a un receptor y no se puede usar aquí.</translation>
+    </message>
+    <message>
+        <source>The downloaded file is damaged: it does not match the checksum of the release. It was deleted.</source>
+        <translation>El archivo descargado está dañado: no coincide con la suma de comprobación de la versión. Se ha eliminado.</translation>
+    </message>
+    <message>
+        <source>The disk image does not contain the app.</source>
+        <translation>La imagen de disco no contiene la aplicación.</translation>
+    </message>
+    <message>
+        <source>The signature of the new app is not valid.</source>
+        <translation>La firma de la nueva aplicación no es válida.</translation>
     </message>
     <message>
         <source>GCS refine: </source>
@@ -15419,6 +15444,62 @@ Detalles:
     <message>
         <source>The points cover only {count} columns of the image, as in a Type III burst. The drift rate is approximate.</source>
         <translation>Los puntos cubren solo {count} columnas de la imagen, como en un estallido de tipo III. La tasa de deriva es aproximada.</translation>
+    </message>
+    <message>
+        <source>Preparing the update...</source>
+        <translation>Preparando la actualización...</translation>
+    </message>
+    <message>
+        <source>Update Ready</source>
+        <translation>Actualización preparada</translation>
+    </message>
+    <message>
+        <source>The update is downloaded, but another window is still working.
+
+Update again when it has finished. The file does not download twice.</source>
+        <translation>La actualización está descargada, pero otra ventana sigue trabajando.
+
+Vuelva a actualizar cuando termine. El archivo no se descarga dos veces.</translation>
+    </message>
+    <message>
+        <source>The update was not installed.</source>
+        <translation>La actualización no se instaló.</translation>
+    </message>
+    <message>
+        <source>The update was not installed. You are still using v{version}.
+
+{error}</source>
+        <translation>La actualización no se instaló. Sigue usando v{version}.
+
+{error}</translation>
+    </message>
+    <message>
+        <source>Waiting for permission to install the update...</source>
+        <translation>Esperando permiso para instalar la actualización...</translation>
+    </message>
+    <message>
+        <source>Closing the app to install the update...</source>
+        <translation>Cerrando la aplicación para instalar la actualización...</translation>
+    </message>
+    <message>
+        <source>The update was not installed: permission was not given, or the installer could not start.
+
+You are still using v{version}.</source>
+        <translation>La actualización no se instaló: no se dio permiso o el instalador no pudo iniciarse.
+
+Sigue usando v{version}.</translation>
+    </message>
+    <message>
+        <source>The app is still busy and could not close. Close it in the next few minutes to install the update.</source>
+        <translation>La aplicación sigue ocupada y no pudo cerrarse. Ciérrela en los próximos minutos para instalar la actualización.</translation>
+    </message>
+    <message>
+        <source>Update Not Installed</source>
+        <translation>Actualización no instalada</translation>
+    </message>
+    <message>
+        <source>The update to v{latest_version} was not installed. You are still using v{version}.</source>
+        <translation>La actualización a v{latest_version} no se instaló. Sigue usando v{version}.</translation>
     </message>
 </context>
 </TS>

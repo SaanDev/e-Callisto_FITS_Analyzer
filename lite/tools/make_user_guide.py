@@ -30,13 +30,16 @@ OUT = REPO / "lite" / "crates" / "callisto-lite" / "assets" / "user_guide.html"
 
 # Chapters Lite does not have, by anchor (each runs to the next anchor).
 DROPPED = [
-    "solar-image-analysis", "pfss", "gcs-fitting", "swaves", "image-import",
+    "solar-image-analysis", "pfss", "gcs-fitting", "swaves",
     "context-viewers", "geomagnetic-response",
     "event-context-strip", "event-figure", "sunpy-explorer",
 ]
 
 # Chapter numbers after the drops.
-RENUMBER = {"16. FITS Downloader": "14. FITS Downloader"}
+RENUMBER = {
+    "16. FITS Downloader": "14. FITS Downloader",
+    "16b. Spectrum from an image": "15. Spectrum from an image",
+}
 
 
 def once(text: str, old: str, new: str) -> str:
@@ -116,7 +119,14 @@ def lite_body() -> str:
                  "processing, analysis and Type II results, the spectra and the fits. Every graph in the report is drawn "
                  "in the OriginPro style, in light mode.") + b[j:]
     b = drop_row(b, "<tr><td><b>Export &#8594; Event Figure…</b></td>")
-    b = drop_row(b, "<tr><td><b>Import from Image...</b></td>")
+    b = once(b, '<a href="#image-import">section 16b</a>', '<a href="#image-import">section 15</a>')
+
+    # Spectrum from an image: Lite has no solar event tools, and its band-splitting does not move points.
+    b = once(b, """The station and the date. e-CALLISTO file names fill them in. Without a date, the GOES, CME
+and other event tools stay off.</li>""", """The station and the date. e-CALLISTO file names fill them in. The date may stay empty.</li>""")
+    b = once(b, """the analysis
+windows warn when picked points lie there, and <b>Snap to peak</b> does not move those points.</li>""", """and the
+analysis windows warn when picked points lie there.</li>""")
 
     # 4. Edit menu.
     b = once(b, """readouts and undo history are cleared, and the analysis, Geomagnetic Response, Event Figure, Solar Image Analysis
@@ -187,8 +197,8 @@ def lite_toc() -> str:
         for line in [l for l in t.split("\n") if f'href="#{anchor}"' in l]:
             t = once(t, line + "\n", "")
     t = once(t, '<a href="#fits-downloader">16. FITS Downloader</a>', '<a href="#fits-downloader">14. FITS Downloader</a>')
-    # The companion windows' paragraph now ends with the downloader (its closing line was the SunPy explorer's).
-    t = once(t, '14. FITS Downloader</a><br>\n<p><b>Appendix', '14. FITS Downloader</a></p>\n<p><b>Appendix')
+    # The companion windows' paragraph now ends with the image import (its closing line was the SunPy explorer's).
+    t = once(t, '16b. Spectrum from an image</a><br>\n<p><b>Appendix', '15. Spectrum from an image</a></p>\n<p><b>Appendix')
     return t
 
 

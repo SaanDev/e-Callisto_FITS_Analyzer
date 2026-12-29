@@ -84,10 +84,6 @@
         <translation>Zusammenfassung der Analyse</translation>
     </message>
     <message>
-        <source>Analysis vector length does not match current dataset time-axis length.</source>
-        <translation>Die Länge der Analysedaten passt nicht zur Zeitachse der aktuellen Daten.</translation>
-    </message>
-    <message>
         <source>Analyzer Reference</source>
         <translation>Referenz aus dem Analysator</translation>
     </message>
@@ -528,10 +524,6 @@
     <message>
         <source>Project save cancelled.</source>
         <translation>Speichern des Projekts abgebrochen.</translation>
-    </message>
-    <message>
-        <source>Read from the image {name}.</source>
-        <translation>Aus dem Bild {name} gelesen.</translation>
     </message>
     <message>
         <source>Removed last point from the lower band.</source>

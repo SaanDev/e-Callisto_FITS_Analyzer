@@ -354,6 +354,11 @@ impl Session {
             None => Vec::new(),
         };
         source.insert("sources".into(), sources.into());
+        let mut image = Object::new();
+        for (label, text) in self.image.iter().flat_map(ImageSource::details) {
+            image.insert(label.into(), text.into());
+        }
+        source.insert("image".into(), Json::Object(image));
         let preset = self.preset_settings_payload();
         let clamp = |v: f64| Json::Int(self.clamp_noise_threshold(v).round_ties_even() as i64);
         let mut proc = Object::new();
@@ -448,6 +453,11 @@ impl Session {
             lines.push(format!("- {key}: `{v}`"));
         }
         lines.push(String::new());
+        if let Some(image) = source.get("image").and_then(Json::as_object).filter(|image| !image.is_empty()) {
+            lines.push("## Read From an Image".into());
+            lines.extend(image.iter().map(|(key, value)| format!("- {key}: `{}`", py_str(value))));
+            lines.push(String::new());
+        }
         lines.push("## Processing".into());
         for key in ["plot_type", "use_db", "use_utc", "slider_low", "slider_high", "cmap"] {
             lines.push(format!("- {key}: `{}`", field(&proc, key)));
@@ -609,7 +619,7 @@ impl Session {
             // Left over from another spectrum: they miss this one entirely.
             levels = None;
         }
-        let levels = levels.or_else(|| self.threshold_display_levels()).or(data_limits);
+        let levels = levels.or_else(|| self.display_levels()).or(data_limits);
 
         let utc = self.use_utc && d.ut_start_sec.is_some();
         let (title, x_label, y_label, colorbar_label) = if self.graph.remove_titles {
@@ -646,7 +656,7 @@ impl Session {
             image: SpectrumImage {
                 data: rows_for_image(&display, &d.freqs),
                 extent,
-                cmap: Colormap::by_name(&self.graph.cmap),
+                cmap: self.colormap(),
                 levels,
                 colorbar_label,
             },

@@ -19,7 +19,6 @@ use crate::i18n::{self, Language, mark, shown, tr, trf};
 use crate::menus::Command;
 use crate::session::{BACKGROUND_METHODS, ClipScale, NOISE_SLIDER_MAX, Session};
 use crate::theme::Palette;
-use callisto_core::plot::Colormap;
 use callisto_core::radio::image_source::RELATIVE_UNIT;
 use callisto_core::radio::processing::BackgroundMethod;
 
@@ -37,7 +36,6 @@ const SPACING: f32 = 8.0;
 
 /// The sidebar's own control state; dataset values live in the `Session`.
 pub struct SidebarState {
-    pub colormaps: Vec<&'static str>,
     /// "Default", then the installed families (`QFontDatabase.families()`).
     pub font_families: Vec<String>,
     pub graph_title: String,
@@ -51,7 +49,6 @@ pub struct SidebarState {
 impl Default for SidebarState {
     fn default() -> Self {
         Self {
-            colormaps: Colormap::names().collect(),
             font_families: vec![mark("Default").into()],
             graph_title: String::new(),
             analysis_summary: mark("No analysis session loaded.").into(),
@@ -78,9 +75,9 @@ impl SidebarContext<'_> {
 type CardBody = fn(&mut Ui, &mut Column, &mut SidebarState, &mut SidebarContext<'_>, &Palette);
 
 /// Vertical layout with Qt's QBoxLayout spacing rules.
-struct Column {
-    x: f32,
-    w: f32,
+pub(crate) struct Column {
+    pub(crate) x: f32,
+    pub(crate) w: f32,
     y: f32,
     pending_spacing: bool,
 }
@@ -90,7 +87,7 @@ impl Column {
         Self { x, w, y, pending_spacing: false }
     }
 
-    fn next(&mut self, h: f32) -> Rect {
+    pub(crate) fn next(&mut self, h: f32) -> Rect {
         if self.pending_spacing {
             self.y += SPACING;
         }
@@ -169,10 +166,33 @@ fn card(
     p: &Palette,
 ) -> f32 {
     let expanded = cx.sections.get(title).copied().unwrap_or(true);
+    let id = Id::new(("section", title));
+    let (bottom, clicked) =
+        section_card(ui, pos2(x, y), CARD_W, tr(title), id, expanded, p, |ui, col| body(ui, col, st, cx, p));
+    if clicked {
+        cx.sections.insert(title.to_owned(), !expanded);
+    }
+    bottom
+}
+
+/// A card `w` wide at `at`: its header, and its body when it is `expanded`.
+/// Returns its bottom and whether the header was clicked, which folds it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn section_card(
+    ui: &mut Ui,
+    at: egui::Pos2,
+    w: f32,
+    title: &str,
+    id: Id,
+    expanded: bool,
+    p: &Palette,
+    body: impl FnOnce(&mut Ui, &mut Column),
+) -> (f32, bool) {
+    let (x, y) = (at.x, at.y);
     let background = ui.painter().add(Shape::Noop);
 
-    let header = Rect::from_min_size(pos2(x, y), vec2(CARD_W, HEADER_H));
-    let resp = ui.interact(header, Id::new(("section", title)), Sense::click());
+    let header = Rect::from_min_size(at, vec2(w, HEADER_H));
+    let resp = ui.interact(header, id, Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(header, CornerRadius::same(12), p.control);
     }
@@ -182,20 +202,17 @@ fn card(
     } else {
         widgets::arrow(ui, arrow_center, Arrow::Right, 3.4, 1.75, p.heading);
     }
-    let width = CARD_W - 42.0 - BODY_SIDE;
-    widgets::text_left_in(ui, x + 42.0, header.center().y, width, tr(title), 15.0, Weight::Semibold, p.heading);
-    if resp.clicked() {
-        cx.sections.insert(title.to_owned(), !expanded);
-    }
+    let width = w - 42.0 - BODY_SIDE;
+    widgets::text_left_in(ui, x + 42.0, header.center().y, width, title, 15.0, Weight::Semibold, p.heading);
 
     let mut bottom = header.bottom();
     if expanded {
-        let mut col = Column::new(x + BODY_SIDE, header.bottom() + BODY_TOP, CARD_W - 2.0 * BODY_SIDE);
-        body(ui, &mut col, st, cx, p);
+        let mut col = Column::new(x + BODY_SIDE, header.bottom() + BODY_TOP, w - 2.0 * BODY_SIDE);
+        body(ui, &mut col);
         bottom = col.y + BODY_BOTTOM;
     }
 
-    let rect = Rect::from_min_max(pos2(x, y), pos2(x + CARD_W, bottom));
+    let rect = Rect::from_min_max(at, pos2(x + w, bottom));
     let fill = if expanded { p.card } else { p.card_collapsed };
     ui.painter().set(
         background,
@@ -207,7 +224,7 @@ fn card(
             StrokeKind::Inside,
         )),
     );
-    bottom
+    (bottom, resp.clicked())
 }
 
 // ------------------------------------------------------------- the cards
@@ -235,10 +252,10 @@ fn section_label(ui: &Ui, col: &mut Column, text: &'static str, p: &Palette) {
 }
 
 /// `#TimelineStatusLabel` / `#BackgroundStatusLabel`: 11 px, padding-top 2.
-/// One line in English; in another language it wraps when it is longer.
+/// It wraps when it is longer than the card.
 fn status_label(ui: &Ui, col: &mut Column, text: &str, height: f32, p: &Palette) {
     let text = &*shown(text);
-    if i18n::active() != Language::English && widgets::text_width(ui, text, 11.0, Weight::Regular) > col.w - 4.0 {
+    if widgets::text_width(ui, text, 11.0, Weight::Regular) > col.w - 4.0 {
         // The lines are measured at 12 px, so they fit at 11.
         let lines = super::qt::wrap_lines(ui.ctx(), text, col.w, Weight::Regular);
         let r = col.next(height.max(15.0 * lines.len() as f32 + 2.0));
@@ -366,7 +383,8 @@ fn threshold_row(ui: &Ui, col: &mut Column, text: &'static str, value: &(String,
     let width = r.width() - 110.0;
     widgets::text_left_in(ui, r.left(), r.center().y, width, tr(text), 12.0, Weight::Regular, p.card_text);
     let card = Rect::from_min_size(pos2(r.right() - 104.0, r.top()), vec2(104.0, h));
-    widgets::value_card(ui, card, &value.0, value.1.as_deref(), p);
+    let shown = value.0.replace(RELATIVE_UNIT, tr("Relative"));
+    widgets::value_card(ui, card, &shown, value.1.as_deref(), p);
 }
 
 fn threshold_slider(ui: &Ui, col: &mut Column, lower: bool, cx: &mut SidebarContext<'_>, p: &Palette) {
@@ -458,9 +476,10 @@ fn graph_properties(ui: &mut Ui, col: &mut Column, st: &mut SidebarState, cx: &m
     section_label(ui, col, "Appearance", p);
     label(ui, col, "Colormap", p);
     let r = col.next(32.0);
-    let current = st.colormaps.iter().position(|c| *c == cx.session.graph.cmap).unwrap_or(0);
-    if let Some(i) = widgets::combo(ui, r, Id::new("colormap"), &st.colormaps, current, enabled, p) {
-        cx.session.change_cmap(st.colormaps[i]);
+    let names = cx.session.colormap_names();
+    let current = names.iter().position(|c| *c == cx.session.graph.cmap).unwrap_or(0);
+    if let Some(i) = widgets::combo(ui, r, Id::new("colormap"), &names, current, enabled, p) {
+        cx.session.change_cmap(names[i]);
     }
     label(ui, col, "Font family", p);
     let r = col.next(32.0);

@@ -406,6 +406,14 @@ pub fn button(ui: &Ui, rect: Rect, id: Id, text: &str, primary: bool, enabled: b
     resp
 }
 
+/// A checkable button that is on (`QPushButton:checked`).
+pub fn pressed_button(ui: &Ui, rect: Rect, id: Id, text: &str, p: &Palette) -> Response {
+    let resp = ui.interact(rect, id, Sense::click());
+    qt_box(ui, rect, BUTTON_RADIUS, p.accent_soft, p.accent);
+    super::widgets::text_center(ui, rect.center(), text, FONT_PX, Weight::Regular, p.text);
+    resp
+}
+
 /// `QGroupBox#DownloaderSection`: 8 px radius, the frame 12 px down, the
 /// muted semibold title over it 10 px in. Returns nothing; the layout
 /// places the contents (contents margins 11, 23, 11, 11).

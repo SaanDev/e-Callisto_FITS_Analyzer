@@ -18,10 +18,12 @@ use callisto_core::mpl::{Figure, Line2D};
 use callisto_core::radio::array::Array2;
 use egui::{Id, Pos2, Rect, Sense, Ui, vec2};
 
+use super::image_notes::{Picks, image_point_notes};
 use super::ridge_dialog::RidgeSettingsDialog;
 use super::{StatusLine, WindowEvent, menu, status_bar, toggle_button, window_menubar};
 use crate::figure_view::FigureView;
-use crate::i18n::{joined, mark, text, tr, word};
+use crate::fonts::Weight;
+use crate::i18n::{joined, mark, shown, text, tr, word};
 use crate::menus::WindowAction;
 use crate::session::{Notice, NoticeKind};
 use crate::theme::Palette;
@@ -59,6 +61,11 @@ pub struct MaxWindow {
     plot_title: String,
     ridge_source: Option<RidgeSource>,
     ridge_settings: RidgeSettings,
+    /// The settings are the user's own, so a picture does not change them.
+    ridge_settings_changed: bool,
+    /// Only for a spectrum read from an image, with the note under the plot.
+    image_picks: Picks,
+    image_note: String,
     seed: Option<(f64, f64)>,
     /// The seed's star is on the axes (`_draw_ridge_seed` since the last redraw).
     seed_drawn: bool,
@@ -120,6 +127,9 @@ impl MaxWindow {
             plot_title: MAX_TITLE.into(),
             ridge_source: None,
             ridge_settings: RidgeSettings::default(),
+            ridge_settings_changed: false,
+            image_picks: None,
+            image_note: String::new(),
             seed: None,
             seed_drawn: false,
             pre_ridge: None,
@@ -184,6 +194,24 @@ impl MaxWindow {
         }
     }
 
+    /// `set_image_picks`: for a spectrum read from an image; None for any other.
+    pub fn set_image_picks(&mut self, picks: Picks) {
+        if !self.ridge_settings_changed {
+            // The window counts channels, and a picture has several rows for each.
+            let default = RidgeSettings::default().search_channels;
+            self.ridge_settings.search_channels = picks.as_ref().map_or(default, |picks| picks.rows(default));
+        }
+        self.image_picks = picks;
+        self.show_image_note();
+    }
+
+    /// `_show_image_note`.
+    fn show_image_note(&mut self) {
+        let points: Vec<(f64, f64)> = self.time_seconds.iter().copied().zip(self.freqs.iter().copied()).collect();
+        let notes = image_point_notes(&self.image_picks, &[&points]);
+        self.image_note = if notes.is_empty() { String::new() } else { joined(" ", notes) };
+    }
+
     /// `session_state`.
     pub fn session_state(&self) -> AnalysisSession {
         let analyzer = self.analyzer_state.clone().unwrap_or_default();
@@ -219,6 +247,7 @@ impl MaxWindow {
         self.plot_title = title.into();
         self.seed_drawn = false;
         self.figure_due = true;
+        self.show_image_note();
     }
 
     fn figure(&self) -> Figure {
@@ -437,7 +466,7 @@ impl MaxWindow {
         self.events.push(WindowEvent::OpenAnalyzer(self.session_state()));
     }
 
-    fn layout(ui: &Ui) -> Layout {
+    fn layout(ui: &Ui, note_h: i32) -> Layout {
         let row = BoxLayout::h([0; 4], 6)
             .widget(qt::button_spec(ui, "select", tr("Select Outliers"), false))
             .widget(qt::button_spec(ui, "remove", tr("Remove Outliers"), false))
@@ -447,20 +476,22 @@ impl MaxWindow {
             .widget(qt::check_spec(ui, "harmonic", tr("Harmonic")))
             .widget(qt::button_spec(ui, "analyze", tr("Analyze Burst"), false))
             .stretch(1);
-        BoxLayout::v([11; 4], 6)
-            .add(row.into_item())
-            .widget(
-                WidgetSpec::new("canvas", Size::new(1000, 600), Policy::Expanding, Policy::Expanding)
-                    .min_hint(Size::new(10, 10)),
-            )
-            .widget(WidgetSpec::new("status", Size::new(20, 22), Policy::Preferred, Policy::Preferred))
-            .into()
+        let mut all = BoxLayout::v([11; 4], 6).add(row.into_item()).widget(
+            WidgetSpec::new("canvas", Size::new(1000, 600), Policy::Expanding, Policy::Expanding)
+                .min_hint(Size::new(10, 10)),
+        );
+        if note_h > 0 {
+            all = all.widget(
+                WidgetSpec::new("note", Size::new(20, note_h), Policy::Preferred, Policy::Fixed).min_height(note_h),
+            );
+        }
+        all.widget(WidgetSpec::new("status", Size::new(20, 22), Policy::Preferred, Policy::Preferred)).into()
     }
 
-    fn geometry(ui: &Ui, r: Rect) -> Geometry {
+    fn geometry(ui: &Ui, r: Rect, note_h: i32) -> Geometry {
         let mut g = Geometry::default();
         let top = menubar::HEIGHT as i32;
-        Self::layout(ui)
+        Self::layout(ui, note_h)
             .set_geometry(IRect::new(0, top, r.width().round() as i32, r.height().round() as i32 - top), &mut g);
         g
     }
@@ -541,7 +572,11 @@ impl MaxWindow {
 
     fn contents(&mut self, ui: &mut Ui, p: &Palette) {
         let full = ui.max_rect();
-        let g = Self::geometry(ui, full);
+        let note = match &*shown(&self.image_note) {
+            "" => Vec::new(),
+            note => qt::wrap_lines(ui.ctx(), note, full.width() - 22.0, Weight::Regular),
+        };
+        let g = Self::geometry(ui, full, (qt::LINE * note.len() as f32).ceil() as i32);
         let rect = |id: &str| g.rect(id).to_egui(full.min);
         let enabled_ridge = self.ridge_source.is_some();
         if qt::button(ui, rect("select"), Id::new("max_select"), tr("Select Outliers"), false, true, p).clicked() {
@@ -591,6 +626,11 @@ impl MaxWindow {
         }
         ui.painter().rect_filled(canvas, 0.0, egui::Color32::WHITE);
         self.view.show(ui, canvas);
+        for (i, line) in note.iter().enumerate() {
+            let at = rect("note");
+            let y = at.top() + qt::LINE * (i as f32 + 0.5);
+            crate::ui::widgets::text_left(ui, at.left(), y, line, qt::FONT_PX, Weight::Regular, p.text);
+        }
         let message = self.status.current(ui.ctx()).to_owned();
         status_bar(ui, rect("status"), &message, p);
 
@@ -613,6 +653,7 @@ impl MaxWindow {
             if let Some(result) = dialog.show(ui.ctx(), p) {
                 if let Some(s) = result {
                     self.ridge_settings = s;
+                    self.ridge_settings_changed = true;
                 }
                 self.ridge_dialog = None;
             }

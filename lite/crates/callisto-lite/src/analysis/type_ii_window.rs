@@ -22,6 +22,7 @@ use callisto_core::radio::numeric::linspace;
 use egui::{Color32, Id, Rect, Sense, TextureHandle, TextureOptions, Ui, UiBuilder, pos2, vec2};
 
 use super::band_icons::{self, BandIcon};
+use super::image_notes::{Picks, image_point_notes};
 use super::richdoc::{self, Doc};
 use super::type_ii_settings::{SettingsEvent, TypeIISettingsDialog};
 use super::{StatusLine, WindowEvent, status_bar};
@@ -157,6 +158,8 @@ pub struct Spectrum {
 
 pub struct TypeIIWindow {
     spectrum: Spectrum,
+    /// Only for a spectrum read from an image.
+    image_picks: Picks,
     filename: String,
     context: AnalysisSession,
     upper: Vec<(f64, f64)>,
@@ -221,6 +224,7 @@ impl TypeIIWindow {
         };
         let mut w = Self {
             spectrum,
+            image_picks: None,
             filename: stem,
             context: session.clone(),
             upper: Vec::new(),
@@ -264,6 +268,11 @@ impl TypeIIWindow {
     pub fn set_spectrum(&mut self, spectrum: Spectrum) {
         self.spectrum = spectrum;
         self.refresh_due = true;
+    }
+
+    /// `set_image_picks`: for a spectrum read from an image; None for any other.
+    pub fn set_image_picks(&mut self, picks: Picks) {
+        self.image_picks = picks;
     }
 
     /// The graph settings' font family, for the app to install.
@@ -930,7 +939,7 @@ impl TypeIIWindow {
                     b("\u{27e8}f<sub>u</sub>\u{27e9}", dash()) + &b("\u{27e8}f<sub>l</sub>\u{27e9}", dash()),
                     b("\u{27e8}\u{394}f\u{27e9} = \u{27e8}f<sub>u</sub> - f<sub>l</sub>\u{27e9}", dash()),
                     b("\u{27e8}df<sub>u</sub>/dt\u{27e9}", dash()),
-                    String::new(),
+                    self.warning_html(String::new()),
                 ],
                 vec![
                     b("X = (\u{27e8}f<sub>u</sub>\u{27e9} / \u{27e8}f<sub>l</sub>\u{27e9})<sup>2</sup>", dash()),
@@ -970,11 +979,7 @@ impl TypeIIWindow {
                     s(r.bandwidth_mhz, 4, " MHz"),
                 ),
                 b("\u{27e8}df<sub>u</sub>/dt\u{27e9}", s(r.upper_avg_drift_mhz_s, 4, " MHz/s")),
-                if warning.is_empty() {
-                    String::new()
-                } else {
-                    trf!("<span style='color:#b26a00;'><b>Warning:</b> {warning}</span>", warning)
-                },
+                self.warning_html(warning),
             ],
             vec![
                 b(
@@ -986,6 +991,17 @@ impl TypeIIWindow {
                 b("B", pm(r.magnetic_field_g, r.magnetic_field_err_g, 4, " G")),
             ],
         )
+    }
+
+    /// The warning of the results, and what the picked points on an image are worth.
+    fn warning_html(&self, warning: String) -> String {
+        let notes = image_point_notes(&self.image_picks, &[&self.upper, &self.lower]);
+        let notes = notes.iter().map(|note| shown(note).into_owned());
+        let all: Vec<String> = std::iter::once(warning).chain(notes).filter(|text| !text.is_empty()).collect();
+        if all.is_empty() {
+            return String::new();
+        }
+        trf!("<span style='color:#b26a00;'><b>Warning:</b> {warning}</span>", warning = all.join(" "))
     }
 
     /// The detail labels' rich text, top to bottom.

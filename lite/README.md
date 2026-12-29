@@ -203,6 +203,17 @@ python lite/parity/make_figure_reference.py
 cargo test -p callisto-core --test downloads_parity --test figures_parity
 ```
 
+**Spectra from images.** `parity/make_image_reference.py` draws pictures of
+spectra, or takes yours, and saves what the full app reads from them: the plot,
+ticks and colour bar it finds, the converted values and the FITS file. The Rust
+test replays each case. `tools/export_image_colormaps.py` writes the table of
+known colormaps, `image_spectrum/colour_maps.rs`:
+
+```powershell
+python lite/parity/make_image_reference.py
+cargo test -p callisto-core --test image_parity
+```
+
 **Analysis.** `tools/capture_analysis.py` loads a fixture into the full app's
 main window and saves its tool states (ruler, drift rate, light curves,
 annotations, isolated burst), the Maximum Intensities and Analyzer windows, the

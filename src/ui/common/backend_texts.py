@@ -390,6 +390,12 @@ BACKEND_MESSAGES = (
     QT_TRANSLATE_NOOP(
         "", "This file was read from an image. The conversion to dB belongs to a receiver and cannot be used for it."
     ),
+    # Update and Restart
+    QT_TRANSLATE_NOOP(
+        "", "The downloaded file is damaged: it does not match the checksum of the release. It was deleted."
+    ),
+    QT_TRANSLATE_NOOP("", "The disk image does not contain the app."),
+    QT_TRANSLATE_NOOP("", "The signature of the new app is not valid."),
 )
 
 #: Fit results: a heading, then notes joined with semicolons.

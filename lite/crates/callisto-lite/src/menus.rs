@@ -16,6 +16,7 @@ use crate::theme::ThemeMode;
 pub enum Command {
     Open,
     CombineFits,
+    ImportFromImage,
     OpenProject,
     SaveProject,
     SaveProjectAs,
@@ -265,6 +266,7 @@ pub fn menu_bar(s: &MenuState) -> Vec<Menu> {
                 a("Open", C::Open),
                 Item::submenu("Recent Files", recent_files_items(&s.recent_files)),
                 a("Combine FITS Files...", C::CombineFits),
+                a("Import from Image...", C::ImportFromImage),
                 Item::Separator,
                 a("Open Project...", C::OpenProject).shortcut("Ctrl+Shift+O"),
                 Item::submenu("Recent Projects", recent_projects_items(&s.recent_projects)),

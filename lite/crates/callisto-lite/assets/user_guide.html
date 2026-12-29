@@ -24,7 +24,8 @@ Click any entry below to jump to it.</p>
 &#8226; <a href="#sidebar">12. Left sidebar panels</a><br>
 &#8226; <a href="#navigation">13. Navigation and picking</a></p>
 <p><b>Companion windows</b><br>
-&#8226; <a href="#fits-downloader">14. FITS Downloader</a></p>
+&#8226; <a href="#fits-downloader">14. FITS Downloader</a><br>
+&#8226; <a href="#image-import">15. Spectrum from an image</a></p>
 <p><b>Appendix</b><br>
 &#8226; <a href="#shortcuts">A. Keyboard shortcuts</a><br>
 &#8226; <a href="#file-types">B. File types</a><br>
@@ -77,6 +78,7 @@ on the right, the live cursor readout (time, frequency, intensity) and the updat
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td><b>Open</b> (<code>Ctrl+O</code>)</td><td>Load one FITS file, or automatically combine a compatible multi-file time, frequency, or time + frequency selection.</td></tr>
 <tr><td><b>Combine FITS Files...</b></td><td>Select, validate, preview, and import time-only, frequency-only, or complete timestamp × focus-code grid combinations. When a recording stops before the next file begins, the missing time stays blank, so later times are right.</td></tr>
+<tr><td><b>Import from Image...</b></td><td>Rebuild a spectrum from a picture of it (PNG, JPG, GIF, TIFF or BMP) and open it like any other file (see <a href="#image-import">section 15</a>). A picture dropped on the window opens there too.</td></tr>
 <tr><td><b>Open Project</b> (<code>Ctrl+Shift+O</code>)</td><td>Reopen a saved <code>.efaproj</code> project: the spectrum with its view, processing, annotations and analysis, and the analysis windows it needs. Projects written by the full e-CALLISTO FITS Analyzer open too; the parts Lite does not show (solar images, GCS fits, the geomagnetic response) are kept and written back unchanged when you save.</td></tr>
 <tr><td><b>Save Project</b> (<code>Ctrl+S</code>)</td><td>Save everything in one file: the radio spectrum with its view, thresholds, units, colormap, styling and analysis.</td></tr>
 <tr><td><b>Save Project As</b> (<code>Ctrl+Shift+S</code>)</td><td>Save the project to a new file.</td></tr>
@@ -169,7 +171,9 @@ view config.</li>
 <a name="menu-about"></a>
 <h2>10. About menu</h2>
 <ul>
-<li><b>Check for Updates</b>: query GitHub for a newer release and download it in-app.</li>
+<li><b>Check for Updates</b>: query GitHub for a newer release. <b>Update and Restart</b> installs it and opens the
+app again; <b>Download</b> only saves the installer. The same window opens by itself after the app has started when
+there is a newer release.</li>
 <li><b>Report a Bug</b>: capture session and environment details, build a diagnostics ZIP, and open a prefilled
 GitHub issue draft.</li>
 <li><b>About</b>: version and author information.</li>
@@ -252,6 +256,52 @@ median_dB baseline, with per-focus-code preview tabs, and export it.</li>
 chunks to FIT, and imports them for the same workflow used with e-CALLISTO data. The two bands, 25&#8211;75 and
 75&#8211;180 MHz, have different channel steps. Files converted by earlier versions gave both bands one step, which put
 frequencies up to 27.5 MHz too high; they are corrected when you open them, and the status bar says so.</p>
+
+<a name="image-import"></a>
+<h2>15. Spectrum from an image</h2>
+<p>Older observations often survive only as a picture. <code>File &#8594; Import from Image...</code> turns such a
+picture into a FITS file with real time and frequency axes, which then works in every radio tool: background
+subtraction, burst isolation, the Analyzer, Type II band-splitting, projects and reports.</p>
+<p>Open an image, drop one on the window, or press <b>Paste</b> for a screenshot. Then work down the panel; the
+rebuilt spectrum is drawn below the image and changes with every entry.</p>
+<ol>
+<li><b>Plot Area.</b> The app looks for the plot and draws a box round the data. Drag its edges to correct it, or
+press <b>Draw Area</b>. <b>Add Band</b> joins frequency bands that are drawn above each other in one picture.
+<b>Exclude Area</b> leaves out a label or an inset.</li>
+<li><b>Axes.</b> The app finds the tick marks but does not read the numbers: type the values of two of them for each
+axis, as printed in the image. Where it finds no ticks, for example in a picture cut to the bare spectrum, it asks
+for the values at the edges of the box instead. Times are UT, frequencies kHz, MHz or GHz. With three or more points the window shows
+how well they agree. Choose <b>Logarithmic</b> for a logarithmic frequency axis.</li>
+<li><b>Intensity.</b> Read it from the colour bar, the palette of a GIF, a known colormap or the brightness. With two
+values typed at the colour bar, the data have its unit. Without them the intensity is <b>Relative</b>, from 0 to
+255.</li>
+<li><b>Observation.</b> The station and the date. e-CALLISTO file names fill them in. The date may stay empty.</li>
+</ol>
+<p><b>Convert and Open</b> writes the FITS file beside the image and opens it. It needs the plot area and two values
+for each axis. While something is missing, the line to the left of the button says what, and pressing the button puts
+the cursor there. <b>Save Layout...</b> keeps the areas,
+frequency labels and colours, so the next image of the same kind needs only its times and date.</p>
+<p>The file opens with the colours and the range of the image, so the plot looks as the image does. These colours are
+the colormap <b>From Image</b>, which <b>Graph Properties</b> lists while such a file is open; choose another one at any
+time. A default preset is not applied to these files. If the image was saved after background subtraction, as its title
+often says, do not press <b>Subtract Background</b> again: it changes both the values and the look.</p>
+<p>The title, the header, the provenance report and the project report all say that the data were read from an image.
+For these files the dB switch and <b>Median (dB)</b> are off, because that conversion belongs to a receiver, stepping
+through the archive is off, and they cannot be combined with files from a receiver.</p>
+<p><b>What to expect of the results</b></p>
+<ul>
+<li>Positions are better than intensities. In checks on 18 public e-CALLISTO pictures against their own FITS files,
+Type II shock speeds agreed to 0.3 to 3% where the lane was not clipped, which is less than the scatter of repeated
+picks.</li>
+<li><b>Clipped colours.</b> Where a strong lane reaches the end of the colour scale, its true peak is lost. One such
+event gave shock speeds about 12% too high. The import window shows how much of the image is clipped, and the
+analysis windows warn when picked points lie there.</li>
+<li><b>Type III bursts.</b> A 15 minute quicklook has about 0.7 s per pixel, so fast drift rates are approximate:
+5 to 16% off in most checks, and 33% in one. The windows say so when the points cover only a few columns.</li>
+<li>The printed times of an e-CALLISTO quicklook leave out the seconds, so the times can be about 1 s early, and in
+one checked file 3.6 s.</li>
+<li>Tilted or curved scans are not corrected. Save or copy a page of a PDF as an image first.</li>
+</ul>
 
 <a name="shortcuts"></a>
 <h2>A. Keyboard shortcuts</h2>

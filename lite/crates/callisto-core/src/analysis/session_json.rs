@@ -813,9 +813,11 @@ pub fn validate_for_source(s: &AnalysisSession, current_shape: Option<[usize; 2]
         }
         if let Some([_, cols]) = current_shape
             && cols > 0
-            && b.time_channels.len() != cols
+            // A lassoed burst, a tracked ridge or removed outliers leave only some of
+            // the channels, so the length says nothing; NaN counts as outside.
+            && !b.time_channels.iter().all(|t| (0.0..cols as f64).contains(t))
         {
-            return Err("Analysis vector length does not match current dataset time-axis length.".into());
+            return Err("Analysis time channels are outside the time axis of the current dataset.".into());
         }
     }
     if let (Some(src), Some(cur)) = (s.source.shape, current_shape)
