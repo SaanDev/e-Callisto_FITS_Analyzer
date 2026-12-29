@@ -15,7 +15,7 @@
 # Usage, on Ubuntu after the .deb build, from anywhere:
 #   bash lite/packaging/linux/build_rpm_appimage_linux.sh
 # Optional:
-#   VERSION=3.4.0-beta-lite  the version (default: Lite's Cargo version)
+#   VERSION=3.4.0-lite  the version (default: Lite's Cargo version)
 #   PACKAGES="rpm appimage"  which packages to build (default: both)
 #   INSTALL_DEPS=0           do not apt-get rpm (rpmbuild) or gem-install fpm
 #   APPIMAGETOOL=/path       an appimagetool to use instead of downloading 1.9.1

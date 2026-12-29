@@ -43,20 +43,20 @@ observations exist and skips the update check at startup;
 
 Each builds into `lite/dist`, beside the full app (its own install folder,
 application id and shortcuts), named for the release tag:
-`e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite.exe`,
-`e-callisto-fits-analyzer_3.3.1_lite_amd64.deb` (package
+`e-CALLISTO_FITS_Analyzer_v3.4.0_Setup_lite.exe`,
+`e-callisto-fits-analyzer_3.4.0_lite_amd64.deb` (package
 `e-callisto-fits-analyzer-lite`) and
-`e-callisto-fits-analyzer_3.3.1_macOS_lite_arm64.dmg` (Apple Silicon).
+`e-callisto-fits-analyzer_3.4.0_macOS_lite_arm64.dmg` (Apple Silicon).
 From 3.3.0 there are ARM64 builds for Windows and Linux too,
-`e-CALLISTO_FITS_Analyzer_v3.3.1_Setup_lite_arm64.exe` and
-`e-callisto-fits-analyzer_3.3.1_lite_arm64.deb`, from
+`e-CALLISTO_FITS_Analyzer_v3.4.0_Setup_lite_arm64.exe` and
+`e-callisto-fits-analyzer_3.4.0_lite_arm64.deb`, from
 `lite\packaging\windows\build_windows_arm64.ps1` (it cross-compiles, so an
 x64 PC works) and `lite/packaging/linux/build_deb_linux_arm64.sh` (on an
 arm64 machine; the package needs that machine's glibc).
 From 3.4.0 Linux also has an `.rpm` (Fedora, RHEL family, openSUSE) and an
 AppImage (any distribution) for each CPU, such as
-`e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.rpm` and
-`e-callisto-fits-analyzer_3.4.0-beta_lite_arm64.AppImage`:
+`e-callisto-fits-analyzer_3.4.0_lite_amd64.rpm` and
+`e-callisto-fits-analyzer_3.4.0_lite_arm64.AppImage`:
 `lite/packaging/linux/build_rpm_appimage_linux.sh` packs them after the
 `.deb` build, from the files it staged in `lite/dist/deb/`.
 
@@ -75,11 +75,11 @@ Application certificate) signs the app and `NOTARY_PROFILE` (a
 it is signed ad hoc. The Lite workflow builds all three on demand
 (Actions → Lite (Rust) → Run workflow).
 
-**Releasing.** One tag per release, `v3.3.1` (pre-releases `v3.4.0-beta`,
-marked pre-release on GitHub), with all six installers: the full app's
-(`e-CALLISTO_FITS_Analyzer_v3.3.1_Setup.exe`,
-`e-callisto-fits-analyzer_3.3.1_amd64.deb`,
-`e-callisto-fits-analyzer_3.3.1_macOS_arm64.dmg`) and Lite's. Lite's version
+**Releasing.** One tag per release, `v3.4.0` (pre-releases `v3.4.0-beta`,
+marked pre-release on GitHub), with all 18 installers: the full app's
+(such as `e-CALLISTO_FITS_Analyzer_v3.4.0_Setup.exe`,
+`e-callisto-fits-analyzer_3.4.0_amd64.deb`,
+`e-callisto-fits-analyzer_3.4.0_macOS_arm64.dmg`) and Lite's. Lite's version
 is the full app's with `-lite` (`version` in `lite/Cargo.toml`). Give the
 release a title that names no platform, or all three. Keep the names the
 build scripts give (`installer_name` in `src/backend/services/update_checker.py`):
@@ -91,8 +91,8 @@ full app's x64 installer sorts first. Upload order makes no difference;
 only the names do. Before uploading, and again before announcing, run
 
 ```powershell
-python packaging/check_release_assets.py v3.3.1 --planned
-python packaging/check_release_assets.py v3.3.1
+python packaging/check_release_assets.py v3.4.0 --planned
+python packaging/check_release_assets.py v3.4.0
 ```
 
 It checks the names, and which installer every update check, old and new,

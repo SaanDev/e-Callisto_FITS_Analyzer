@@ -6,10 +6,10 @@
 # Usage, from anywhere on Debian/Ubuntu with rustup and dpkg-deb:
 #   bash lite/packaging/linux/build_deb_linux.sh
 # Optional:
-#   VERSION=3.4.0-beta-lite the package version (default: Lite's Cargo version)
+#   VERSION=3.4.0-lite the package version (default: Lite's Cargo version)
 #
 # The file is e-callisto-fits-analyzer_<release version>_lite_<arch>.deb
-# (3.4.0-beta-lite -> e-callisto-fits-analyzer_3.4.0-beta_lite_amd64.deb), the name the
+# (3.4.0-lite -> e-callisto-fits-analyzer_3.4.0_lite_amd64.deb), the name the
 # update check looks for in the release tag; the package inside is
 # e-callisto-fits-analyzer-lite, so it installs beside the full app.
 # GitHub lists a release's assets by name, and update checks before 3.3.0 take the
@@ -26,7 +26,7 @@ ARCH="$(dpkg --print-architecture)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$LITE/target}"
 DIST="$LITE/dist"
 STAGE="$DIST/deb"
-# The release's version, without "-lite" (3.4.0-beta-lite -> 3.4.0-beta).
+# The release's version, without "-lite" (3.4.0-lite -> 3.4.0).
 FILE_VERSION="${VERSION%-lite}"
 OUT="$DIST/e-callisto-fits-analyzer_${FILE_VERSION}_lite_${ARCH}.deb"
 # The package's own version: a pre-release takes "~" (3.4.0-beta-lite ->

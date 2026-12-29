@@ -8,7 +8,7 @@ installer lands in lite\dist.
 Usage (from anywhere):
   powershell -ExecutionPolicy Bypass -File lite\packaging\windows\build_windows_installer.ps1
 Optional:
-  -Version 3.4.0-beta-lite the version shown by the installer (default: Lite's Cargo version)
+  -Version 3.4.0-lite the version shown by the installer (default: Lite's Cargo version)
   -TargetDir <dir>    cargo's target folder (default: lite\target)
   -Arch arm64         build for Windows on ARM: e-CALLISTO_FITS_Analyzer_v<version>_Setup_lite_arm64.exe.
                       Works on an ARM64 PC or cross-compiles from an x64 one; either way it needs
@@ -99,7 +99,7 @@ if (-not $Iscc) {
 if (-not $Iscc) { throw "Inno Setup 6 (ISCC.exe) was not found. Install it from https://jrsoftware.org/isinfo.php" }
 
 $Numeric = ($Version -split '-')[0]
-# The file name carries the release's version and "_lite" after "_Setup" (3.4.0-beta-lite -> v3.4.0-beta_Setup_lite).
+# The file name carries the release's version and "_lite" after "_Setup" (3.4.0-lite -> v3.4.0_Setup_lite).
 $FileVersion = $Version -replace '-lite$', ''
 & $Iscc "/DAppVersion=$Version" "/DNumericVersion=$Numeric" "/DFileVersion=$FileVersion" "/DStageDir=$Stage" "/DRepoRoot=$Repo" "/DArch=$Arch" (Join-Path $PSScriptRoot "Lite_InnoSetup.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }

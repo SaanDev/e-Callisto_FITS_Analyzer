@@ -16,7 +16,7 @@
 # Usage, on Ubuntu after the .deb build, from anywhere:
 #   bash packaging/linux/build_rpm_appimage_linux.sh
 # Optional:
-#   VERSION=3.4.0-beta     the full app's version (default: src/version.py)
+#   VERSION=3.4.0          the full app's version (default: src/version.py)
 #   PACKAGES="rpm appimage" which packages to build (default: both)
 #   INSTALL_DEPS=0         do not apt-get rpm (rpmbuild) or gem-install fpm
 #   APPIMAGETOOL=/path     an appimagetool to use instead of downloading 1.9.1

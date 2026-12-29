@@ -24,9 +24,9 @@ The workflow refuses to start building unless all of these hold:
 
 - `APP_VERSION` in `src/version.py` is the new version, for example `3.4.0` (or `3.4.0-beta` for a pre-release).
 - `version` in `lite/Cargo.toml` is the same with `-lite`, for example `3.4.0-lite` or `3.4.0-beta-lite` (and `lite/Cargo.lock` matches, which `cargo build` does for you).
-- The release notes are in `docs/release_notes/RELEASE_NOTES_v3.4.0-beta.md`. They become the release's description.
-- No release called `v3.4.0-beta` has been **published** yet. An earlier draft is fine: its installers are replaced.
-- If a tag `v3.4.0-beta` already exists, it is on the commit you build.
+- The release notes are in `docs/release_notes/RELEASE_NOTES_v3.4.0.md`. They become the release's description.
+- No release called `v3.4.0` has been **published** yet. An earlier draft is fine: its installers are replaced.
+- If a tag `v3.4.0` already exists, it is on the commit you build.
 
 Commit all of it and push it to GitHub:
 
@@ -71,16 +71,16 @@ The last job, **Check names and upload to a draft release**, runs only when ever
 
 ## 4. Check and publish
 
-Open **Releases** on GitHub. The draft **e-CALLISTO FITS Analyzer v3.4.0-beta** is at the top, marked *Draft*. A version with a label after it (`-beta`, `-rc1` ...) is made a *pre-release*, which the update check in installed copies never offers.
+Open **Releases** on GitHub. The draft **e-CALLISTO FITS Analyzer v3.4.0** is at the top, marked *Draft*. A version with a label after it (`-beta`, `-rc1` ...) is made a *pre-release*, which the update check in installed copies never offers.
 
 1. Check that all 18 files are there. The run also keeps a `SHA256SUMS` list of their checksums.
 2. Download and try the installers you can (a Mac and a Windows PC at least, and a Fedora machine or VM for the `.rpm` if you have one).
-3. Press **Edit** (the pencil), read the notes, and press **Publish release**. Publishing creates the tag `v3.4.0-beta` on the commit that was built. Leave **Set as a pre-release** ticked for a beta.
+3. Press **Edit** (the pencil), read the notes, and press **Publish release**. Publishing creates the tag `v3.4.0` on the commit that was built. **Set as a pre-release** is ticked only for a version with a label, such as a beta; leave it as it is.
 
 Then check the live release, which is what installed copies see:
 
 ```bash
-python packaging/check_release_assets.py v3.4.0-beta
+python packaging/check_release_assets.py v3.4.0
 ```
 
 ## If a job fails

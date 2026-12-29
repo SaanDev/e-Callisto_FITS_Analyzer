@@ -1,6 +1,6 @@
 """
 e-CALLISTO FITS Analyzer
-Version 3.4.0-beta
+Version 3.4.0
 Astronomical and Space Science Unit, University of Colombo, Sri Lanka.
 
 Text that ``src/backend`` owns and the windows show.

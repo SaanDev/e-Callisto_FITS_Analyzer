@@ -49,7 +49,7 @@ def test_first_published_330_names_sent_old_windows_copies_the_wrong_installer()
     assert check.check_assets(assets, "3.3.0")
 
 
-@pytest.mark.parametrize("version", ["3.3.0", "3.3.1", "3.4.0-beta"])
+@pytest.mark.parametrize("version", ["3.3.0", "3.3.1", "3.4.0-beta", "3.4.0"])
 @pytest.mark.parametrize("collate", [str.lower, str.upper], ids=["underscore-before-letters", "underscore-after-letters"])
 def test_installer_names_reach_every_copy_whichever_way_github_compares_underscores(version, collate):
     assets = sorted(check.planned_assets(version), key=lambda a: collate(a["name"]))

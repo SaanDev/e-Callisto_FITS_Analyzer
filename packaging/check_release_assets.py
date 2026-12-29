@@ -1,6 +1,6 @@
 """Check a published release before announcing it.
 
-One tag per release (``v3.4.0-beta``) carries the full app's installers and Lite's,
+One tag per release (``v3.4.0``) carries the full app's installers and Lite's,
 for Windows, Linux and macOS, from 3.3.0 also Windows and Linux arm64
 ones, and from 3.4.0 a Linux .rpm and AppImage beside each .deb. Every copy of either app that is already installed picks its download
 from that one list, by rules that cannot be changed after the fact:
@@ -17,17 +17,17 @@ what old copies download. ``update_checker.installer_name`` gives the names
 that sort right (``_lite`` and the CPU after the version); the build
 scripts use them. Run this before announcing a release:
 
-    python packaging/check_release_assets.py v3.3.1
+    python packaging/check_release_assets.py v3.4.0
 
 or, before uploading anything, against the names the build scripts make
 (sorted as GitHub will list them):
 
-    python packaging/check_release_assets.py v3.3.1 --planned
+    python packaging/check_release_assets.py v3.4.0 --planned
 
 or against the installers a build made, before uploading them (the release
 workflow does this; every planned installer must be there, and nothing else):
 
-    python packaging/check_release_assets.py v3.3.1 --dir dist
+    python packaging/check_release_assets.py v3.4.0 --dir dist
 
 It checks that
 
